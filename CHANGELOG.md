@@ -6,7 +6,7 @@ All notable changes to the Just Game Engine will be documented in this file.
 
 The animator grows to Unity's Animator and the best of Unreal's: layers, sub-state machines, conduits and aliases, interruption, state events and behaviours, actions (montages) on slot layers, and root motion — run by a world-free runtime an editor can step. Everything is additive: a graph that uses none of it runs as before.
 
-Requires just_game_engine_formats 0.3.1 (animator graph format 3, override sets, actions).
+Requires just_game_engine_formats 0.4.0 (animator graph format 3, override sets, actions).
 
 ### Added
 
@@ -20,6 +20,7 @@ Requires just_game_engine_formats 0.3.1 (animator graph format 3, override sets,
 - **Root motion (3-D)**: a graph's `rootMotion` and an animator's `applyRootMotion` move the entity by how far its clips' root bone travels — across a loop's wrap, through blends and crossfades — and take that travel out of the pose drawn. `RootMotionSystem` (`SystemPriorities.rootMotion`, added with `Graphics3D`) moves the transform, or what `context.rootMotionMovers` says (`RootMotionMover`): `Physics3D` registers `CharacterRootMotion`, which gives a character body the travel as its move velocity. `RootBone`, `rootSpeedOf`.
 - `Animation3DSystem.advancePlayer` and `SkeletalAnimationTarget.applyTo`, for a player on no entity (an editor's preview); the 3-D library exports `samplePlayer` and `PlayerScratch`.
 - `overrideLoaders(animatorOverrideSets:, animatorActions:)`; the animator's graph field also takes `.animoverride.json`.
+- `CameraTargetResolver.standIns`: what stands in for a camera target nothing in the world answers to. An editor sets it while authoring, so a camera following the player — made only at play — frames the spawn point the player will appear at, and the game preview shows the shot play opens on. Asked only when the world has no answer, never for `self` or `EntityTarget.none`; null (the default) in a game.
 
 ### Changed
 

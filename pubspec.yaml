@@ -59,7 +59,7 @@ dependencies:
   just_deflate: ^0.1.0
   # The saved file formats and their migrations, in pure Dart: shared with
   # the editor and the just tool, and re-exported from the engine.
-  just_game_engine_formats: ^0.3.1
+  just_game_engine_formats: ^0.4.0
   just_dart: ^0.3.0
   # 3-D drawing on Flutter GPU, for lib/just_game_engine_3d.dart (Graphics3D). Its
   # web branch carries no flutter_gpu, so the engine stays web-safe; a 2-D

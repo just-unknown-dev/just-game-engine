@@ -16,6 +16,17 @@ class CameraTargetResolver {
   final Map<String, Entity?> _byName = {};
   World? _world;
 
+  /// What stands in for a target nothing in the world answers to, or null
+  /// for nothing.
+  ///
+  /// An editor sets this while a level is authored: the player a camera
+  /// follows is made only when play starts, and until then the spawn point
+  /// it will be made at stands in for it — so the camera, its gizmos and
+  /// the game preview frame the shot play opens on. A game leaves it null:
+  /// a target that is gone is gone. Asked only when the world has no
+  /// answer, and never for `self` or [EntityTarget.none].
+  List<Entity> Function(EntityTarget target)? standIns;
+
   /// Forgets last frame's lookups. Called by the brain before it evaluates.
   void beginFrame(World world) {
     _world = world;
@@ -24,24 +35,32 @@ class CameraTargetResolver {
 
   /// The entity [target] means — the first active one by that name, or the
   /// first active one with that tag — or null. [owner] is what `self` means.
+  /// When there is none, the first of its [standIns].
   Entity? resolveTarget(EntityTarget target, {Entity? owner}) {
     final world = _world;
     if (world == null) return null;
-    return switch (target.kind) {
+    final found = switch (target.kind) {
       EntityTargetKind.self => owner,
       EntityTargetKind.name => _named(world, target.value),
       EntityTargetKind.tag =>
         target.value.isEmpty ? null : world.findTagged(target.value),
     };
+    if (found != null || target.isSelf || target.isNone) return found;
+    final standIns = this.standIns?.call(target);
+    return standIns == null || standIns.isEmpty ? null : standIns.first;
   }
 
   /// Every active entity [target] means: all of them for a tag — all the
-  /// players, not just the first — at most one otherwise.
+  /// players, not just the first — at most one otherwise. When there are
+  /// none, its [standIns].
   List<Entity> resolveTargetAll(EntityTarget target, {Entity? owner}) {
     final world = _world;
     if (world == null) return const [];
     if (target.isTag) {
-      return target.value.isEmpty ? const [] : world.allTagged(target.value);
+      if (target.value.isEmpty) return const [];
+      final all = world.allTagged(target.value);
+      if (all.isNotEmpty) return all;
+      return standIns?.call(target) ?? const [];
     }
     final one = resolveTarget(target, owner: owner);
     return one == null ? const [] : [one];
