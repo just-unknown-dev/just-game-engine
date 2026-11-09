@@ -145,10 +145,11 @@ export 'package:just_game_engine_formats/just_game_engine_formats.dart'
         Material3DKind,
         Material3DUv;
 
-export 'src/graphics/graphics_3d/animation_3d_system.dart'
-    hide PlayerScratch, samplePlayer;
+export 'src/graphics/graphics_3d/animation_3d_system.dart';
 export 'src/graphics/graphics_3d/graphics_3d.dart';
 export 'src/graphics/graphics_3d/model_components.dart';
+export 'src/graphics/graphics_3d/root_motion.dart' show RootBone, rootSpeedOf;
+export 'src/graphics/graphics_3d/root_motion_system.dart';
 export 'src/graphics/graphics_3d/graphics_3d_definitions.dart';
 export 'src/graphics/graphics_3d/graphics_3d_models.dart';
 export 'src/graphics/graphics_3d/graphics_3d_scene_renderer.dart';
@@ -171,6 +172,7 @@ export 'src/graphics/graphics_3d/skeletal_animation_target.dart';
 export 'src/graphics/graphics_3d/skeletal_clip_track.dart';
 
 export 'src/physics/physics_3d/camera_collision_3d_component.dart';
+export 'src/physics/physics_3d/character_root_motion.dart';
 export 'src/physics/physics_3d/collider_3d_shapes.dart';
 export 'src/physics/physics_3d/physics_3d.dart';
 export 'src/physics/physics_3d/physics_3d_components.dart';

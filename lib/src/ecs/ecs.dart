@@ -14,6 +14,7 @@ library;
 export 'world.dart';
 export 'engine_context.dart';
 export 'generated_entity_component.dart';
+export 'root_motion_movers.dart';
 export 'system_priorities.dart';
 export 'transform/transform_component.dart';
 export 'transform/euler_rotation.dart';

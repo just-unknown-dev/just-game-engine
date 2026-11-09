@@ -24,12 +24,18 @@ abstract final class AnimationDefinitions {
       fields: {
         'graphPath': FieldHint(
           label: 'Graph',
-          fileExtensions: ['animator.json', 'json'],
+          fileExtensions: ['animator.json', 'animoverride.json', 'json'],
         ),
         'enabled': FieldHint(label: 'Enabled'),
         'faceVelocity': FieldHint(
           label: 'Face movement',
           description: 'Flip the sprite to face the way it moves.',
+        ),
+        'applyRootMotion': FieldHint(
+          label: 'Root motion',
+          description:
+              "Let a 3-D model's clips move it, when the graph has root "
+              'motion.',
         ),
       },
     ),
@@ -53,6 +59,12 @@ abstract final class AnimationDefinitions {
         kind: FieldTypes.boolean,
         read: (c) => (c as AnimatorComponent).faceVelocity,
         write: (c, v) => (c as AnimatorComponent).faceVelocity = v as bool,
+      ),
+      FieldDefinition(
+        name: 'applyRootMotion',
+        kind: FieldTypes.boolean,
+        read: (c) => (c as AnimatorComponent).applyRootMotion,
+        write: (c, v) => (c as AnimatorComponent).applyRootMotion = v as bool,
       ),
     ],
   );

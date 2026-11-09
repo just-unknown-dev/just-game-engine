@@ -37,6 +37,14 @@ abstract final class SystemPriorities {
   /// controls feel a frame behind at every press.
   static const int playerControl = 95;
 
+  /// Root motion — moves 3-D characters by how far their clips' root bone
+  /// travelled in the last animation update.
+  ///
+  /// After [playerControl], so a character moved by its clips is moved by
+  /// them rather than by its controller's velocity, and before [physics],
+  /// so this frame's step carries it.
+  static const int rootMotion = 94;
+
   /// Physics (broad-phase + narrow-phase + resolution).
   static const int physics = 90;
 

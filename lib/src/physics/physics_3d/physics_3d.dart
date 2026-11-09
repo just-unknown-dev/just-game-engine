@@ -1,10 +1,12 @@
 import 'package:just_physics_engine/physics_3d.dart';
 
+import '../../ecs/root_motion_movers.dart';
 import '../../services/services.dart';
 import '../../ecs/engine_context.dart';
 import '../../camera/camera_brain.dart';
 import 'camera_collision_3d_component.dart';
 import 'collider_3d_shapes.dart';
+import 'character_root_motion.dart';
 import 'physics_3d_components.dart';
 import 'physics_3d_definitions.dart';
 import 'physics_3d_queries.dart';
@@ -153,6 +155,11 @@ final class Physics3D implements RefreshableExtension, EngineService {
       const CameraCollision3DStage(),
       override: true,
     );
+    // A character moved by its clips is moved through its body.
+    context.rootMotionMovers.register(
+      CharacterRootMotion.id,
+      const CharacterRootMotion(),
+    );
   }
 
   @override
@@ -165,6 +172,10 @@ final class Physics3D implements RefreshableExtension, EngineService {
     context.cameraRegistries.stages.register(
       const CameraCollision3DStage(),
       override: true,
+    );
+    context.rootMotionMovers.register(
+      CharacterRootMotion.id,
+      const CharacterRootMotion(),
     );
   }
 

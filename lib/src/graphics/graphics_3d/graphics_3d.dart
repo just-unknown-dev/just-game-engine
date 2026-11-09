@@ -8,6 +8,7 @@ import '../../services/services.dart';
 import '../../timeline/timeline.dart';
 import 'animation_3d_system.dart';
 import 'model_components.dart';
+import 'root_motion_system.dart';
 import 'graphics_3d_definitions.dart';
 import 'lighting/lighting_3d_definitions.dart';
 import 'materials/material_3d_definitions.dart';
@@ -212,7 +213,10 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
       frame: () => engine.rendering.drawingFrame,
     )..renderScale = renderScale;
     engine.rendering.addSceneRenderer(scene);
-    engine.world.addSystem(_animations = Animation3DSystem(models));
+    engine.world
+      ..addSystem(_animations = Animation3DSystem(models))
+      // Clips that move their character, moving it before physics steps.
+      ..addSystem(RootMotionSystem());
   }
 
   /// A model [Graphics3DModels.reload] asked for has loaded again: the

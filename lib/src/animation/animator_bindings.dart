@@ -2,6 +2,9 @@
 /// state, read every frame.
 library;
 
+import 'package:just_game_engine_formats/just_game_engine_formats.dart'
+    show AnimatorParameterType;
+
 import '../ecs/ecs.dart';
 import '../gameplay/health_component.dart';
 
@@ -18,11 +21,15 @@ typedef AnimatorBinding = Object? Function(Entity entity);
 final class AnimatorBindings {
   /// The engine's bindings (unless [withBuiltIns] is false), to add to.
   AnimatorBindings({bool withBuiltIns = true}) : _frozen = false {
-    if (withBuiltIns) _sources.addAll(_engine);
+    if (withBuiltIns) {
+      _sources.addAll(_engine);
+      _types.addAll(_engineTypes);
+    }
   }
 
   AnimatorBindings._frozen() : _frozen = true {
     _sources.addAll(_engine);
+    _types.addAll(_engineTypes);
   }
 
   /// The engine's bindings and nothing else. Read-only: [register] throws.
@@ -30,6 +37,18 @@ final class AnimatorBindings {
 
   final bool _frozen;
   final Map<String, AnimatorBinding> _sources = {};
+  final Map<String, AnimatorParameterType> _types = {};
+
+  static const Map<String, AnimatorParameterType> _engineTypes = {
+    'velocityX': AnimatorParameterType.float,
+    'velocityY': AnimatorParameterType.float,
+    'speed': AnimatorParameterType.float,
+    'speedX': AnimatorParameterType.float,
+    'speedY': AnimatorParameterType.float,
+    'health': AnimatorParameterType.float,
+    'healthFraction': AnimatorParameterType.float,
+    'alive': AnimatorParameterType.bool,
+  };
 
   static final Map<String, AnimatorBinding> _engine = {
     'velocityX': (e) => e.getComponent<VelocityComponent>()?.velocity.x,
@@ -58,10 +77,21 @@ final class AnimatorBindings {
     }
   }
 
-  /// Adds (or replaces) the source called [id].
-  void register(String id, AnimatorBinding read) {
+  /// Adds (or replaces) the source called [id]. [type] says what kind of
+  /// value it reads — an editor warns when a parameter of another kind is
+  /// bound to it; null says nothing.
+  void register(
+    String id,
+    AnimatorBinding read, {
+    AnimatorParameterType? type,
+  }) {
     _check();
     _sources[id] = read;
+    if (type == null) {
+      _types.remove(id);
+    } else {
+      _types[id] = type;
+    }
   }
 
   /// Removes the source called [id], built-in or not; nothing when there is
@@ -69,7 +99,12 @@ final class AnimatorBindings {
   void unregister(String id) {
     _check();
     _sources.remove(id);
+    _types.remove(id);
   }
+
+  /// What kind of value the source called [id] reads, when it said
+  /// ([register]); null when it didn't or there is none.
+  AnimatorParameterType? typeOf(String id) => _types[id];
 
   /// The source called [id], or null when none is registered under it (a
   /// parameter bound to it is then left alone).

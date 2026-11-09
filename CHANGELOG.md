@@ -2,6 +2,30 @@
 
 All notable changes to the Just Game Engine will be documented in this file.
 
+## [2.1.0] - 2026-11-09
+
+The animator grows to Unity's Animator and the best of Unreal's: layers, sub-state machines, conduits and aliases, interruption, state events and behaviours, actions (montages) on slot layers, and root motion — run by a world-free runtime an editor can step. Everything is additive: a graph that uses none of it runs as before.
+
+Requires just_game_engine_formats 0.3.1 (animator graph format 3, override sets, actions).
+
+### Added
+
+- **`AnimatorRuntime`**: one animator's graph run without a world. `step(parameters, dt, clips:, measure:, layerWeights:)` returns a reused `AnimatorOutput` — every layer's state path, motions and shares (`AnimatorLayerOutput.leaves`), weight, blending and mask, crossfade (`transitionProgress`, `transitionFrom`), progress on its own clock, tags and open windows, and the step's events (`AnimatorFiredEvent`). It keeps each state's progress from the clips' lengths (`AnimatorClips`, `AnimatorClipLengths`; `animationCycleOf` as the 3-D player counts a blend's cycle), so a layer that isn't shown keeps its time and an editor stepping it at the game's fixed step decides on the same steps. Takes conduits, aliases, sub-machines and their exits, entry transitions, offsets, interruption sources, per-loop exit time, speed and cycle-offset parameters, and drivers. `jumpTo`, `restart`, `snapshot` (`AnimatorLayerSnapshot`).
+- **Layers**: upper layers over the base, by weight and blending, through a mask of bones. A sprite shows the topmost layer that plays something (`SpriteAnimationTarget`, the built-in sprite target, tried first); a 3-D model samples each layer on its own clock, masked or added (`AnimationPlayerComponent.layers`, `AnimationLayerPlayback`). A crossfade cut short fades out from the mix that showed, not the old clip: no pop.
+- **`AnimatorComponent`**: `output`, `stateOf(layer)`, `isInState(path, layer:)`, `hasTag`, `isWindowOpen`, `setLayerWeight` and `clearLayerWeight`; `applyRootMotion` (saved).
+- **`AnimatorSystem`**: `events` (every state event, as sent: `AnimatorEventSignal`), `actionEnded`, `runtimeOf`; `stateChanges` carries the layer. Override sets (`*.animoverride.json`, through `context.animatorOverrideSets`) run their graph with their clips, and reload with it.
+- **Typed bindings**: `AnimatorBindings.register(id, read, type:)` and `typeOf`, so an editor can say a parameter is bound to a value of another kind.
+- **State behaviours** (Unity's StateMachineBehaviour): `AnimatorBehaviour` (`onEnter`, `onUpdate`, `onExit`, described settings: `AnimatorBehaviourParam`), registered by id in `context.animatorBehaviours` (`AnimatorBehaviours`); each call gets an `AnimatorBehaviourCall`. A state left because its animator stops is left too; one that throws is reported and the rest run.
+- **Actions** (Unreal's montages): `AnimatorComponent.playAction` (an `.animaction.json`, through `context.animatorActions`, or a clip by name) on a slot layer, with `stopAction`, `setNextSection`, `jumpToSection` and `isPlayingAction`; the runtime's `playAction`, `stopAction`, `setNextSection`, `jumpToSection`, `actionOn`, `slotIndex`, and `AnimatorOutput.actionEnds` (`AnimatorActionEnd`). An action fades in, plays its sections, and fades out before its end, to what the layers below show.
+- **Root motion (3-D)**: a graph's `rootMotion` and an animator's `applyRootMotion` move the entity by how far its clips' root bone travels — across a loop's wrap, through blends and crossfades — and take that travel out of the pose drawn. `RootMotionSystem` (`SystemPriorities.rootMotion`, added with `Graphics3D`) moves the transform, or what `context.rootMotionMovers` says (`RootMotionMover`): `Physics3D` registers `CharacterRootMotion`, which gives a character body the travel as its move velocity. `RootBone`, `rootSpeedOf`.
+- `Animation3DSystem.advancePlayer` and `SkeletalAnimationTarget.applyTo`, for a player on no entity (an editor's preview); the 3-D library exports `samplePlayer` and `PlayerScratch`.
+- `overrideLoaders(animatorOverrideSets:, animatorActions:)`; the animator's graph field also takes `.animoverride.json`.
+
+### Changed
+
+- `AnimationTarget.apply(entity, animator, output)` writes only what changed, so timeline clip tracks keep what they saved; the default maps the base layer onto `enter`/`update`. `progress` and `isComplete` are read only by a target that gives no clip lengths (`clipsFor`).
+- `AnimatorSystem` runs before `Animation3DSystem` at the same priority.
+
 ## [2.0.0] - 2026-11-07
 
 2.0.0 is the first stable 2.0 release. It gathers everything in the dev releases: what changed since 2.0.0-dev.3 follows, and the 2.0.0-dev.1 to dev.3 entries come after it. Coming from 1.6.1, read them all, and [MIGRATION.md](MIGRATION.md). It is made for Flutter 3.47 (3.47.1 or newer; tested on 3.47.9): see "Flutter versions" in the [README](README.md#flutter-versions). Verified on Windows, Android (Vulkan) and the web; Linux, iOS and macOS are untested (they are expected to build, but have never been run).

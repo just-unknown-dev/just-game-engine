@@ -2,13 +2,15 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:just_dart/just_dart.dart' show Matrix4, Quaternion;
+import 'package:just_dart/just_dart.dart' show Matrix4, Quaternion, Vector3;
 import 'package:just_graphics_engine/assets.dart';
 import 'package:just_graphics_engine/renderer.dart';
 
 import '../../ecs/ecs.dart';
 import 'model_components.dart';
 import 'graphics_3d_models.dart';
+import 'pose_layers.dart';
+import 'root_motion.dart';
 
 /// Poses to blend through while sampling a player: one set per model. It
 /// also remembers what was last sampled, so a pose that would come out the
@@ -22,6 +24,57 @@ final class PlayerScratch {
 
   /// What fades out is built here.
   final Pose b;
+
+  // What a cut fade held is built here, made the first time it is.
+  Pose? _c;
+  Pose get _under => _c ??= Pose(a.nodeCount);
+
+  // A layer's own pose, when this is a layer's scratch.
+  Pose? _out;
+  Pose get _layerPose => _out ??= Pose(a.nodeCount);
+
+  // Each layer's scratch, mask and additive reference, made as needed.
+  final List<PlayerScratch> _layers = [];
+  final List<(List<String>, bool, Float32List?)?> _masks = [];
+  final Map<String, Pose> _references = {};
+  Pose? _blendReference;
+
+  PlayerScratch _layerScratch(int i) {
+    while (_layers.length <= i) {
+      _layers.add(PlayerScratch(a.nodeCount));
+    }
+    return _layers[i];
+  }
+
+  Float32List? _maskFor(int i, ModelData data, AnimationLayerPlayback l) {
+    while (_masks.length <= i) {
+      _masks.add(null);
+    }
+    final known = _masks[i];
+    if (known != null &&
+        identical(known.$1, l.bones) &&
+        known.$2 == l.recursive) {
+      return known.$3;
+    }
+    final mask = nodeMask(data, l.bones, l.recursive);
+    _masks[i] = (l.bones, l.recursive, mask);
+    return mask;
+  }
+
+  /// The pose an additive layer's clip adds its difference from: its first
+  /// frame (a blend's, at phase 0).
+  Pose _referenceOf(GpuModel model, AnimationPlayerComponent p) {
+    if (p.isBlending) {
+      final out = _blendReference ??= Pose(a.nodeCount);
+      _sampleMix(model, p.blendClips, p.blendWeights, p.blendSpeeds, 0, out, a);
+      return out;
+    }
+    return _references.putIfAbsent(p.playingClip, () {
+      final out = Pose(a.nodeCount)..setRest(model.data);
+      model.clips[p.playingClip]?.sample(0, out);
+      return out;
+    });
+  }
 
   // What was last sampled, and into which pose.
   Pose? _pose;
@@ -77,8 +130,15 @@ final class PlayerScratch {
     }
     changed = _copy(p.fadingFromBlend, _fromClips) | changed;
     changed = _copy(p.fadingFromWeights, _fromWeights) | changed;
-    return _copy(p.fadingFromSpeeds, _fromSpeeds) | changed;
+    changed = _copy(p.fadingFromSpeeds, _fromSpeeds) | changed;
+    if (p.fadingUnderFade != _underFade) {
+      _underFade = p.fadingUnderFade;
+      changed = true;
+    }
+    return changed;
   }
+
+  double _underFade = 1;
 
   /// Makes [kept] hold what [now] holds; whether it differed.
   static bool _copy<T>(List<T> now, List<T> kept) {
@@ -121,7 +181,9 @@ bool samplePlayer(
           clip.duration,
           player.playingLoop,
         );
-  final changed = scratch._remember(player, pose, at);
+  // Layers move on their own clocks: a pose with them is always worked out.
+  final changed =
+      scratch._remember(player, pose, at) || player.layers.isNotEmpty;
   if (skipUnchanged && !changed) return false;
   if (blending) {
     _sampleMix(
@@ -137,7 +199,24 @@ bool samplePlayer(
     pose.setRest(model.data);
     clip?.sample(at, pose);
   }
-  if (!player.isFading) return true;
+  if (player.isFading) _fadeFrom(player, model, pose, scratch);
+  // What the root travelled moves the entity: it is not drawn as well.
+  final bone = player.rootMotionBone;
+  if (bone != null) {
+    RootBone.of(model.data, bone).strip(pose, player.rootMotionMode);
+  }
+  _overLayers(player, model, pose, scratch, alpha);
+  return true;
+}
+
+/// Blends into [pose] what fades out of [player]: what played, over
+/// what a cut fade held under it.
+void _fadeFrom(
+  AnimationPlayerComponent player,
+  GpuModel model,
+  Pose pose,
+  PlayerScratch scratch,
+) {
   final from = scratch.b;
   if (player.fadingFromBlend.isNotEmpty) {
     _sampleMix(
@@ -152,11 +231,55 @@ bool samplePlayer(
   } else {
     from.setRest(model.data);
     final clip = model.clips[player.fadingFrom];
-    if (clip == null) return true;
+    if (clip == null) return;
     clip.sample(player.fadingFromTime, from);
   }
+  if (player.hasFadingUnder) {
+    final under = scratch._under;
+    if (player.fadingUnderBlend.isNotEmpty) {
+      _sampleMix(
+        model,
+        player.fadingUnderBlend,
+        player.fadingUnderWeights,
+        player.fadingUnderSpeeds,
+        player.fadingUnderPhase,
+        under,
+        scratch.a,
+      );
+    } else {
+      under.setRest(model.data);
+      model.clips[player.fadingUnder]?.sample(player.fadingUnderTime, under);
+    }
+    from.blend(under, from, player.fadingUnderFade);
+  }
   pose.blend(from, pose, player.fade);
-  return true;
+}
+
+/// Puts [player]'s layers over [pose], bottom first: each sampled on its
+/// own clock, then blended in — or added — by how much of it shows,
+/// through its mask.
+void _overLayers(
+  AnimationPlayerComponent player,
+  GpuModel model,
+  Pose pose,
+  PlayerScratch scratch,
+  double alpha,
+) {
+  final layers = player.layers;
+  for (var i = 0; i < layers.length; i++) {
+    final l = layers[i];
+    final w = l.shown;
+    if (w <= 1e-4) continue;
+    final own = scratch._layerScratch(i);
+    final layerPose = own._layerPose;
+    samplePlayer(l.player, model, layerPose, own, alpha: alpha);
+    final mask = scratch._maskFor(i, model.data, l);
+    if (l.additive) {
+      addOver(pose, layerPose, own._referenceOf(model, l.player), w, mask);
+    } else {
+      blendOver(pose, layerPose, w, mask);
+    }
+  }
 }
 
 /// [clips] weighted by [weights], each at [phase] of its own length — from
@@ -323,7 +446,16 @@ final class Animation3DSystem extends System {
     _placeSockets();
   }
 
-  void _advance(AnimationPlayerComponent p, GpuModel? model, double dt) {
+  /// Moves [p] on by [dt] seconds as this system does each update: its
+  /// clip or blend (of [model]'s clips), its crossfade, its layers. For a
+  /// player on no entity — an editor's preview of an animator graph.
+  static void advancePlayer(
+    AnimationPlayerComponent p,
+    GpuModel? model,
+    double dt,
+  ) => _advance(p, model, dt);
+
+  static void _advance(AnimationPlayerComponent p, GpuModel? model, double dt) {
     final blending = p.isBlending;
     final length = blending
         ? _cycleOf(model, p.blendClips, p.blendWeights, p.blendSpeeds)
@@ -334,8 +466,153 @@ final class Animation3DSystem extends System {
       ..placeStart(length)
       ..previousTime = p.time
       ..previousPhase = p.phase;
+    final cycles = p.cycles;
+    final fading = p.fade < 1;
+    final fadingFrom = p.fadingFrom;
+    final fadingFromBlend = p.fadingFromBlend;
+    final fromTime = p.fadingFromTime, fromPhase = p.fadingFromPhase;
     if (p.isPlaying && length > 0) _move(p, length, dt);
     _advanceFade(p, model, dt);
+    if (p.rootMotionBone != null && model != null) {
+      _rootTravel(
+        p,
+        model,
+        dt,
+        laps: p.cycles - cycles,
+        fading: fading,
+        fadingFrom: fadingFrom,
+        fadingFromBlend: fadingFromBlend,
+        fromTime: fromTime,
+        fromPhase: fromPhase,
+      );
+    }
+    for (final l in p.layers) {
+      _advance(l.player, model, dt);
+      l.advancePresence(dt);
+    }
+  }
+
+  /// How far [p]'s root bone travelled in the update just made — what
+  /// plays, and what fades out, by their shares — into
+  /// [AnimationPlayerComponent.rootDelta].
+  static void _rootTravel(
+    AnimationPlayerComponent p,
+    GpuModel model,
+    double dt, {
+    required int laps,
+    required bool fading,
+    required String fadingFrom,
+    required List<String> fadingFromBlend,
+    required double fromTime,
+    required double fromPhase,
+  }) {
+    final root = RootBone.of(model.data, p.rootMotionBone!);
+    final travel = Vector3.zero();
+    if (root.node >= 0) {
+      final shown = fading ? p.fade : 1.0;
+      final backwards = p.playingSpeed < 0;
+      if (p.isBlending) {
+        _blendTravel(
+          model,
+          root.node,
+          p.blendClips,
+          p.blendWeights,
+          p.blendSpeeds,
+          p.previousPhase,
+          p.phase,
+          laps,
+          backwards,
+          shown,
+          travel,
+        );
+      } else if (model.clips[p.playingClip] case final clip?) {
+        addTravel(
+          clip.data,
+          root.node,
+          p.previousTime,
+          p.time,
+          laps,
+          travel,
+          backwards: backwards,
+          weight: shown,
+        );
+      }
+      if (fading && shown < 1) {
+        // What fades out went on as it played; a loop of it wraps at most
+        // once a frame.
+        final back = p.fadingFromSpeed < 0;
+        if (fadingFromBlend.isNotEmpty) {
+          final wrapped = back
+              ? p.fadingFromPhase > fromPhase
+              : p.fadingFromPhase < fromPhase;
+          _blendTravel(
+            model,
+            root.node,
+            fadingFromBlend,
+            p.fadingFromWeights,
+            p.fadingFromSpeeds,
+            fromPhase,
+            p.fadingFromPhase,
+            wrapped ? 1 : 0,
+            back,
+            1 - shown,
+            travel,
+          );
+        } else if (model.clips[fadingFrom] case final clip?) {
+          final wrapped = back
+              ? p.fadingFromTime > fromTime
+              : p.fadingFromTime < fromTime;
+          addTravel(
+            clip.data,
+            root.node,
+            fromTime,
+            p.fadingFromTime,
+            wrapped ? 1 : 0,
+            travel,
+            backwards: back,
+            weight: 1 - shown,
+          );
+        }
+      }
+    }
+    p
+      ..rootDelta.setFrom(root.toModel(travel, p.rootMotionMode))
+      ..rootDeltaSeconds = dt;
+  }
+
+  /// A blend's travel from phase [from] to [to], each clip at that point
+  /// of its own length — from its end, for a motion played backwards — by
+  /// its weight times [share], into [out].
+  static void _blendTravel(
+    GpuModel model,
+    int node,
+    List<String> clips,
+    List<double> weights,
+    List<double> speeds,
+    double from,
+    double to,
+    int laps,
+    bool backwards,
+    double share,
+    Vector3 out,
+  ) {
+    for (var i = 0; i < clips.length; i++) {
+      final w = (i < weights.length ? weights[i] : 0.0) * share;
+      final clip = model.clips[clips[i]];
+      if (w <= 1e-4 || clip == null) continue;
+      final reversed = i < speeds.length && speeds[i] < 0;
+      final d = clip.duration;
+      addTravel(
+        clip.data,
+        node,
+        (reversed ? 1 - from : from) * d,
+        (reversed ? 1 - to : to) * d,
+        laps,
+        out,
+        backwards: backwards != reversed,
+        weight: w,
+      );
+    }
   }
 
   /// Moves [p]'s time on by [dt] at its speed: a loop wraps, counting the
@@ -384,7 +661,11 @@ final class Animation3DSystem extends System {
   }
 
   /// Moves what fades out on by [dt], and the fade.
-  void _advanceFade(AnimationPlayerComponent p, GpuModel? model, double dt) {
+  static void _advanceFade(
+    AnimationPlayerComponent p,
+    GpuModel? model,
+    double dt,
+  ) {
     if (p.fade < 1) {
       final seconds = p.fadeSeconds;
       p.fade = seconds <= 0 ? 1 : math.min(1, p.fade + dt / seconds);
@@ -497,7 +778,8 @@ final class Animation3DSystem extends System {
     final moving =
         player != null &&
         (player.previousTime != player.time ||
-            player.previousPhase != player.phase);
+            player.previousPhase != player.phase ||
+            player.layers.isNotEmpty);
     if (moving) {
       samplePlayer(player, model, posed.pose, p.scratch, alpha: 0);
       model.skeleton.evaluate(posed.pose, p.previousNodes);
