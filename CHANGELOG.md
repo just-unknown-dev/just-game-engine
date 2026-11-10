@@ -6,7 +6,7 @@ All notable changes to the Just Game Engine will be documented in this file.
 
 The animator grows to Unity's Animator and the best of Unreal's: layers, sub-state machines, conduits and aliases, interruption, state events and behaviours, actions (montages) on slot layers, and root motion — run by a world-free runtime an editor can step. Everything is additive: a graph that uses none of it runs as before.
 
-Requires just_game_engine_formats 0.4.0 (animator graph format 3, override sets, actions).
+Requires just_game_engine_formats 0.4.0 (animator graph format 3, override sets, actions) and just_physics_engine 2.0.1 (thin polygons, rounded boxes and short capsules collide on native Box2D; a wheel joint's motor drives a car in pure Dart): publish them first.
 
 ### Added
 
@@ -26,6 +26,10 @@ Requires just_game_engine_formats 0.4.0 (animator graph format 3, override sets,
 
 - `AnimationTarget.apply(entity, animator, output)` writes only what changed, so timeline clip tracks keep what they saved; the default maps the base layer onto `enter`/`update`. `progress` and `isComplete` are read only by a target that gives no clip lengths (`clipsFor`).
 - `AnimatorSystem` runs before `Animation3DSystem` at the same priority.
+
+### Fixed
+
+- **A joint's motor, spring and limits change on the joint as it is.** A change to a `WheelJoint2DComponent`'s motor (`enableMotor`, `motorSpeed`, `motorMaxTorque`) or spring (`stiffness`, `damping`), or a `SliderJoint2DComponent`'s motor or limits, made the joint again where its bodies were at that moment. A wheel's spring then rested where the wheel had sagged to, and a slider's limits moved with it: a car driven with the keys sank on its wheels a little more at every press, the nose most when braking, and a slider driven back and forth wandered off. They are now set on the live joint (`Joint2D.setMotor`, `setSpring`, `setLimits`) and wake its bodies, on both backends; a change to what a joint joins (its anchors, axis, `collideConnected`, a distance joint's settings) still makes it again.
 
 ## [2.0.0] - 2026-11-07
 
