@@ -860,6 +860,101 @@ abstract final class Physics2DDefinitions {
         fields: _joint<FixedJoint2DComponent>(),
       );
 
+  /// [HingeJoint2DComponent], saved as `HingeJoint2DComponent`.
+  static ComponentDefinition<HingeJoint2DComponent> get hingeJoint =>
+      ComponentDefinition<HingeJoint2DComponent>(
+        type: 'HingeJoint2DComponent',
+        create: HingeJoint2DComponent.new,
+        hints: ComponentHints(
+          dimensions: Dimensions.twoD,
+          name: 'Hinge Joint 2D',
+          group: _group,
+          description:
+              'Lets two bodies turn about one point: a door, a pendulum, a '
+              "swinging sign, a chain's links.",
+          icon: Icons.rotate_right_rounded,
+          accentColor: _accent,
+          fieldGroups: const {
+            'Joint': _jointFields,
+            'Limits': ['useLimits', 'minAngle', 'maxAngle'],
+            'Motor': ['enableMotor', 'motorSpeed', 'motorMaxTorque'],
+          },
+          fieldRows: const [
+            FieldRowHint('Range °', {'minAngle': 'Min', 'maxAngle': 'Max'}),
+          ],
+          fields: {
+            'connectedBody': _connectedBodyHint,
+            'anchor': const FieldHint(
+              label: 'Anchor',
+              description:
+                  'The point they turn about, on this body in its own space: '
+                  'its centre by default.',
+            ),
+            'connectedAnchor': const FieldHint(
+              label: 'Other anchor',
+              visible: false,
+            ),
+            'collideConnected': _collideConnectedHint,
+            'enabled': const FieldHint(label: 'Enabled'),
+            'useLimits': const FieldHint(label: 'Limits'),
+            'minAngle': FieldHint(
+              label: 'Min °',
+              scrub: const ScrubHint(fractionDigits: 1),
+              visibleWhen: (c) => (c as HingeJoint2DComponent).useLimits,
+            ),
+            'maxAngle': FieldHint(
+              label: 'Max °',
+              scrub: const ScrubHint(fractionDigits: 1),
+              visibleWhen: (c) => (c as HingeJoint2DComponent).useLimits,
+            ),
+            'enableMotor': const FieldHint(label: 'Motor'),
+            'motorSpeed': FieldHint(
+              label: 'Motor speed °/s',
+              scrub: const ScrubHint(step: 5, fractionDigits: 1),
+              visibleWhen: (c) => (c as HingeJoint2DComponent).enableMotor,
+            ),
+            'motorMaxTorque': FieldHint(
+              label: 'Max torque',
+              scrub: const ScrubHint(step: 50, fractionDigits: 1),
+              visibleWhen: (c) => (c as HingeJoint2DComponent).enableMotor,
+            ),
+          },
+        ),
+        fields: [
+          ..._joint<HingeJoint2DComponent>(),
+          _b<HingeJoint2DComponent>(
+            'useLimits',
+            (c) => c.useLimits,
+            (c, v) => c.useLimits = v,
+          ),
+          _d<HingeJoint2DComponent>(
+            'minAngle',
+            (c) => c.minAngle,
+            (c, v) => c.minAngle = v,
+          ),
+          _d<HingeJoint2DComponent>(
+            'maxAngle',
+            (c) => c.maxAngle,
+            (c, v) => c.maxAngle = v,
+          ),
+          _b<HingeJoint2DComponent>(
+            'enableMotor',
+            (c) => c.enableMotor,
+            (c, v) => c.enableMotor = v,
+          ),
+          _d<HingeJoint2DComponent>(
+            'motorSpeed',
+            (c) => c.motorSpeed,
+            (c, v) => c.motorSpeed = v,
+          ),
+          _d<HingeJoint2DComponent>(
+            'motorMaxTorque',
+            (c) => c.motorMaxTorque,
+            (c, v) => c.motorMaxTorque = v,
+          ),
+        ],
+      );
+
   /// [SliderJoint2DComponent], saved as `SliderJoint2DComponent`.
   static ComponentDefinition<SliderJoint2DComponent>
   get sliderJoint => ComponentDefinition<SliderJoint2DComponent>(
@@ -1038,6 +1133,7 @@ abstract final class Physics2DDefinitions {
     distanceJoint,
     fixedJoint,
     sliderJoint,
+    hingeJoint,
     wheelJoint,
   ];
 

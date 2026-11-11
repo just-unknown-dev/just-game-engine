@@ -1,0 +1,77 @@
+import 'dart:typed_data';
+
+import 'package:just_physics_engine/physics_3d.dart';
+
+import '../../ecs/ecs.dart';
+import 'physics_3d.dart';
+
+/// Makes ragdolls in the 3-D physics world for characters that go limp:
+/// each part a capsule, joined to its parent by a swing-twist joint.
+/// Registered by `Physics3D` (`context.ragdolls3D`). A ragdoll goes with
+/// its world: one made before a scene changed reads as dead after.
+final class Physics3DRagdolls implements Ragdolls3D {
+  /// Ragdolls in [physics]'s world.
+  const Physics3DRagdolls(this.physics);
+
+  /// The physics they live in.
+  final Physics3D physics;
+
+  Physics3DWorld? get _world =>
+      physics.isStarted && physics.hasWorld ? physics.world : null;
+
+  @override
+  int create(
+    Entity owner,
+    List<RagdollPart3D> parts, {
+    Float32List? velocities,
+    int layer = 0,
+    double friction = 0.6,
+  }) {
+    final w = _world;
+    if (w == null || parts.isEmpty) return 0;
+    final ragdoll = w.createRagdoll(
+      [
+        for (final p in parts)
+          Ragdoll3DPart(
+            shape: Capsule3DShape(p.halfHeight, p.radius),
+            parent: p.parent,
+            position: p.position,
+            rotation: p.rotation,
+            mass: p.mass,
+            pivot: p.pivot,
+            twistAxis: p.twistAxis,
+            planeAxis: p.planeAxis,
+            normalHalfCone: p.normalHalfCone,
+            planeHalfCone: p.planeHalfCone,
+            twistMin: p.twistMin,
+            twistMax: p.twistMax,
+          ),
+      ],
+      Ragdoll3DSettings(layer: layer, friction: friction, userData: owner.id),
+    );
+    if (ragdoll == 0 || velocities == null) return ragdoll;
+    // Moving as the character was.
+    final pose = Float32List(parts.length * 7);
+    w
+      ..readRagdollPose(ragdoll, pose)
+      ..setRagdollPose(ragdoll, pose, velocities: velocities);
+    return ragdoll;
+  }
+
+  @override
+  void destroy(int ragdoll) => _world?.destroyRagdoll(ragdoll);
+
+  @override
+  bool isAlive(int ragdoll) => _world?.isRagdoll(ragdoll) ?? false;
+
+  @override
+  bool read(int ragdoll, Float32List out) {
+    final w = _world;
+    if (w == null || !w.isRagdoll(ragdoll)) return false;
+    return w.readRagdollPose(ragdoll, out) == w.ragdollPartCount(ragdoll);
+  }
+
+  @override
+  void push(int ragdoll, int part, Vector3 impulse) =>
+      _world?.addRagdollImpulse(ragdoll, part, impulse);
+}

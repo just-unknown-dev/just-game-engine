@@ -60,6 +60,15 @@ abstract final class SystemPriorities {
   /// Animation state advance.
   static const int animation = 70;
 
+  /// What changes 3-D models' poses after their clips — IK, spring bones:
+  /// after [animation], so a step's goals, weights, ground and swings are
+  /// taken for the clocks it moved.
+  static const int poseModifiers = 69;
+
+  /// 2-D skeletons posed (their clips, or what the animator says) and
+  /// their sockets placed: after [animation], before what draws.
+  static const int skeleton2D = 67;
+
   /// Deterministic property effects (Move, Scale, Shake, …).
   ///
   /// Runs after animation so sprite-driven positions are settled before

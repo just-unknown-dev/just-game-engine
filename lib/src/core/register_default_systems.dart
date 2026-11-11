@@ -12,6 +12,7 @@ import '../gameplay/movement_system.dart';
 import '../input/input_system.dart';
 import '../level_map/level_map_system.dart';
 import '../level_map/map_collision_system.dart';
+import '../skeleton2d/skeleton_2d_system.dart';
 import '../physics/physics_2d/physics_2d_system.dart';
 import '../parallax/parallax_render_system.dart';
 import '../graphics/graphics_2d/render_system.dart';
@@ -50,6 +51,9 @@ enum DefaultSystem {
   /// `LevelMapSystem`: draws level maps.
   levelMaps,
 
+  /// `Skeleton2DSystem`: poses and draws 2-D skeletons.
+  skeletons2D,
+
   /// `MapCollisionSystem`: the bodies a level map's tiles stand for.
   mapCollision,
 
@@ -71,6 +75,7 @@ abstract final class DefaultSystems {
     DefaultSystem.animation,
     DefaultSystem.timelines,
     DefaultSystem.levelMaps,
+    DefaultSystem.skeletons2D,
     DefaultSystem.mapCollision,
     DefaultSystem.cameras,
   };
@@ -84,6 +89,7 @@ abstract final class DefaultSystems {
     DefaultSystem.animation,
     DefaultSystem.timelines,
     DefaultSystem.levelMaps,
+    DefaultSystem.skeletons2D,
     DefaultSystem.mapCollision,
     DefaultSystem.cameras,
   };
@@ -142,6 +148,7 @@ void registerDefaultSystems(
   if (include.contains(DefaultSystem.animation)) registerAnimatorSystems(world);
   if (include.contains(DefaultSystem.timelines)) registerTimelineSystems(world);
   add(DefaultSystem.levelMaps, LevelMapSystem.new);
+  add(DefaultSystem.skeletons2D, Skeleton2DSystem.new);
   add(DefaultSystem.mapCollision, MapCollisionSystem.new);
   if (include.contains(DefaultSystem.cameras) &&
       !world.hasSystem<CameraBrainSystem>()) {

@@ -92,6 +92,11 @@ final class SpriteAnimationTarget extends AnimationTarget {
     if (layer.speedChanged) sprite.playingSpeed = speed;
   }
 
+  /// Mirrors the sprite to face left (runtime: `playingFlipX`).
+  @override
+  void face(Entity entity, bool left) =>
+      entity.getComponent<SpriteAnimationComponent>()?.playingFlipX = left;
+
   @override
   void release(Entity entity) =>
       entity.getComponent<SpriteAnimationComponent>()?.release();

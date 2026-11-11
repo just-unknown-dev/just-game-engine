@@ -69,7 +69,7 @@ void main() {
       engine.world.createEntityWithComponents([
         TransformComponent(),
         ParentComponent(parentId: parent.id),
-        SocketComponent(node: node),
+        Socket3DComponent(node: node),
         Cube3DComponent(width: 0.1, height: 0.1, depth: 0.1),
       ], name: 'Hat');
 

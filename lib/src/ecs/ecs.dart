@@ -14,6 +14,8 @@ library;
 export 'world.dart';
 export 'engine_context.dart';
 export 'generated_entity_component.dart';
+export 'ground_probe_3d.dart';
+export 'ragdolls_3d.dart';
 export 'root_motion_movers.dart';
 export 'system_priorities.dart';
 export 'transform/transform_component.dart';

@@ -97,7 +97,7 @@ A 3D scene is seen through the same main camera as a 2D one, given a perspective
 - `ModelComponent(model: ...)` draws a glTF 2.0 model (`.glb`, or `.gltf` with its files beside it) at its entity's transform. `castShadows` and `visible` switch it, and `bounds` fills in once it has loaded. List the files under `flutter: assets:`.
 - `AnimationPlayerComponent` plays the model's clips: `clip`, `speed` (negative plays backwards), `loop`, `playing` and `crossfade` (0.2 s by default). `play('Walk')` fades to another clip; set `playingSpeed` and `playingLoop` for the new clip after calling it, since the old one fades out as it was. `speed` and `loop` are what was authored and saved; runtime code leaves them alone. `playBlend(clips, weights)` plays several clips in step, and `setBlendWeights` moves the weights. To list a model file's clips without loading it (in a tool, say), `modelClipNamesOf(bytes)` reads only its JSON and names them as the player does.
 - An `AnimatorComponent` on the same entity drives the player from an animator graph: a transition's `duration` crossfades, and blend trees really blend (see [Sprites & animation](/docs/sprites)). A timeline's `skeletalClip` track plays clips too.
-- `SocketComponent(node: ...)` on a child entity pins it to a joint of its parent's model, keeping its own scale: a sword in a hand, a hat on a head.
+- `Socket3DComponent(node: ...)` on a child entity pins it to a joint of its parent's model, keeping its own scale: a sword in a hand, a hat on a head.
 
 ```dart
 import 'package:just_game_engine/just_game_engine_3d.dart';
@@ -115,7 +115,7 @@ Entity addKnight(World world) {
   world.createEntityWithComponents([
     TransformComponent(),
     ParentComponent(parentId: knight.id),
-    SocketComponent(node: 'hand_r'),
+    Socket3DComponent(node: 'hand_r'),
     ModelComponent(model: 'assets/models/sword.glb'),
   ], name: 'Sword');
   return knight;
@@ -127,6 +127,8 @@ void walk(Entity knight) {
   player.playingSpeed = 1.2; // after play(): it applies to the new clip
 }
 ```
+
+Clips from other models (retargeted as they load), layers through bone masks, IK, spring bones, face shapes, sockets and ragdolls are on [3D skeletons](/docs/skeletons-3d).
 
 ## Lights and sky
 

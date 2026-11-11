@@ -2,6 +2,7 @@
 /// [Engine] installs into its context.
 library;
 
+import '../animation/animation_context.dart';
 import '../animation/animation_definitions.dart';
 import '../audio/audio_definitions.dart';
 import '../camera/camera_definitions.dart';
@@ -14,6 +15,8 @@ import '../effects/effect_definitions.dart';
 import '../gameplay/gameplay_definitions.dart';
 import '../input/input_definitions.dart';
 import '../level_map/level_map_definitions.dart';
+import '../skeleton2d/skeleton_2d_animation_target.dart';
+import '../skeleton2d/skeleton_2d_definitions.dart';
 import '../graphics/graphics_2d/lighting/lighting_2d_definitions.dart';
 import '../graphics/graphics_2d/materials/material_2d_definitions.dart';
 import '../physics/physics_definitions.dart';
@@ -72,7 +75,14 @@ abstract final class BuiltInComponents {
     'Light3DComponent',
     'EnvironmentComponent',
     'AnimationPlayerComponent',
-    'SocketComponent',
+    'Socket3DComponent',
+    'TwoBoneIK3DComponent',
+    'ChainIK3DComponent',
+    'LookAt3DComponent',
+    'FootPlacement3DComponent',
+    'SpringBones3DComponent',
+    'MorphTargets3DComponent',
+    'Ragdoll3DComponent',
     'Cube3DComponent',
     'Sphere3DComponent',
     'Plane3DComponent',
@@ -111,6 +121,16 @@ abstract final class BuiltInComponents {
       'EngineConfig(services: [Physics3D()]) '
       '(package:just_game_engine/just_game_engine_3d.dart).';
 
+  /// Components renamed since a scene may have been saved, applied on
+  /// every load: 2.1 made the 3-D socket `Socket3DComponent`, the twin of
+  /// `Socket2DComponent`.
+  static const Map<String, String> renamed = {
+    'SocketComponent': 'Socket3DComponent',
+  };
+
+  static void _registerRenames(EngineContext context) =>
+      context.migrations.renamedTypes.addAll(renamed);
+
   /// Tells [registry] how to make each 3-D component known.
   static void _registerHints(ComponentDefinitionRegistry registry) {
     for (final type in graphics3DTypes) {
@@ -145,6 +165,7 @@ abstract final class BuiltInComponents {
     ...CameraDefinitions.all,
     ...TimelineDefinitions.all,
     ...LevelMapDefinitions.all,
+    ...Skeleton2DDefinitions.all,
     ...InputDefinitions.all,
     ...EffectDefinitions.all,
     ...RenderingDefinitions.all,
@@ -200,7 +221,10 @@ final class _BuiltInComponentsExtension implements RefreshableExtension {
       ifAbsent: true,
     );
     context.definitions.registerAll(BuiltInComponents.all, ifAbsent: true);
+    // 2-D skeletons play an animator's clips too.
+    context.animationTargets.register(const Skeleton2DAnimationTarget());
     BuiltInComponents._registerHints(context.definitions);
+    BuiltInComponents._registerRenames(context);
   }
 
   @override
@@ -210,6 +234,8 @@ final class _BuiltInComponentsExtension implements RefreshableExtension {
       ifAbsent: true,
     );
     context.definitions.refresh(BuiltInComponents.all);
+    context.animationTargets.register(const Skeleton2DAnimationTarget());
     BuiltInComponents._registerHints(context.definitions);
+    BuiltInComponents._registerRenames(context);
   }
 }

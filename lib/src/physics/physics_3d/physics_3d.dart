@@ -1,5 +1,7 @@
 import 'package:just_physics_engine/physics_3d.dart';
 
+import '../../ecs/ground_probe_3d.dart';
+import '../../ecs/ragdolls_3d.dart';
 import '../../ecs/root_motion_movers.dart';
 import '../../services/services.dart';
 import '../../ecs/engine_context.dart';
@@ -9,7 +11,9 @@ import 'collider_3d_shapes.dart';
 import 'character_root_motion.dart';
 import 'physics_3d_components.dart';
 import 'physics_3d_definitions.dart';
+import 'physics_3d_ground_probe.dart';
 import 'physics_3d_queries.dart';
+import 'physics_3d_ragdolls.dart';
 import 'physics_3d_system.dart';
 import '../physics_context.dart';
 
@@ -160,6 +164,10 @@ final class Physics3D implements RefreshableExtension, EngineService {
       CharacterRootMotion.id,
       const CharacterRootMotion(),
     );
+    // Feet placed on the ground find it through the world.
+    context.groundProbe3D = Physics3DGroundProbe(this);
+    // A character that goes limp is a ragdoll in the world.
+    context.ragdolls3D = Physics3DRagdolls(this);
   }
 
   @override
@@ -177,6 +185,8 @@ final class Physics3D implements RefreshableExtension, EngineService {
       CharacterRootMotion.id,
       const CharacterRootMotion(),
     );
+    context.groundProbe3D = Physics3DGroundProbe(this);
+    context.ragdolls3D = Physics3DRagdolls(this);
   }
 
   // ── EngineService ─────────────────────────────────────────────────────

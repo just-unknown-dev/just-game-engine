@@ -9,7 +9,7 @@
 /// Graphics:
 /// - [Graphics3D], the service that saves, loads and draws the components.
 /// - Components: [ModelComponent], [AnimationPlayerComponent] and
-///   [SocketComponent]; lights ([Light3DComponent], [EnvironmentComponent]);
+///   [Socket3DComponent]; lights ([Light3DComponent], [EnvironmentComponent]);
 ///   [MaterialOverrides3DComponent]; and the shapes ([Primitive3DComponent]:
 ///   [Cube3DComponent] to [Polygon3DComponent]). Plain data, so scenes
 ///   holding them load everywhere, the web included.
@@ -49,6 +49,12 @@ export 'package:just_graphics_engine/just_graphics_engine.dart'
     show
         Aabb3,
         AlphaMode,
+        AnimationChannelData,
+        AnimationClip,
+        AnimationData,
+        AnimationInterpolation,
+        AnimationPath,
+        AnimationSamplerData,
         BloomSettings,
         Directional3DLight,
         DynamicResolution,
@@ -70,11 +76,13 @@ export 'package:just_graphics_engine/just_graphics_engine.dart'
         MeshBuilder,
         MeshData,
         MeshInstance,
+        ModelClipSet,
         ModelData,
         ModelFetch,
         ModelImportSettings,
         ModelUploader,
         Plane,
+        Pose,
         PrimitiveData,
         Punctual3DLight,
         Quaternion,
@@ -90,6 +98,7 @@ export 'package:just_graphics_engine/just_graphics_engine.dart'
         ShadowSettings,
         Shape3DMesh,
         Shape3DUv,
+        SkeletonTopology,
         TextureCompression,
         TextureData,
         TextureRef,
@@ -100,7 +109,8 @@ export 'package:just_graphics_engine/just_graphics_engine.dart'
         kSkinFloats,
         kVertexFloats,
         loadModelData,
-        modelClipNamesOf;
+        modelClipNamesOf,
+        writeAnimationGlb;
 export 'package:just_physics_engine/physics_3d.dart'
     show
         Body3DSettings,
@@ -170,6 +180,23 @@ export 'src/graphics/graphics_3d/shapes/shape_3d_components.dart';
 export 'src/graphics/graphics_3d/shapes/shape_3d_definitions.dart';
 export 'src/graphics/graphics_3d/skeletal_animation_target.dart';
 export 'src/graphics/graphics_3d/skeletal_clip_track.dart';
+export 'src/graphics/graphics_3d/skeleton/bone_masks_3d.dart';
+export 'src/graphics/graphics_3d/skeleton/clip_sources_3d.dart';
+export 'src/graphics/graphics_3d/skeleton/ik_3d_components.dart';
+export 'src/graphics/graphics_3d/skeleton/ik_3d_modifiers.dart';
+export 'src/graphics/graphics_3d/skeleton/mirror_3d.dart';
+export 'src/graphics/graphics_3d/skeleton/morph_targets_3d_component.dart';
+export 'src/graphics/graphics_3d/skeleton/morph_targets_3d_modifier.dart';
+export 'src/graphics/graphics_3d/skeleton/pose_modifier_3d.dart';
+export 'src/graphics/graphics_3d/skeleton/pose_modifiers_3d_system.dart';
+export 'src/graphics/graphics_3d/skeleton/ragdoll_3d_component.dart';
+export 'src/graphics/graphics_3d/skeleton/ragdoll_3d_modifier.dart';
+export 'src/graphics/graphics_3d/skeleton/retarget_3d.dart';
+export 'src/graphics/graphics_3d/skeleton/rig_binding.dart';
+export 'src/graphics/graphics_3d/skeleton/skeleton_3d_definitions.dart';
+export 'src/graphics/graphics_3d/skeleton/skeletons_3d.dart';
+export 'src/graphics/graphics_3d/skeleton/spring_bones_3d_component.dart';
+export 'src/graphics/graphics_3d/skeleton/spring_bones_3d_modifier.dart';
 
 export 'src/physics/physics_3d/camera_collision_3d_component.dart';
 export 'src/physics/physics_3d/character_root_motion.dart';
@@ -178,5 +205,7 @@ export 'src/physics/physics_3d/physics_3d.dart';
 export 'src/physics/physics_3d/physics_3d_components.dart';
 export 'src/physics/physics_3d/physics_3d_definitions.dart';
 export 'src/physics/physics_3d/physics_3d_events.dart';
+export 'src/physics/physics_3d/physics_3d_ground_probe.dart';
 export 'src/physics/physics_3d/physics_3d_queries.dart';
+export 'src/physics/physics_3d/physics_3d_ragdolls.dart';
 export 'src/physics/physics_3d/physics_3d_system.dart';

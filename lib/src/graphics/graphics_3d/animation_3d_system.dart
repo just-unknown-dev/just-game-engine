@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:just_dart/just_dart.dart' show Matrix4, Quaternion, Vector3;
+import 'package:just_game_engine_formats/just_game_engine_formats.dart'
+    show BoneMaskFile, BoneMaskSpace, RigFile;
 import 'package:just_graphics_engine/assets.dart';
 import 'package:just_graphics_engine/renderer.dart';
 
@@ -11,6 +13,11 @@ import 'model_components.dart';
 import 'graphics_3d_models.dart';
 import 'pose_layers.dart';
 import 'root_motion.dart';
+import 'skeleton/bone_masks_3d.dart';
+import 'skeleton/clip_sources_3d.dart';
+import 'skeleton/pose_modifier_3d.dart';
+import 'skeleton/rig_binding.dart';
+import 'skeleton/skeletons_3d.dart';
 
 /// Poses to blend through while sampling a player: one set per model. It
 /// also remembers what was last sampled, so a pose that would come out the
@@ -35,9 +42,21 @@ final class PlayerScratch {
 
   // Each layer's scratch, mask and additive reference, made as needed.
   final List<PlayerScratch> _layers = [];
-  final List<(List<String>, bool, Float32List?)?> _masks = [];
+  final List<_Mask?> _masks = [];
+  Float32List? _globals;
   final Map<String, Pose> _references = {};
   Pose? _blendReference;
+
+  // What the player's modifiers work with, made the first time they run;
+  // whether they changed the pose last sampled.
+  PoseModifier3DContext? _context;
+  bool _modified = false;
+
+  PoseModifier3DContext _contextFor(GpuModel model) {
+    final known = _context;
+    if (known != null && identical(known.model, model.data)) return known;
+    return _context = PoseModifier3DContext(model.data);
+  }
 
   PlayerScratch _layerScratch(int i) {
     while (_layers.length <= i) {
@@ -46,19 +65,39 @@ final class PlayerScratch {
     return _layers[i];
   }
 
-  Float32List? _maskFor(int i, ModelData data, AnimationLayerPlayback l) {
+  /// Layer [i]'s weight per node: through its mask file (groups found
+  /// through [rig]), else its list of bones; null for every node. Kept
+  /// until any of them changes.
+  Float32List? _maskFor(
+    int i,
+    ModelData data,
+    AnimationLayerPlayback l,
+    RigFile? rig,
+  ) {
     while (_masks.length <= i) {
       _masks.add(null);
     }
     final known = _masks[i];
-    if (known != null &&
-        identical(known.$1, l.bones) &&
-        known.$2 == l.recursive) {
-      return known.$3;
-    }
-    final mask = nodeMask(data, l.bones, l.recursive);
-    _masks[i] = (l.bones, l.recursive, mask);
-    return mask;
+    if (known != null && known.isFor(data, l, rig)) return known.weights;
+    final topology = SkeletonTopology.of(data);
+    final file = l.maskFile;
+    final weights = file != null
+        ? resolveBoneMask(
+            file,
+            topology,
+            rig == null ? null : RigBinding.of(data, rig),
+          )
+        : resolveBoneList(l.bones, l.recursive, topology);
+    _masks[i] = _Mask(data, l.bones, l.recursive, file, rig, weights);
+    return weights;
+  }
+
+  /// Model-space rotations while a layer is blended in the model's space:
+  /// 12 floats per node.
+  Float32List _globalsFor(int nodes) {
+    final known = _globals;
+    if (known != null && known.length >= nodes * 12) return known;
+    return _globals = Float32List(nodes * 12);
   }
 
   /// The pose an additive layer's clip adds its difference from: its first
@@ -162,6 +201,12 @@ final class PlayerScratch {
 /// With [skipUnchanged] it writes nothing, and returns false, when [pose]
 /// already holds this — the same clips at the same times, as [scratch]
 /// remembers them from its last call; otherwise it returns true.
+///
+/// Last, the player's [AnimationPlayerComponent.modifiers] change the pose
+/// (IK, look-at, foot placement), told the model stands at [modelRoot] —
+/// engine world from the model's own axes, the entity's world matrix times
+/// `gltfToEngine`; the identity when null. While any is active the pose is
+/// always worked out again.
 bool samplePlayer(
   AnimationPlayerComponent player,
   GpuModel model,
@@ -169,6 +214,7 @@ bool samplePlayer(
   PlayerScratch scratch, {
   double alpha = 1,
   bool skipUnchanged = false,
+  Matrix4? modelRoot,
 }) {
   final blending = player.isBlending;
   final clip = blending ? null : model.clips[player.playingClip];
@@ -181,9 +227,18 @@ bool samplePlayer(
           clip.duration,
           player.playingLoop,
         );
-  // Layers move on their own clocks: a pose with them is always worked out.
+  // Layers move on their own clocks, and modifiers follow what they aim at:
+  // a pose with either is always worked out.
+  // A pose a modifier changed last time is worked out again once it stops.
+  final modifiers = player.modifiers;
+  final modifying = modifiers != null && modifiers.isActive;
+  final wasModified = scratch._modified;
+  scratch._modified = modifying;
   final changed =
-      scratch._remember(player, pose, at) || player.layers.isNotEmpty;
+      scratch._remember(player, pose, at) ||
+      player.layers.isNotEmpty ||
+      modifying ||
+      wasModified;
   if (skipUnchanged && !changed) return false;
   if (blending) {
     _sampleMix(
@@ -206,6 +261,9 @@ bool samplePlayer(
     RootBone.of(model.data, bone).strip(pose, player.rootMotionMode);
   }
   _overLayers(player, model, pose, scratch, alpha);
+  if (modifying) {
+    modifiers.apply(scratch._contextFor(model)..begin(pose, modelRoot, alpha));
+  }
   return true;
 }
 
@@ -269,17 +327,52 @@ void _overLayers(
   for (var i = 0; i < layers.length; i++) {
     final l = layers[i];
     final w = l.shown;
-    if (w <= 1e-4) continue;
+    // A mask file not read yet: nothing, rather than every bone.
+    if (w <= 1e-4 || l.maskPending) continue;
     final own = scratch._layerScratch(i);
     final layerPose = own._layerPose;
     samplePlayer(l.player, model, layerPose, own, alpha: alpha);
-    final mask = scratch._maskFor(i, model.data, l);
+    final mask = scratch._maskFor(i, model.data, l, player.rig);
     if (l.additive) {
       addOver(pose, layerPose, own._referenceOf(model, l.player), w, mask);
+    } else if (l.meshSpace || l.maskFile?.space == BoneMaskSpace.mesh) {
+      blendOverMeshSpace(
+        pose,
+        layerPose,
+        w,
+        mask,
+        SkeletonTopology.of(model.data),
+        scratch._globalsFor(pose.nodeCount),
+      );
     } else {
       blendOver(pose, layerPose, w, mask);
     }
   }
+}
+
+/// A layer's mask as worked out, and what it was worked out from.
+final class _Mask {
+  _Mask(
+    this.data,
+    this.bones,
+    this.recursive,
+    this.file,
+    this.rig,
+    this.weights,
+  );
+
+  final ModelData data;
+  final List<String> bones;
+  final bool recursive;
+  final BoneMaskFile? file;
+  final RigFile? rig;
+  final Float32List? weights;
+
+  bool isFor(ModelData data, AnimationLayerPlayback l, RigFile? rig) =>
+      identical(this.data, data) &&
+      identical(file, l.maskFile) &&
+      identical(this.rig, rig) &&
+      (file != null || (identical(bones, l.bones) && recursive == l.recursive));
 }
 
 /// [clips] weighted by [weights], each at [phase] of its own length — from
@@ -392,7 +485,7 @@ double _cycleOf(
 /// Moves animation time on and places sockets: for every entity with an
 /// [AnimationPlayerComponent] and a [ModelComponent], advances its clip
 /// (looping or holding at the end) and its crossfade; then moves each
-/// [SocketComponent] entity to its node in its parent's posed model.
+/// [Socket3DComponent] entity to its node in its parent's posed model.
 ///
 /// The renderer draws the pose between the last two updates, so motion is
 /// smooth at any frame rate. A socket's entity gets a previous pose too —
@@ -401,13 +494,23 @@ double _cycleOf(
 /// Each parent is posed once an update, however many sockets it carries.
 /// Added to the world by `Graphics3D`.
 final class Animation3DSystem extends System {
-  /// A system reading clip lengths and skeletons from [models].
-  Animation3DSystem(this.models) {
+  /// A system reading clip lengths and skeletons from [models], and rigs
+  /// and bone masks through [skeletons] (made over [models]' reader when
+  /// null).
+  Animation3DSystem(this.models, {Skeletons3D? skeletons})
+    : skeletons = skeletons ?? Skeletons3D(models.readIfPresent) {
     priority = SystemPriorities.animation;
   }
 
   /// Where models are loaded.
   final Graphics3DModels models;
+
+  /// Where rigs and bone masks are read.
+  final Skeletons3D skeletons;
+
+  /// Where clips a model names from other model files are found, bound
+  /// to its skeleton or retargeted.
+  late final ClipSources3D clipSources = ClipSources3D(models.read, skeletons);
 
   @override
   List<Type> get requiredComponents => const [AnimationPlayerComponent];
@@ -415,6 +518,7 @@ final class Animation3DSystem extends System {
   // One posed copy per socket parent, kept while the parent lives.
   final Map<Entity, _SocketParent> _parents = {};
   final Matrix4 _socketWorld = Matrix4.identity();
+  final Matrix4 _modelRoot = Matrix4.identity();
   final Matrix4 _node = Matrix4.identity();
   final Quaternion _rotation = Quaternion.identity();
   int _structure = -1;
@@ -713,11 +817,11 @@ final class Animation3DSystem extends System {
     }
     _updates++;
     for (final archetype in world.queryArchetypes(const [
-      SocketComponent,
+      Socket3DComponent,
       ParentComponent,
       TransformComponent,
     ])) {
-      final sockets = archetype.getColumn(SocketComponent)!;
+      final sockets = archetype.getColumn(Socket3DComponent)!;
       final links = archetype.getColumn(ParentComponent)!;
       final transforms = archetype.getColumn(TransformComponent)!;
       for (var row = 0; row < archetype.length; row++) {
@@ -739,7 +843,7 @@ final class Animation3DSystem extends System {
         if (posed == null || !identical(posed.posed.model, model)) {
           posed = _parents[parent] = _SocketParent(model, parentTransform);
         }
-        final node = posed.nodeNamed((sockets[row] as SocketComponent).node);
+        final node = posed.nodeNamed((sockets[row] as Socket3DComponent).node);
         if (node < 0) continue;
         if (posed.posedAt != _updates) {
           _pose(posed, parent, parentTransform);
@@ -781,11 +885,28 @@ final class Animation3DSystem extends System {
             player.previousPhase != player.phase ||
             player.layers.isNotEmpty);
     if (moving) {
-      samplePlayer(player, model, posed.pose, p.scratch, alpha: 0);
+      samplePlayer(
+        player,
+        model,
+        posed.pose,
+        p.scratch,
+        alpha: 0,
+        modelRoot: _modelRoot
+          ..setFrom(p.previousWorld)
+          ..multiply(gltfToEngine),
+      );
       model.skeleton.evaluate(posed.pose, p.previousNodes);
     }
     if (player != null) {
-      samplePlayer(player, model, posed.pose, p.scratch);
+      samplePlayer(
+        player,
+        model,
+        posed.pose,
+        p.scratch,
+        modelRoot: _modelRoot
+          ..setFrom(p.world)
+          ..multiply(gltfToEngine),
+      );
     } else {
       posed.pose.setRest(model.data);
     }

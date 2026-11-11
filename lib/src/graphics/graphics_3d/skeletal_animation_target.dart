@@ -1,7 +1,6 @@
 import '../../ecs/ecs.dart';
 import '../../animation/animation.dart';
 import 'animation_3d_system.dart';
-import 'graphics_3d_models.dart';
 import 'model_components.dart';
 
 /// Plays an animator graph's states on a 3-D model's skeleton: an entity
@@ -23,7 +22,52 @@ final class SkeletalAnimationTarget extends AnimationTarget {
 
   @override
   AnimatorClips? clipsFor(Entity entity, World world) =>
-      _ModelClips(entity, world.getSystem<Animation3DSystem>()?.models);
+      _ModelClips(entity, world.getSystem<Animation3DSystem>());
+
+  /// Reads the rig beside the entity's model and every bone mask file the
+  /// graph's layers name, and gives the player them
+  /// ([AnimationPlayerComponent.rig], [AnimationPlayerComponent.boneMaskOf]):
+  /// a layer through a mask starts masked, never as the whole body.
+  ///
+  /// A model with no rig file gets its humanoid bones found by name
+  /// ([Skeletons3D.autoRigOf]).
+  @override
+  Future<void>? prepare(Entity entity, AnimatorGraph graph, World world) {
+    final system = world.getSystem<Animation3DSystem>();
+    final skeletons = system?.skeletons;
+    final player = entity.getComponent<AnimationPlayerComponent>();
+    if (system == null || skeletons == null || player == null) return null;
+    player.boneMaskOf = (path) {
+      final mask = skeletons.maskOf(path);
+      if (mask == null) skeletons.loadMask(path);
+      return mask;
+    };
+    final model = entity.getComponent<ModelComponent>()?.model ?? '';
+    return Future.wait<Object?>([
+      if (model.isNotEmpty)
+        skeletons.loadRigOf(model).then((rig) async {
+          if (rig == null) {
+            try {
+              final data = (await system.models.load(model)).data;
+              rig = skeletons.autoRigOf(model, data);
+            } catch (_) {
+              // A model that does not load plays nothing anyway.
+            }
+          }
+          player.rig = rig;
+          // Clips the graph names from other model files: found first.
+          try {
+            final gpu = await system.models.load(model);
+            await system.clipSources.preload(gpu, model, graph.playedClips);
+          } catch (_) {
+            // A model that does not load plays nothing anyway.
+          }
+          return rig;
+        }),
+      for (final layer in graph.allLayers)
+        if (layer.mask.asset.isNotEmpty) skeletons.loadMask(layer.mask.asset),
+    ]);
+  }
 
   /// Plays the runtime's output: the base layer on the player itself — a
   /// state entered plays its clip, or blends its blend tree's clips,
@@ -110,11 +154,19 @@ final class SkeletalAnimationTarget extends AnimationTarget {
       } else if (player.layers[i - 1].name != out.name) {
         player.layers[i - 1] = AnimationLayerPlayback(out.name);
       }
+      final mask = out.mask;
+      final file = mask.asset.isEmpty
+          ? null
+          : player.boneMaskOf?.call(mask.asset);
       final layer = player.layers[i - 1]
         ..weight = out.weight
         ..additive = out.blending == AnimatorLayerBlending.additive
-        ..bones = out.mask.bones
-        ..recursive = out.mask.recursive;
+        ..bones = mask.bones
+        ..recursive = mask.recursive
+        ..maskFile = file
+        // A file not read yet (or none to read it with): show nothing.
+        ..maskPending = mask.asset.isNotEmpty && file == null
+        ..meshSpace = mask.meshSpace;
       if (!out.entered) {
         if (!out.isEmpty) _follow(layer.player, out);
         continue;
@@ -217,16 +269,21 @@ final class SkeletalAnimationTarget extends AnimationTarget {
 /// unknown until it has loaded, and a clip it lacks never ends. Every clip
 /// loops unless its state says not.
 final class _ModelClips extends AnimatorClips {
-  _ModelClips(this.entity, this.models);
+  _ModelClips(this.entity, this.system);
 
   final Entity entity;
-  final Graphics3DModels? models;
+  final Animation3DSystem? system;
 
   @override
   double? lengthOf(String clip) {
     final path = entity.getComponent<ModelComponent>()?.model ?? '';
-    if (path.isEmpty) return null;
-    final duration = models?.get(path)?.clips[clip]?.duration ?? 0;
+    final system = this.system;
+    if (path.isEmpty || system == null) return null;
+    final model = system.models.get(path);
+    if (model == null) return null;
+    // A model loaded again asks for others' clips as the first did.
+    system.clipSources.attach(model, path);
+    final duration = model.clips[clip]?.duration ?? 0;
     return duration > 0 ? duration : null;
   }
 }

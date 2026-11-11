@@ -412,6 +412,9 @@ final class _Layer {
   _Playing? pending;
   double? stopFade;
   bool jumpSection = false;
+  // The mask of the action this slot last started, while it has one of
+  // its own: kept through its fade out, so its bones don't jump.
+  AnimatorMask? actionMask;
 }
 
 /// One animator's graph, run without a world: each [step] reads the
@@ -671,6 +674,7 @@ class AnimatorRuntime {
     out.weight = out.index == 0 ? 1 : weight.clamp(0.0, 1.0);
     if (l.layer.slot) {
       _stepSlot(l, params, dt, clips);
+      out.mask = l.actionMask ?? l.layer.mask;
       return;
     }
 
@@ -753,6 +757,8 @@ class AnimatorRuntime {
         );
       }
       l.action = pending;
+      final mask = pending.action.mask;
+      l.actionMask = mask.isEmpty && !mask.meshSpace ? null : mask;
       _startAction(
         l,
         pending,
@@ -899,10 +905,14 @@ class AnimatorRuntime {
       final tree = s.blend;
       if (tree != null) {
         out.leaves.addAll(
-          tree.leaves((p) => AnimatorParameter.asNumber(params[p]), all: true),
+          tree.leaves(
+            (p) => AnimatorParameter.asNumber(params[p]),
+            all: true,
+            mirror: s.mirror,
+          ),
         );
       } else {
-        out.leaves.add(l.single ??= AnimatorBlendLeaf(s.clipName, 1, 1));
+        out.leaves.add(l.single ??= AnimatorBlendLeaf(s.playedClip, 1, 1));
       }
     }
     final speed = s.speedParam.isEmpty
@@ -963,7 +973,7 @@ class AnimatorRuntime {
         tree.leaves((p) => AnimatorParameter.asNumber(params[p]), all: true),
       );
     } else {
-      cycle = clips.lengthOf(s.clipName);
+      cycle = clips.lengthOf(s.playedClip);
     }
     if (cycle == null) return;
     final loop = s.loop ?? true;

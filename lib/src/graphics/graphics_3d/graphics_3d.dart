@@ -18,11 +18,14 @@ import 'shapes/shape_3d_components.dart';
 import 'shapes/shape_3d_definitions.dart';
 import 'skeletal_animation_target.dart';
 import 'skeletal_clip_track.dart';
+import 'skeleton/skeleton_3d_definitions.dart';
+import 'skeleton/pose_modifiers_3d_system.dart';
+import 'skeleton/skeletons_3d.dart';
 import '../../animation/animation_context.dart';
 
 /// 3-D graphics for an engine. Give one to the engine and its 3-D
 /// components — [ModelComponent], [Light3DComponent],
-/// [EnvironmentComponent], [AnimationPlayerComponent], [SocketComponent]
+/// [EnvironmentComponent], [AnimationPlayerComponent], [Socket3DComponent]
 /// and the shapes from [Cube3DComponent] to [Polygon3DComponent] — are saved, loaded,
 /// offered in the editor's 3-D scenes and drawn:
 ///
@@ -77,6 +80,7 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
     ...Lighting3DDefinitions.all,
     Graphics3DDefinitions.animationPlayer,
     Graphics3DDefinitions.socket,
+    ...Skeleton3DDefinitions.all,
     ...Shape3DDefinitions.all,
   ];
 
@@ -139,6 +143,12 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
   /// What draws the engine's world; throws before the engine initializes.
   Graphics3DSceneRenderer get sceneRenderer =>
       _scene ?? (throw StateError(_notStarted));
+
+  /// The engine's rigs and bone masks, read once each; throws before the
+  /// engine initializes. An editor calls [Skeletons3D.reload] when one
+  /// changes on disk.
+  Skeletons3D get skeletons =>
+      _animations?.skeletons ?? (throw StateError(_notStarted));
 
   static const String _notStarted =
       'Graphics3D has not started: give it to the engine '
@@ -215,6 +225,8 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
     engine.rendering.addSceneRenderer(scene);
     engine.world
       ..addSystem(_animations = Animation3DSystem(models))
+      // IK, fed each step after the clocks move.
+      ..addSystem(PoseModifiers3DSystem(_animations!))
       // Clips that move their character, moving it before physics steps.
       ..addSystem(RootMotionSystem());
   }

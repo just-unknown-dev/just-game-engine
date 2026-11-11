@@ -305,8 +305,8 @@ Also: `CollisionStay2DEvent`, `CollisionExit2DEvent`, `SensorEnter2DEvent`, `Sen
 - **`AnimationPlayerComponent`** — plays the model's clips. `clip`, `speed` and `loop` are what was authored and saved; what plays is `playingClip`, `playingSpeed` and `playingLoop` (set those after `play()`).
   - `AnimationPlayerComponent({String clip = '', double speed = 1.0, bool loop = true, bool playing = true, double crossfade = 0.2})`
   - `void play(String name, {double? fade, bool restart = false})`, `playBlend(…)`, `setBlendWeights(List<double> weights)`, `release({double? fade})`
-- **`SocketComponent`** — pins its entity to a joint of its parent's model.
-  - `SocketComponent({String node = ''})`
+- **`Socket3DComponent`** — pins its entity to a joint of its parent's model.
+  - `Socket3DComponent({String node = ''})`
 - **`Light3DComponent`** — a directional, point or spot light (`Light3DKind`, just_graphics_engine's, re-exported), shining along the entity's +Z; a scene with no lights gets a default sun.
   - `Light3DComponent({Light3DKind kind = Light3DKind.point, Color color, double intensity = 10.0, double range = 0.0, double innerConeAngle = 0.0, double outerConeAngle})`
 - **`EnvironmentComponent`** — sky (gradient or `.hdr`), ambient light, reflections, fog and exposure.

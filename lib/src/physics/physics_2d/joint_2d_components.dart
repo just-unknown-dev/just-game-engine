@@ -113,6 +113,43 @@ class SliderJoint2DComponent extends Joint2DComponent {
   double motorMaxForce;
 }
 
+/// Lets two bodies turn about one point — a hinge: a door, a pendulum, a
+/// swinging sign, a chain's links. The point is [anchor] on this body;
+/// with limits it turns only between [minAngle] and [maxAngle] degrees
+/// (from how the bodies sat when it was made); a motor can turn it.
+class HingeJoint2DComponent extends Joint2DComponent {
+  /// A hinge at [anchor].
+  HingeJoint2DComponent({
+    super.connectedBody,
+    super.anchor,
+    super.connectedAnchor,
+    super.collideConnected,
+    super.enabled,
+    this.useLimits = false,
+    this.minAngle = -45.0,
+    this.maxAngle = 45.0,
+    this.enableMotor = false,
+    this.motorSpeed = 0.0,
+    this.motorMaxTorque = 1000.0,
+  });
+
+  /// Whether it turns only between [minAngle] and [maxAngle].
+  bool useLimits;
+
+  /// The limits, degrees, from how the bodies sat when it was made
+  /// (clockwise on screen is positive).
+  double minAngle, maxAngle;
+
+  /// Whether a motor turns it at [motorSpeed].
+  bool enableMotor;
+
+  /// The motor's speed, degrees a second.
+  double motorSpeed;
+
+  /// The most torque the motor uses.
+  double motorMaxTorque;
+}
+
 /// A wheel on a suspension along [axis].
 class WheelJoint2DComponent extends Joint2DComponent {
   /// A wheel joint.

@@ -43,7 +43,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  just_physics_engine: ^2.0.1
+  just_physics_engine: ^2.1.0
   just_inputs: ^0.2.0
   just_audio_engine: ^2.0.0
   just_storage: ^1.2.1
@@ -64,7 +64,7 @@ dependencies:
   # 3-D drawing on Flutter GPU, for lib/just_game_engine_3d.dart (Graphics3D). Its
   # web branch carries no flutter_gpu, so the engine stays web-safe; a 2-D
   # game never makes a GPU device or loads the shaders.
-  just_graphics_engine: ^0.1.0
+  just_graphics_engine: ^0.2.0
   meta: ^1.9.0
 
 dev_dependencies:

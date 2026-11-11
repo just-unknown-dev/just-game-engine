@@ -44,7 +44,23 @@ export 'package:just_game_engine_formats/just_game_engine_formats.dart'
         AnimatorLayer,
         AnimatorLayerBlending,
         AnimatorMask,
-        AnimatorOverrideSet;
+        AnimatorOverrideSet,
+        BoneMaskEntry,
+        BoneMaskFile,
+        BoneMaskSpace,
+        ClipRef,
+        HumanoidAutoMap,
+        HumanoidAutoMapResult,
+        HumanoidBodyPart,
+        HumanoidBone,
+        HumanoidSide,
+        MirrorNames,
+        RigAxis,
+        RigChain,
+        RigCollider,
+        RigExpression,
+        RigFile,
+        RigSpring;
 export 'animator_component.dart';
 export 'animation_targets.dart';
 export 'animator_behaviours.dart';

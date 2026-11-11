@@ -947,7 +947,15 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
       final posed = proxy.posed;
       if (posed != null) {
         // Sampled and skinned only when its pose changed (an idle or held
-        // model does not), placed only when it or its entity moved.
+        // model does not), placed only when it or its entity moved. Where
+        // it stands is known first: its pose's modifiers (IK, a look-at)
+        // aim from there.
+        _poseOf(proxy, _scratch);
+        final moved = !_same(_scratch, proxy.world);
+        if (moved) proxy.world.setFrom(_scratch);
+        _root
+          ..setFrom(proxy.world)
+          ..multiply(gltfToEngine);
         final reposed = samplePlayer(
           proxy.player!,
           posed.model,
@@ -955,18 +963,10 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
           proxy.scratch!,
           alpha: _alpha,
           skipUnchanged: true,
+          modelRoot: _root,
         );
         if (reposed) posed.update();
-        _poseOf(proxy, _scratch);
-        final moved = !_same(_scratch, proxy.world);
-        if (moved) proxy.world.setFrom(_scratch);
-        if (reposed || moved) {
-          posed.place(
-            _root
-              ..setFrom(proxy.world)
-              ..multiply(gltfToEngine),
-          );
-        }
+        if (reposed || moved) posed.place(_root);
         for (final instance in proxy.instances) {
           instance
             ..visible = visible

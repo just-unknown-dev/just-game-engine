@@ -136,6 +136,9 @@ export 'src/assets/assets.dart';
 
 // Entity-Component System (ECS) - Data-oriented game architecture
 export 'src/ecs/ecs.dart';
+
+// Skeletons - IK maths shared by 2-D and 3-D skeletons
+export 'src/skeleton/skeleton.dart';
 export 'src/gameplay/gameplay.dart';
 export 'src/navigation/navigation.dart';
 export 'src/scenes/scenes.dart';
@@ -184,6 +187,8 @@ export 'src/graphics/graphics.dart';
 export 'src/timeline/timeline.dart';
 // Level maps - layers of tiles, and entities on them; Tiled import/export
 export 'src/level_map/level_map.dart';
+// 2-D skeletons - parts on bones, posed by clips, drawn in one pass
+export 'src/skeleton2d/skeleton2d.dart';
 
 // In-game interface: package just_ui_editor, which registers itself
 // through `engine.layers` and the definition registry.

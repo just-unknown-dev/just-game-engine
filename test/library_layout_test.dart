@@ -44,7 +44,7 @@ const _kernelMayImport = [
 /// only (no loops). A new top-level folder takes its place here.
 const _layers = [
   // Leaves.
-  ['foundation', 'interfaces', 'assets', 'storage'],
+  ['foundation', 'interfaces', 'assets', 'storage', 'skeleton'],
   // The ECS core.
   ['ecs'],
   // Basics on the core.
@@ -68,7 +68,7 @@ const _layers = [
   ['timeline', 'animation'],
   // The 2-D renderer and what it draws; 3-D graphics.
   ['graphics'],
-  ['level_map'],
+  ['level_map', 'skeleton2d'],
   // The composition root.
   ['core'],
 ];

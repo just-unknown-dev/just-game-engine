@@ -34,6 +34,13 @@ abstract class AnimationTarget {
   /// itself ([progress], [isComplete]).
   AnimatorClips? clipsFor(Entity entity, World world) => null;
 
+  /// Loads what [graph] needs on [entity] before it plays — clips from
+  /// other files, bone masks, a rig — so it never shows half-ready; null
+  /// when there is nothing to wait for (the default). The animator starts
+  /// once the future completes, whether or not it succeeds.
+  Future<void>? prepare(Entity entity, AnimatorGraph graph, World world) =>
+      null;
+
   /// Plays [output] on [entity]. By default the base layer, through
   /// [enter] (on a state entered) and [update] (every step).
   void apply(Entity entity, AnimatorComponent animator, AnimatorOutput output) {
@@ -68,6 +75,10 @@ abstract class AnimationTarget {
   /// Whether [state]'s clip has played to its end and stopped. Read only
   /// for a target with no [clipsFor].
   bool isComplete(Entity entity, AnimatorState state) => false;
+
+  /// Turns [entity] to face left ([left]) or right: what an animator facing
+  /// its velocity asks (runtime only). Nothing by default.
+  void face(Entity entity, bool left) {}
 
   /// [entity]'s animator has gone — taken off, switched off, playing
   /// another graph: hand what it drove back to what was authored.

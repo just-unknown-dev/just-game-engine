@@ -200,6 +200,7 @@ final class Physics2DJoints {
     FixedJoint2DComponent,
     SliderJoint2DComponent,
     WheelJoint2DComponent,
+    HingeJoint2DComponent,
   ];
 
   /// Whether [entity] is still what [target] means.
@@ -261,6 +262,16 @@ final class Physics2DJoints {
                 enable: comp.enableMotor,
               );
         return _PrismaticBinding(bodyA, bodyB, [joint], comp);
+
+      case HingeJoint2DComponent():
+        final joint = physics.addRevoluteJoint(
+          bodyA,
+          bodyB,
+          _worldAnchor(a, comp.anchor),
+          collideConnected: comp.collideConnected,
+        );
+        _RevoluteBinding.set(joint, comp);
+        return _RevoluteBinding(bodyA, bodyB, [joint], comp);
 
       case WheelJoint2DComponent():
         // Its axle: the wheel's own point (its centre, unless
@@ -524,6 +535,73 @@ final class _PrismaticBinding extends _JointBinding {
       changed = true;
     }
     if (changed) _wake(physics);
+  }
+}
+
+/// Compared by its anchor in its entity's space (as a weld is); its limits
+/// and motor are set on the joint as it is.
+final class _RevoluteBinding extends _JointBinding {
+  _RevoluteBinding(
+    super.bodyA,
+    super.bodyB,
+    super.joints,
+    HingeJoint2DComponent c,
+  ) : anchor = c.anchor,
+      collideConnected = c.collideConnected,
+      useLimits = c.useLimits,
+      minAngle = c.minAngle,
+      maxAngle = c.maxAngle,
+      enableMotor = c.enableMotor,
+      motorSpeed = c.motorSpeed,
+      motorMaxTorque = c.motorMaxTorque;
+
+  final Offset anchor;
+  final bool collideConnected;
+  bool useLimits, enableMotor;
+  double minAngle, maxAngle, motorSpeed, motorMaxTorque;
+
+  static const double _toRadians = math.pi / 180;
+
+  /// Sets [c]'s limits and motor on [joint] (degrees made radians).
+  static void set(Joint2D joint, HingeJoint2DComponent c) => joint
+    ..setLimits(
+      c.minAngle * _toRadians,
+      c.maxAngle * _toRadians,
+      enable: c.useLimits,
+    )
+    ..setMotor(
+      c.motorSpeed * _toRadians,
+      c.motorMaxTorque,
+      enable: c.enableMotor,
+    );
+
+  @override
+  bool matches(Component comp) =>
+      comp is HingeJoint2DComponent &&
+      comp.anchor == anchor &&
+      comp.collideConnected == collideConnected;
+
+  @override
+  void tune(Physics2DEngine physics, Component comp) {
+    final c = comp as HingeJoint2DComponent;
+    if (c.useLimits == useLimits &&
+        _same(c.minAngle, minAngle) &&
+        _same(c.maxAngle, maxAngle) &&
+        c.enableMotor == enableMotor &&
+        _same(c.motorSpeed, motorSpeed) &&
+        _same(c.motorMaxTorque, motorMaxTorque)) {
+      return;
+    }
+    useLimits = c.useLimits;
+    minAngle = c.minAngle;
+    maxAngle = c.maxAngle;
+    enableMotor = c.enableMotor;
+    motorSpeed = c.motorSpeed;
+    motorMaxTorque = c.motorMaxTorque;
+    for (final joint in joints) {
+      set(joint, c);
+    }
+    _wake(physics);
   }
 }
 

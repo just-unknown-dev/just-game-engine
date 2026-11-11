@@ -34,6 +34,8 @@ Each guide is `<slug>.md` (the site's page is `/docs/<slug>`): a `# Title`, then
 - [Cameras](cameras.md): Describe shots with virtual cameras and let the camera brain pick, blend, frame, confine and shake them, in 2D and 3D.
 - [Particles, effects & post-processing](particles.md): Particle emitters and presets, deterministic tick-based effects that replay and serialize, and fragment-shader passes over the frame.
 - [3D graphics](graphics-3d.md): Opt in to 3D drawing on Flutter GPU: glTF models, lights, sky, skeletal animation and eleven built-in shapes, in metres with +Y down.
+- [3D skeletons](skeletons-3d.md): Share clips between models with retargeting, play layers through bone masks, and add IK, spring bones, face shapes, sockets and ragdolls to a skinned 3D model.
+- [2D skeletons](skeletons-2d.md): Draw characters made of parts on bones from a .skeleton2d.json, play their clips with the animator, bend parts with meshes, and add IK, springs, hitboxes and ragdolls.
 
 ## Gameplay
 

@@ -33,8 +33,8 @@ void main() {
       AnimationPlayerComponent(clip: 'walk', speed: 1.5, loop: false, playing: false, crossfade: 0.4),
     );
     expect((player.clip, player.speed, player.loop, player.playing, player.crossfade), ('walk', 1.5, false, false, 0.4));
-    expect(roundTrip(SocketComponent(node: 'hand.R')).node, 'hand.R');
-    for (final c in [AnimationPlayerComponent(), SocketComponent()]) {
+    expect(roundTrip(Socket3DComponent(node: 'hand.R')).node, 'hand.R');
+    for (final c in [AnimationPlayerComponent(), Socket3DComponent()]) {
       expect(context.definitions.definitionFor(c)!.hints.dimensions, Dimensions.threeD);
     }
   });
@@ -121,7 +121,7 @@ void main() {
       final hat = engine.world.createEntityWithComponents([
         TransformComponent(),
         ParentComponent(parentId: bar.id),
-        SocketComponent(node: 'tip'),
+        Socket3DComponent(node: 'tip'),
       ], name: 'Hat');
       bar.getComponent<TransformComponent>()!.position.setValues(3, 0, 0);
       system().update(0.1);

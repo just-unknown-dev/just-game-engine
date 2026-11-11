@@ -1,9 +1,10 @@
 import 'package:just_dart/just_dart.dart' show Aabb3, Vector3;
 import 'package:just_game_engine_formats/just_game_engine_formats.dart'
-    show AnimatorRootMotionMode;
+    show AnimatorRootMotionMode, BoneMaskFile, RigFile;
 import 'package:meta/meta.dart' show internal;
 
 import '../../ecs/ecs.dart';
+import 'skeleton/pose_modifier_3d.dart' show PoseModifierStack3D;
 
 // The 3-D model components: models, their animations and sockets. Plain
 // data with no GPU imports, so scenes that hold them load everywhere, the
@@ -180,6 +181,21 @@ class AnimationPlayerComponent extends Component {
 
   /// Seconds the update [rootDelta] covers; 0 once it is used (runtime).
   double rootDeltaSeconds = 0;
+
+  /// Steps that change the pose after its clips and layers — IK, a
+  /// look-at, foot placement — run every time it is sampled; null for none
+  /// (runtime: what sets them up keeps them, a scene saves none).
+  PoseModifierStack3D? modifiers;
+
+  /// The model's rig: which of its nodes are which humanoid bones, for
+  /// masks by body part (runtime: an animator sets it from the rig file
+  /// beside the model). Null for none.
+  RigFile? rig;
+
+  /// The bone mask file at a path, once read — and null while it is not,
+  /// after asking for it (runtime: an animator sets it). What a layer
+  /// naming a mask file (`AnimatorMask.asset`) is masked by.
+  BoneMaskFile? Function(String path)? boneMaskOf;
 
   /// The clip fading out, or empty (runtime).
   String fadingFrom = '';
@@ -439,6 +455,19 @@ final class AnimationLayerPlayback {
   /// Whether each of [bones] brings every bone under it.
   bool recursive = true;
 
+  /// The bone mask file it moves through, in place of [bones]; null for
+  /// none.
+  BoneMaskFile? maskFile;
+
+  /// Whether the mask file it names is still being read: until it is, the
+  /// layer shows nothing (rather than every bone).
+  bool maskPending = false;
+
+  /// Whether it blends rotations in the model's space (its mask says so):
+  /// what it moves keeps the way its clip faces it in the model, whatever
+  /// the bones under it do.
+  bool meshSpace = false;
+
   /// How present it is, 0–1, rising and falling over [presenceSeconds] as
   /// its state plays something or nothing; shown as [weight] times this.
   double presence = 0;
@@ -470,9 +499,9 @@ final class AnimationLayerPlayback {
 /// in a hand or a hat on a head. The entity must be a child (it has a
 /// `ParentComponent`) of an entity with a [ModelComponent]; each update it
 /// is moved to that node, keeping its own scale.
-class SocketComponent extends Component {
+class Socket3DComponent extends Component {
   /// A socket on the node called [node].
-  SocketComponent({this.node = ''});
+  Socket3DComponent({this.node = ''});
 
   /// The node's name in the parent's model.
   String node;

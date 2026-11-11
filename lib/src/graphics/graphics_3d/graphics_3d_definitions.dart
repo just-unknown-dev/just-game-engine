@@ -132,12 +132,12 @@ abstract final class Graphics3DDefinitions {
         ],
       );
 
-  /// [SocketComponent].
-  static ComponentDefinition<SocketComponent> get socket =>
-      ComponentDefinition<SocketComponent>(
-        type: 'SocketComponent',
+  /// [Socket3DComponent].
+  static ComponentDefinition<Socket3DComponent> get socket =>
+      ComponentDefinition<Socket3DComponent>(
+        type: 'Socket3DComponent',
         id: 'socket_3d_5e0b7f13',
-        create: SocketComponent.new,
+        create: Socket3DComponent.new,
         hints: const ComponentHints(
           dimensions: Dimensions.threeD,
           name: 'Socket',
@@ -151,8 +151,8 @@ abstract final class Graphics3DDefinitions {
           FieldDefinition(
             name: 'node',
             kind: FieldTypes.text,
-            read: (c) => (c as SocketComponent).node,
-            write: (c, v) => (c as SocketComponent).node = v as String? ?? '',
+            read: (c) => (c as Socket3DComponent).node,
+            write: (c, v) => (c as Socket3DComponent).node = v as String? ?? '',
           ),
         ],
       );

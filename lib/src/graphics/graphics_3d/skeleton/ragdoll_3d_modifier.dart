@@ -1,0 +1,409 @@
+/// A humanoid model's pose blended into its ragdoll's and back.
+library;
+
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:just_dart/just_dart.dart' show Matrix4, Quaternion, Vector3;
+import 'package:just_game_engine_formats/just_game_engine_formats.dart';
+import 'package:just_graphics_engine/assets.dart';
+
+import '../../../ecs/ragdolls_3d.dart';
+import '../../../skeleton/ik_math.dart';
+import 'ik_3d_modifiers.dart';
+import 'pose_modifier_3d.dart';
+import 'ragdoll_3d_component.dart';
+
+/// Where a ragdoll stands between the clips and the physics.
+enum RagdollPhase3D {
+  /// The clips have the body.
+  idle,
+
+  /// The ragdoll has it: the pose falls into the ragdoll's.
+  limp,
+
+  /// Back to the clips: the pose goes from where it fell to theirs.
+  gettingUp,
+}
+
+/// The kinds of humanoid part a ragdoll is made of: how thick, how heavy,
+/// how far each swings and twists.
+enum _Kind {
+  hips(0.12, 0.15, 0, 0, 0),
+  chest(0.12, 0.25, 0.35, 0.35, 0.3),
+  head(0.1, 0.08, 0.6, 0.6, 0.6),
+  upperArm(0.05, 0.03, 1.3, 1.3, 0.6),
+  lowerArm(0.04, 0.02, 0.2, 1.3, 0.3),
+  upperLeg(0.07, 0.1, 0.9, 0.9, 0.3),
+  lowerLeg(0.055, 0.05, 0.1, 1.3, 0.1);
+
+  const _Kind(this.radius, this.mass, this.normal, this.plane, this.twist);
+
+  /// Radius, for a body whose hips stand 1 m high.
+  final double radius;
+
+  /// Share of the body's mass.
+  final double mass;
+
+  /// Half-cones and twist, radians.
+  final double normal, plane, twist;
+}
+
+/// A humanoid part: its bone, the bone that shows where it points (-1 for
+/// the head), its parent part and kind.
+typedef _Part = ({int bone, int tip, int parent, _Kind kind});
+
+/// Blends a humanoid model's pose into its ragdoll's ([Ragdoll3DComponent]):
+/// [start] works out the parts from the pose the clips make, [take] gives
+/// the ragdoll's place each step, [freeze] holds the last as it gets up;
+/// [apply] turns each part's bone to its part, the hips moved to theirs,
+/// [weight] of the way, drawn [PoseModifier3DContext.alpha] between steps.
+/// Runs after the IK, before spring bones.
+final class Ragdoll3DModifier extends IKModifier3D {
+  /// No parts yet: [configure] finds them.
+  Ragdoll3DModifier() {
+    order = 1 << 19;
+  }
+
+  List<_Part> _parts = const [];
+  double _scale = 1;
+  (double, double, double) _side = (1, 0, 0);
+  (double, double, double) _forward = (0, 0, 1);
+
+  /// Where it is.
+  RagdollPhase3D phase = RagdollPhase3D.idle;
+
+  /// The ragdoll in the physics world; 0 for none.
+  int ragdoll = 0;
+
+  /// Whether the pose is being sampled for [start]: the ragdoll is left
+  /// out of what it starts from.
+  bool sampling = false;
+
+  // Each part's place (seven floats: position, rotation) at the last step
+  // and now, in the world; each part's bone's turn and place in the part.
+  Float32List _before = Float32List(0), _now = Float32List(0);
+  Float64List _boneTurn = Float64List(0);
+  Float64List _boneAt = Float64List(0);
+
+  /// How many parts it makes.
+  int get partCount => _parts.length;
+
+  /// Room for one read of every part's place.
+  late Float32List scratch = Float32List(0);
+
+  @override
+  int get rank => 8;
+
+  @override
+  bool get isActive => !sampling && super.isActive;
+
+  @override
+  bool get isReady => phase != RagdollPhase3D.idle && _now.isNotEmpty;
+
+  /// Finds the humanoid parts of [model] through [rig]: hips, chest, head,
+  /// both arms and both legs, each that the rig maps. None without hips.
+  void configure(ModelData model, RigFile? rig) {
+    int node(HumanoidBone b) => ikNodeOf(model, rig, b.key);
+    int first(List<HumanoidBone> bones) {
+      for (final b in bones) {
+        final n = node(b);
+        if (n >= 0) return n;
+      }
+      return -1;
+    }
+
+    final parts = <_Part>[];
+    final hips = node(HumanoidBone.hips);
+    if (hips < 0) {
+      _parts = const [];
+      return;
+    }
+    final chest = first(const [
+      HumanoidBone.chest,
+      HumanoidBone.upperChest,
+      HumanoidBone.spine,
+    ]);
+    final neck = first(const [HumanoidBone.neck, HumanoidBone.head]);
+    final head = node(HumanoidBone.head);
+    parts.add((
+      bone: hips,
+      tip: chest >= 0 ? chest : neck,
+      parent: -1,
+      kind: _Kind.hips,
+    ));
+    var top = 0;
+    if (chest >= 0 && neck >= 0) {
+      parts.add((bone: chest, tip: neck, parent: 0, kind: _Kind.chest));
+      top = 1;
+    }
+    if (head >= 0) {
+      parts.add((bone: head, tip: -1, parent: top, kind: _Kind.head));
+    }
+    void limb(
+      HumanoidBone upper,
+      HumanoidBone lower,
+      HumanoidBone end,
+      int parent,
+      _Kind upperKind,
+      _Kind lowerKind,
+    ) {
+      final u = node(upper), l = node(lower), e = node(end);
+      if (u < 0 || l < 0) return;
+      parts.add((bone: u, tip: l, parent: parent, kind: upperKind));
+      if (e >= 0) {
+        parts.add((bone: l, tip: e, parent: parts.length - 1, kind: lowerKind));
+      }
+    }
+
+    for (final (u, l, e) in const [
+      (
+        HumanoidBone.leftUpperArm,
+        HumanoidBone.leftLowerArm,
+        HumanoidBone.leftHand,
+      ),
+      (
+        HumanoidBone.rightUpperArm,
+        HumanoidBone.rightLowerArm,
+        HumanoidBone.rightHand,
+      ),
+    ]) {
+      limb(u, l, e, top, _Kind.upperArm, _Kind.lowerArm);
+    }
+    for (final (u, l, e) in const [
+      (
+        HumanoidBone.leftUpperLeg,
+        HumanoidBone.leftLowerLeg,
+        HumanoidBone.leftFoot,
+      ),
+      (
+        HumanoidBone.rightUpperLeg,
+        HumanoidBone.rightLowerLeg,
+        HumanoidBone.rightFoot,
+      ),
+    ]) {
+      limb(u, l, e, 0, _Kind.upperLeg, _Kind.lowerLeg);
+    }
+    _parts = parts;
+    // How big: the hips' height over the lowest foot, 1 m for a person.
+    final rest = SkeletonTopology.of(model).restModelSpace;
+    final (ux, uy, uz) = (rig?.up ?? RigAxis.positiveY).vector;
+    double along(int n) =>
+        rest[n * 16 + 12] * ux +
+        rest[n * 16 + 13] * uy +
+        rest[n * 16 + 14] * uz;
+    var ground = along(hips);
+    for (final b in const [HumanoidBone.leftFoot, HumanoidBone.rightFoot]) {
+      final n = node(b);
+      if (n >= 0) ground = math.min(ground, along(n));
+    }
+    _scale = math.max(0.2, along(hips) - ground);
+    final (fx, fy, fz) = (rig?.forward ?? RigAxis.positiveZ).vector;
+    _forward = (fx.toDouble(), fy.toDouble(), fz.toDouble());
+    // Sideways: up × forward.
+    _side = (
+      (uy * fz - uz * fy).toDouble(),
+      (uz * fx - ux * fz).toDouble(),
+      (ux * fy - uy * fx).toDouble(),
+    );
+  }
+
+  /// Which part [bone] (a humanoid bone's name) is; 0 (the hips) when it
+  /// is none of them.
+  int partOf(ModelData model, RigFile? rig, String bone) {
+    final n = bone.isEmpty ? -1 : ikNodeOf(model, rig, bone);
+    for (var i = 0; i < _parts.length; i++) {
+      if (_parts[i].bone == n) return i;
+    }
+    return 0;
+  }
+
+  /// The parts of a ragdoll for the pose [model] (every node's model-space
+  /// matrix) of a model placed at [modelRoot], weighing [mass] kg in all;
+  /// each part's bone's turn and place in its part are kept for [apply].
+  List<RagdollPart3D> start(Float32List model, Matrix4 modelRoot, double mass) {
+    final n = _parts.length;
+    _before = Float32List(n * 7);
+    _now = Float32List(n * 7);
+    _boneTurn = Float64List(n * 4);
+    _boneAt = Float64List(n * 3);
+    scratch = Float32List(n * 7);
+    final root = Float64List(4);
+    ikRotationOfMatrix(modelRoot.storage, 0, root, 0);
+    IKVec world(int node) => ikToWorld(modelRoot, (
+      model[node * 16 + 12],
+      model[node * 16 + 13],
+      model[node * 16 + 14],
+    ));
+    final side = IKVecs.normalized(IKQuat.rotate(root, 0, _side)) ?? (1, 0, 0);
+    final totalShare = _parts.fold(0.0, (s, p) => s + p.kind.mass);
+    final out = <RagdollPart3D>[];
+    final q = Float64List(4), bone = Float64List(4);
+    for (var i = 0; i < n; i++) {
+      final p = _parts[i];
+      final at = world(p.bone);
+      IKVec dir;
+      double length;
+      if (p.tip >= 0) {
+        final to = IKVecs.sub(world(p.tip), at);
+        length = IKVecs.length(to);
+        dir = IKVecs.normalized(to) ?? (0, -1, 0);
+        // A forearm reaches past the wrist: the hand is on it.
+        if (p.kind == _Kind.lowerArm) length *= 1.2;
+      } else {
+        final from = world(_parts[p.parent].bone);
+        dir = IKVecs.normalized(IKVecs.sub(at, from)) ?? (0, -1, 0);
+        length = 0.25 * _scale;
+      }
+      final radius = p.kind.radius * _scale;
+      final half = math.max(0.01, length / 2 - radius);
+      final centre = IKVecs.add(at, IKVecs.scale(dir, length / 2));
+      IKQuat.between((0, 1, 0), dir, q, 0);
+      // The bone's turn in the world, and in the part.
+      ikRotationOfMatrix(model, p.bone * 16, bone, 0);
+      IKQuat.multiply(root, 0, bone, 0, bone, 0);
+      IKQuat.multiplyInverse(q, 0, bone, 0, _boneTurn, i * 4);
+      final offset = IKQuat.rotateInverse(q, 0, IKVecs.sub(at, centre));
+      _boneAt
+        ..[i * 3] = offset.$1
+        ..[i * 3 + 1] = offset.$2
+        ..[i * 3 + 2] = offset.$3;
+      _now
+        ..[i * 7] = centre.$1
+        ..[i * 7 + 1] = centre.$2
+        ..[i * 7 + 2] = centre.$3
+        ..[i * 7 + 3] = q[0]
+        ..[i * 7 + 4] = q[1]
+        ..[i * 7 + 5] = q[2]
+        ..[i * 7 + 6] = q[3];
+      out.add(
+        RagdollPart3D(
+          parent: p.parent,
+          radius: radius,
+          halfHeight: half,
+          position: Vector3(centre.$1, centre.$2, centre.$3),
+          rotation: Quaternion(q[0], q[1], q[2], q[3]),
+          mass: mass * p.kind.mass / totalShare,
+          pivot: Vector3(at.$1, at.$2, at.$3),
+          twistAxis: Vector3(dir.$1, dir.$2, dir.$3),
+          planeAxis: Vector3(side.$1, side.$2, side.$3),
+          normalHalfCone: p.kind.normal,
+          planeHalfCone: p.kind.plane,
+          twistMin: -p.kind.twist,
+          twistMax: p.kind.twist,
+        ),
+      );
+    }
+    _before.setAll(0, _now);
+    return out;
+  }
+
+  /// Takes [pose] (seven floats a part, the world) as the ragdoll's now.
+  void take(Float32List pose) {
+    if (_now.length != pose.length) return;
+    _before.setAll(0, _now);
+    _now.setAll(0, pose);
+  }
+
+  /// Holds the ragdoll's last place, to blend from as it gets up.
+  void freeze() => _before.setAll(0, _now);
+
+  /// Where the hips' bone is now, in the world.
+  IKVec hipsAt() => _boneAtOf(0, 1);
+
+  /// The way the body faces now, in the world: the hips' forward.
+  IKVec facing() {
+    final q = Float64List(4);
+    _boneTurnOf(0, 1, q);
+    return IKQuat.rotate(q, 0, _forward);
+  }
+
+  /// Part [i]'s place in the world, [t] of the way from the last step.
+  (IKVec, Float64List) _partAt(int i, double t, Float64List q) {
+    final o = i * 7;
+    final b = _before, n = _now;
+    final at = (
+      b[o] + (n[o] - b[o]) * t,
+      b[o + 1] + (n[o + 1] - b[o + 1]) * t,
+      b[o + 2] + (n[o + 2] - b[o + 2]) * t,
+    );
+    var dot = 0.0;
+    for (var k = 3; k < 7; k++) {
+      dot += b[o + k] * n[o + k];
+    }
+    final sign = dot < 0 ? -1.0 : 1.0;
+    for (var k = 0; k < 4; k++) {
+      q[k] = b[o + 3 + k] + (n[o + 3 + k] * sign - b[o + 3 + k]) * t;
+    }
+    IKQuat.normalize(q, 0);
+    return (at, q);
+  }
+
+  void _boneTurnOf(int i, double t, Float64List out) {
+    final (_, q) = _partAt(i, t, out);
+    IKQuat.multiply(q, 0, _boneTurn, i * 4, out, 0);
+  }
+
+  IKVec _boneAtOf(int i, double t) {
+    final q = Float64List(4);
+    final (at, _) = _partAt(i, t, q);
+    return IKVecs.add(
+      at,
+      IKQuat.rotate(q, 0, (
+        _boneAt[i * 3],
+        _boneAt[i * 3 + 1],
+        _boneAt[i * 3 + 2],
+      )),
+    );
+  }
+
+  @override
+  void apply(PoseModifier3DContext c) {
+    final toModel = Float64List(4);
+    ikRotationOfMatrix(c.modelRootInverse.storage, 0, toModel, 0);
+    final want = Float64List(4), have = Float64List(4), turn = Float64List(4);
+    for (var i = 0; i < _parts.length; i++) {
+      final n = _parts[i].bone;
+      if (i == 0) _moveRoot(c, n);
+      _boneTurnOf(i, c.alpha, want);
+      IKQuat.multiply(toModel, 0, want, 0, want, 0);
+      ikRotationOf(c, n, have, 0);
+      // turn = want · have⁻¹
+      have
+        ..[0] = -have[0]
+        ..[1] = -have[1]
+        ..[2] = -have[2];
+      IKQuat.multiply(want, 0, have, 0, turn, 0);
+      IKQuat.normalize(turn, 0);
+      ikTurnGlobal(c, n, turn, weight);
+    }
+  }
+
+  /// Moves the hips' bone [n] toward where its part is, [weight] of the
+  /// way, by its translation under its parent.
+  void _moveRoot(PoseModifier3DContext c, int n) {
+    final target = ikFromWorld(c.modelRootInverse, _boneAtOf(0, c.alpha));
+    final delta = IKVecs.scale(IKVecs.sub(target, ikPositionOf(c, n)), weight);
+    final p = c.topology.parents[n];
+    var local = delta;
+    if (p >= 0) {
+      final m = c.modelSpace;
+      final q = Float64List(4);
+      ikRotationOf(c, p, q, 0);
+      final s = math.sqrt(
+        m[p * 16] * m[p * 16] +
+            m[p * 16 + 1] * m[p * 16 + 1] +
+            m[p * 16 + 2] * m[p * 16 + 2],
+      );
+      local = IKVecs.scale(
+        IKQuat.rotateInverse(q, 0, delta),
+        1 / math.max(s, 1e-9),
+      );
+    }
+    final t = c.pose.translations;
+    t[n * 3] += local.$1;
+    t[n * 3 + 1] += local.$2;
+    t[n * 3 + 2] += local.$3;
+    c.changed(n);
+  }
+}

@@ -189,6 +189,24 @@ final class Graphics3DModels {
   /// The bytes of the file at [path], through [readOverride] or [bundle].
   Future<Uint8List> read(String path) => _read(path);
 
+  /// The bytes of the file at [path] — through [readOverride], else from
+  /// [bundle] when its manifest lists it — or null when there is none: for
+  /// a file that may well not be there (a model's rig), asked for without
+  /// a failed request.
+  Future<Uint8List?> readIfPresent(String path) async {
+    final override = readOverride;
+    if (override != null) {
+      final bytes = await override(path);
+      if (bytes != null) return bytes;
+    }
+    if (!await _bundleMayHave(path)) return null;
+    try {
+      return await _fromBundle(path);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<Uint8List> _read(String path) async {
     final override = readOverride;
     if (override != null) {

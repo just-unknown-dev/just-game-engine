@@ -83,6 +83,34 @@ class _Loader extends SpriteAssetLoader {
 }
 
 void main() {
+  test('an action with a mask of its own plays through it, through its fade '
+      'out', () {
+    const arm = AnimatorMask(asset: 'assets/masks/left_arm.bonemask.json');
+    final r = AnimatorRuntime(
+      const AnimatorGraph(
+        entry: 'idle',
+        states: [AnimatorState(name: 'idle')],
+        layers: [
+          AnimatorLayer(
+            name: 'Action',
+            slot: true,
+            mask: AnimatorMask(bones: ['Spine']),
+          ),
+        ],
+      ),
+      random: Random(1),
+    );
+    expect(r.go().mask.bones, ['Spine'], reason: "the slot's own");
+    r.playAction(const AnimatorAction(clip: 'wave', fadeOut: 0.25, mask: arm));
+    expect(r.go().mask, arm);
+    for (var i = 0; i < 6; i++) {
+      r.go(); // into the fade out
+    }
+    expect(r.go().mask, arm, reason: 'kept while it fades');
+    r.playAction(const AnimatorAction(clip: 'slash'));
+    expect(r.go().mask.bones, ['Spine'], reason: "one without: the slot's");
+  });
+
   test('nothing plays on a slot until asked; one asked for fades in, plays '
       'and fades out before its end', () {
     final r = _run();

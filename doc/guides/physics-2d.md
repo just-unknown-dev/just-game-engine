@@ -161,6 +161,7 @@ Put a joint on an entity that has a body and point `connectedBody` at the other 
 |---|---|---|
 | `DistanceJoint2DComponent` | keeps two bodies a set distance apart, springily | `length`, `stiffness` (Hz; 0 holds the length rigidly), `damping` (a damping ratio) |
 | `FixedJoint2DComponent` | holds two bodies rigidly together | none |
+| `HingeJoint2DComponent` | lets the bodies turn about one point (a door, a pendulum) | `useLimits`, `minAngle`, `maxAngle` (degrees), `enableMotor`, `motorSpeed` (degrees a second), `motorMaxTorque` |
 | `SliderJoint2DComponent` | lets the bodies slide along one axis | `axis`, `useLimits`, `minPosition`, `maxPosition`, `enableMotor`, `motorSpeed`, `motorMaxForce` |
 | `WheelJoint2DComponent` | a wheel on a suspension | `axis`, `stiffness`, `damping`, `enableMotor`, `motorSpeed`, `motorMaxTorque` |
 

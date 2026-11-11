@@ -8,7 +8,6 @@ import 'package:flutter/foundation.dart'
 
 import 'package:just_game_engine_formats/just_game_engine_formats.dart';
 import '../ecs/ecs.dart';
-import '../sprites/sprite_animation_component.dart';
 import '../timeline/timeline_context.dart';
 import '../timeline/timeline_player_component.dart';
 import 'animation_targets.dart';
@@ -282,10 +281,9 @@ class AnimatorSystem extends System {
         animator.restart();
       }
 
-      final sprite = entity.getComponent<SpriteAnimationComponent>();
-      if (sprite != null && animator.faceVelocity) {
+      if (animator.faceVelocity) {
         final vx = entity.getComponent<VelocityComponent>()?.velocity.x ?? 0;
-        if (vx.abs() > facingDeadZone) sprite.playingFlipX = vx < 0;
+        if (vx.abs() > facingDeadZone) target.face(entity, vx < 0);
       }
 
       for (final p in graph.parameters) {
@@ -585,6 +583,22 @@ class AnimatorSystem extends System {
   Future<void> _load(Entity entity, _Running running) async {
     try {
       final graph = await (_graphs[running.path] ??= _read(running.path));
+      if (_running[entity] != running) return;
+      // What the graph needs on this entity first: clips from other files,
+      // masks, a rig.
+      final ready = world.context.animationTargets
+          .targetFor(entity)
+          ?.prepare(entity, graph, world);
+      if (ready != null) {
+        try {
+          await ready;
+        } catch (error) {
+          debugPrint(
+            'AnimatorSystem: what "${running.path}" needs on '
+            '"${entity.name}" could not all be loaded. $error',
+          );
+        }
+      }
       if (_running[entity] == running) running.graph = graph;
     } catch (error) {
       // Not tried again for this animator; said once per file.
