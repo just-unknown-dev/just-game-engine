@@ -29,26 +29,23 @@ final class Physics3DRagdolls implements Ragdolls3D {
   }) {
     final w = _world;
     if (w == null || parts.isEmpty) return 0;
-    final ragdoll = w.createRagdoll(
-      [
-        for (final p in parts)
-          Ragdoll3DPart(
-            shape: Capsule3DShape(p.halfHeight, p.radius),
-            parent: p.parent,
-            position: p.position,
-            rotation: p.rotation,
-            mass: p.mass,
-            pivot: p.pivot,
-            twistAxis: p.twistAxis,
-            planeAxis: p.planeAxis,
-            normalHalfCone: p.normalHalfCone,
-            planeHalfCone: p.planeHalfCone,
-            twistMin: p.twistMin,
-            twistMax: p.twistMax,
-          ),
-      ],
-      Ragdoll3DSettings(layer: layer, friction: friction, userData: owner.id),
-    );
+    final ragdoll = w.createRagdoll([
+      for (final p in parts)
+        Ragdoll3DPart(
+          shape: Capsule3DShape(p.halfHeight, p.radius),
+          parent: p.parent,
+          position: p.position,
+          rotation: p.rotation,
+          mass: p.mass,
+          pivot: p.pivot,
+          twistAxis: p.twistAxis,
+          planeAxis: p.planeAxis,
+          normalHalfCone: p.normalHalfCone,
+          planeHalfCone: p.planeHalfCone,
+          twistMin: p.twistMin,
+          twistMax: p.twistMax,
+        ),
+    ], Ragdoll3DSettings(layer: layer, friction: friction, userData: owner.id));
     if (ragdoll == 0 || velocities == null) return ragdoll;
     // Moving as the character was.
     final pose = Float32List(parts.length * 7);

@@ -31,4 +31,11 @@ abstract class SceneRenderer {
   /// Draw into [canvas], whose coordinates are viewport pixels, what
   /// [view] sees.
   void render(Canvas canvas, FrameView view);
+
+  /// Draws what [render] last drew for [view] again, without rendering;
+  /// false when there is nothing kept to draw (or this renderer keeps
+  /// nothing), and the caller should [render]. For a view drawn less often
+  /// than the frames it shows in, such as an editor's small preview of the
+  /// game's camera.
+  bool redrawLast(Canvas canvas, FrameView view) => false;
 }

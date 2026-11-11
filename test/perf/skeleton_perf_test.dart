@@ -57,8 +57,7 @@ void main() {
         ..bones = [joints[60], joints[62], joints[64]]
         ..shares = const [1 / 6, 2 / 6, 3 / 6];
       look.goal.take(Vector3(3, -6, 2));
-      p.modifiers = PoseModifierStack3D()
-        ..modifiers.addAll([look, a, b]);
+      p.modifiers = PoseModifierStack3D()..modifiers.addAll([look, a, b]);
       return p;
     }
 

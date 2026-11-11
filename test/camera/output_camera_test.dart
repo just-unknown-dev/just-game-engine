@@ -87,4 +87,57 @@ void main() {
     const away = Rect.fromLTRB(-900, -10, -1000, 10);
     expect(camera.isRectVisible(away), isFalse);
   });
+
+  test('the canvas matrix, kept between calls, follows every change to '
+      'the camera', () {
+    final camera = OutputCamera(
+      viewportSize: const Size(800, 600),
+      lens: const CameraLens(projection: CameraProjection.perspective),
+      z: -10,
+    );
+    final point = Vector3(1, -2, 3);
+    String seen() {
+      final out = Vector3.zero();
+      camera.worldToScreen3(point, out);
+      final m = Matrix4.zero();
+      camera.canvasMatrixInto(m);
+      final p = Vector3.zero();
+      m.transformPointInto(point, p);
+      // The point and the matrix agree, as made fresh each time.
+      expect(p.x, closeTo(out.x, 1e-9));
+      expect(p.y, closeTo(out.y, 1e-9));
+      return '${out.x.toStringAsFixed(6)},${out.y.toStringAsFixed(6)},'
+          '${out.z.toStringAsFixed(6)}';
+    }
+
+    final seenBefore = <String>{seen()};
+    expect(seen(), seenBefore.single, reason: 'nothing changed');
+    void changes(String what, void Function() change) {
+      change();
+      final now = seen();
+      expect(seenBefore.contains(now), isFalse, reason: '$what moved it');
+      seenBefore.add(now);
+    }
+
+    changes('position', () => camera.position = const Offset(0.5, 0));
+    changes('depth', () => camera.z = -12);
+    changes('pitch', () => camera.pitch = 0.1);
+    changes('yaw', () => camera.yaw = 0.2);
+    changes('roll', () => camera.rotation = 0.05);
+    changes('viewport', () => camera.viewportSize = const Size(640, 600));
+    changes(
+      'lens',
+      () => camera.lens = const CameraLens(
+        projection: CameraProjection.perspective,
+        fieldOfView: 0.6,
+      ),
+    );
+    camera
+      ..lens = const CameraLens()
+      ..pitch = 0
+      ..yaw = 0;
+    seenBefore.add(seen());
+    changes('zoom', () => camera.zoom = 3);
+    changes('in space', () => camera.inSpace = true);
+  });
 }

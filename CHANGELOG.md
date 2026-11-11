@@ -33,12 +33,15 @@ Requires just_game_engine_formats 0.4.0 (animator graph format 3, override sets,
   - The 3-D library exports `Pose`, `SkeletonTopology`, `AnimationClip`, `AnimationData` and its parts, `ModelClipSet` and `writeAnimationGlb`.
 - `Animation3DSystem.advancePlayer` and `SkeletalAnimationTarget.applyTo`, for a player on no entity (an editor's preview); the 3-D library exports `samplePlayer` and `PlayerScratch`.
 - `overrideLoaders(animatorOverrideSets:, animatorActions:)`; the animator's graph field also takes `.animoverride.json`.
+- `LookAt3DComponent.maxAngleDegrees` (110° by default) and `maxDistance` (0, any distance by default): a target further round than the angle from where the body faces (behind it), or further away than the distance, fades the look out over its smoothing, instead of the head turning as far as its clamp allows over its shoulder.
+- `SceneRenderer.redrawLast(canvas, view)`: a view's last image drawn again without rendering, for a view drawn less often than the frames it shows in (an editor's preview of the game's camera). The 3-D scene renderer keeps one; the default keeps none.
 - `CameraTargetResolver.standIns`: what stands in for a camera target nothing in the world answers to. An editor sets it while authoring, so a camera following the player — made only at play — frames the spawn point the player will appear at, and the game preview shows the shot play opens on. Asked only when the world has no answer, never for `self` or `EntityTarget.none`; null (the default) in a game.
 
 ### Changed
 
 - `AnimationTarget.apply(entity, animator, output)` writes only what changed, so timeline clip tracks keep what they saved; the default maps the base layer onto `enter`/`update`. `progress` and `isComplete` are read only by a target that gives no clip lengths (`clipsFor`).
 - `AnimatorSystem` runs before `Animation3DSystem` at the same priority.
+- `OutputCamera` keeps its world-to-screen matrix between calls and makes it again only when the camera moves. `worldToScreen3`, which editors' overlays call thousands of times a frame, made it afresh for each point.
 - **`SocketComponent` is now `Socket3DComponent`**, the twin of the new `Socket2DComponent`. Scenes saved with the old name still load (and save under the new one): the built-in extension registers the rename (`BuiltInComponents.renamed`), applied on every load. Code naming the class changes to the new name.
 
 ### Fixed

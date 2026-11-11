@@ -274,7 +274,9 @@ void _reflect(
 /// into [out] at [to].
 void _rotationOf(Float32List m, int o, Float64List out, int to) {
   double len(int c) => math.sqrt(
-    m[o + c] * m[o + c] + m[o + c + 1] * m[o + c + 1] + m[o + c + 2] * m[o + c + 2],
+    m[o + c] * m[o + c] +
+        m[o + c + 1] * m[o + c + 1] +
+        m[o + c + 2] * m[o + c + 2],
   );
   final sx = math.max(len(0), 1e-12);
   final sy = math.max(len(4), 1e-12);
@@ -318,7 +320,14 @@ void _rotationOf(Float32List m, int o, Float64List out, int to) {
 }
 
 /// `a · b` into [out] at [o] (any of them may be the same list).
-void _multiply(Float64List a, int ao, Float64List b, int bo, Float64List out, int o) {
+void _multiply(
+  Float64List a,
+  int ao,
+  Float64List b,
+  int bo,
+  Float64List out,
+  int o,
+) {
   final ax = a[ao], ay = a[ao + 1], az = a[ao + 2], aw = a[ao + 3];
   final bx = b[bo], by = b[bo + 1], bz = b[bo + 2], bw = b[bo + 3];
   out

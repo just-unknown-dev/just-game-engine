@@ -49,7 +49,7 @@ What 2.0 changed in the architecture:
 
 | Field | Value |
 |---|---|
-| Package | `just_game_engine` 2.0.0 (scene format 11, timeline format 3; needs `just_game_engine_formats` 0.3.0) |
+| Package | `just_game_engine` 2.1.0 (scene format 11, timeline format 3; needs `just_game_engine_formats` 0.4.0) |
 | Dart SDK | `^3.11.0` |
 | Flutter | `>=3.47.1`; made for Flutter 3.47 and tested on 3.47.9 (README, "Flutter versions") |
 | Platforms | Android, iOS, Linux, macOS, Windows, Web (declared in `pubspec.yaml`); verified on Windows, Android (Vulkan) and the web, untested on Linux, iOS and macOS (expected to build, never run) |
@@ -203,10 +203,10 @@ From `pubspec.yaml`:
 | Dependency | Version | What the engine uses it for |
 |---|---|---|
 | `flutter` | SDK | everything |
-| `just_physics_engine` | `^2.0.1` | `engine.physics`: Box2D through FFI on native platforms (`just_box_2d`), pure Dart on the web; re-exported with a `show` list of 26 names (`src/physics/physics.dart`). Its 3-D library (`Physics3DEngine` on Jolt) is used only by `Physics3D` and re-exported only by `just_game_engine_3d.dart` |
+| `just_physics_engine` | `^2.1.0` | `engine.physics`: Box2D through FFI on native platforms (`just_box_2d`), pure Dart on the web; re-exported with a `show` list of 26 names (`src/physics/physics.dart`). Its 3-D library (`Physics3DEngine` on Jolt) is used only by `Physics3D` and re-exported only by `just_game_engine_3d.dart` |
 | `just_inputs` | `^0.2.0` | `engine.input` (`InputService`): actions, devices, players (`InputServicePlayers`), rebinding, pointer lock; re-exported with a `show` list of 44 names, widgets through `widgets.dart` |
 | `just_audio_engine` | `^2.0.0` | `engine.audio`, `music`, `sfx`; re-exported with a `show` list of 14 names (`src/audio/audio.dart`) |
-| `just_game_engine_formats` | `^0.3.0` | the saved file formats and their migrations, in pure Dart (scenes, timelines, animator graphs, prefabs, materials), shared with the editor and the `just` tool; 0.3.0 brings scene format 11 and timeline format 3. Its names are shown by the feature barrels (animation, ecs, graphics, scenes, timeline) |
+| `just_game_engine_formats` | `^0.4.0` | the saved file formats and their migrations, in pure Dart (scenes, timelines, animator graphs, prefabs, materials, rigs, bone masks, 2-D skeletons), shared with the editor and the `just` tool; 0.4.0 brings animator graph format 3, rigs, bone masks and 2-D skeleton files (scenes stay at format 11, timelines at format 3). Its names are shown by the feature barrels (animation, ecs, graphics, scenes, skeleton2d, timeline) |
 | `just_graphics_engine` | `^0.2.0` | 3-D drawing on Flutter GPU, for `Graphics3D`; imported only by `src/graphics/graphics_3d/` and re-exported only by `just_game_engine_3d.dart`. Its web branch has no `flutter_gpu`, so the engine stays web-safe |
 | `just_storage` | `^1.2.1` | the key-value store behind `CacheManager` |
 | `path_provider` | `^2.1.5` | finds the folder of the engine's storage file; imported only by `src/storage/engine_storage_io.dart` |

@@ -264,7 +264,51 @@ class OutputCamera implements GameCamera {
   /// World space → canvas pixels, the matrix [applyTransform] applies —
   /// for a 2-D camera exactly its translate, scale and rotate.
   @override
-  void canvasMatrixInto(Matrix4 out) {
+  void canvasMatrixInto(Matrix4 out) => out.setFrom(_canvasNow());
+
+  // The canvas matrix as last made, and what it was made from. An editor's
+  // overlays put thousands of points on the screen a frame through it
+  // ([worldToScreen3]), and making it takes a quaternion, three matrix
+  // products and the lens: so it is made again only when the camera moved.
+  bool _canvasMade = false;
+  double _madeX = 0, _madeY = 0, _madeZ = 0, _madePitch = 0, _madeYaw = 0;
+  double _madeRoll = 0, _madeZoom = 0, _madeWidth = 0, _madeHeight = 0;
+  bool _madeInSpace = false;
+  CameraLens? _madeLens;
+
+  /// The canvas matrix for the camera as it is now.
+  Matrix4 _canvasNow() {
+    if (_canvasMade &&
+        position.dx == _madeX &&
+        position.dy == _madeY &&
+        z == _madeZ &&
+        pitch == _madePitch &&
+        yaw == _madeYaw &&
+        rotation == _madeRoll &&
+        _zoom == _madeZoom &&
+        viewportSize.width == _madeWidth &&
+        viewportSize.height == _madeHeight &&
+        inSpace == _madeInSpace &&
+        (identical(lens, _madeLens) || lens == _madeLens)) {
+      return _canvas;
+    }
+    _makeCanvasMatrix(_canvas);
+    _canvasMade = true;
+    _madeX = position.dx;
+    _madeY = position.dy;
+    _madeZ = z;
+    _madePitch = pitch;
+    _madeYaw = yaw;
+    _madeRoll = rotation;
+    _madeZoom = _zoom;
+    _madeWidth = viewportSize.width;
+    _madeHeight = viewportSize.height;
+    _madeInSpace = inSpace;
+    _madeLens = lens;
+    return _canvas;
+  }
+
+  void _makeCanvasMatrix(Matrix4 out) {
     if (isPlanar) {
       final c = math.cos(rotation), s = math.sin(rotation);
       final px = -position.dx, py = -position.dy;
@@ -321,10 +365,8 @@ class OutputCamera implements GameCamera {
 
   /// Where the world point [world] is on screen, in pixels, into [out]; its
   /// z is the depth (0 near .. 1 far) for a camera in space.
-  void worldToScreen3(Vector3 world, Vector3 out) {
-    canvasMatrixInto(_canvas);
-    _canvas.transformPointInto(world, out);
-  }
+  void worldToScreen3(Vector3 world, Vector3 out) =>
+      _canvasNow().transformPointInto(world, out);
 
   final Ray3D _ray = Ray3D();
 

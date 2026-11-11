@@ -12,7 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:just_game_engine/just_game_engine.dart';
 import 'package:just_game_engine/just_game_engine_3d.dart';
 import 'package:just_graphics_engine/testing.dart';
-import 'package:just_graphics_engine/just_graphics_engine.dart' show NullGpuDevice, rendererNullShaders;
+import 'package:just_graphics_engine/just_graphics_engine.dart'
+    show NullGpuDevice, rendererNullShaders;
 
 import 'fixtures.dart';
 
@@ -26,16 +27,35 @@ void main() {
     addTearDown(context.dispose);
     T roundTrip<T extends Component>(T c) =>
         context.definitions.decode(
-              jsonDecode(jsonEncode(context.definitions.encode(c))) as Map<String, dynamic>,
+              jsonDecode(jsonEncode(context.definitions.encode(c)))
+                  as Map<String, dynamic>,
             )!
             as T;
     final player = roundTrip(
-      AnimationPlayerComponent(clip: 'walk', speed: 1.5, loop: false, playing: false, crossfade: 0.4),
+      AnimationPlayerComponent(
+        clip: 'walk',
+        speed: 1.5,
+        loop: false,
+        playing: false,
+        crossfade: 0.4,
+      ),
     );
-    expect((player.clip, player.speed, player.loop, player.playing, player.crossfade), ('walk', 1.5, false, false, 0.4));
+    expect(
+      (
+        player.clip,
+        player.speed,
+        player.loop,
+        player.playing,
+        player.crossfade,
+      ),
+      ('walk', 1.5, false, false, 0.4),
+    );
     expect(roundTrip(Socket3DComponent(node: 'hand.R')).node, 'hand.R');
     for (final c in [AnimationPlayerComponent(), Socket3DComponent()]) {
-      expect(context.definitions.definitionFor(c)!.hints.dimensions, Dimensions.threeD);
+      expect(
+        context.definitions.definitionFor(c)!.hints.dimensions,
+        Dimensions.threeD,
+      );
     }
   });
 
@@ -56,13 +76,15 @@ void main() {
     });
     tearDown(() => engine.dispose());
 
-    Animation3DSystem system() => engine.world.systems.whereType<Animation3DSystem>().single;
+    Animation3DSystem system() =>
+        engine.world.systems.whereType<Animation3DSystem>().single;
 
-    Entity character(AnimationPlayerComponent player) => engine.world.createEntityWithComponents([
-      TransformComponent(),
-      ModelComponent(model: _barPath),
-      player,
-    ], name: 'Bar');
+    Entity character(AnimationPlayerComponent player) =>
+        engine.world.createEntityWithComponents([
+          TransformComponent(),
+          ModelComponent(model: _barPath),
+          player,
+        ], name: 'Bar');
 
     test('time moves at the speed asked; loops wrap, others hold', () {
       final looping = AnimationPlayerComponent(clip: 'bend', speed: 0.5);
@@ -82,7 +104,10 @@ void main() {
       character(player);
       system().update(0.3);
       player.play('hop');
-      expect((player.playingClip, player.fadingFrom, player.fade), ('hop', 'bend', 0.0));
+      expect(
+        (player.playingClip, player.fadingFrom, player.fade),
+        ('hop', 'bend', 0.0),
+      );
       expect(player.clip, 'bend', reason: 'what was authored stays');
       system().update(0.25);
       expect(player.fade, closeTo(0.5, 1e-9));
@@ -102,7 +127,10 @@ void main() {
       for (var i = 0; i < 4; i++) {
         system().update(0.25);
       }
-      final view = frameView(eye: Vector3(0, -1, -5), target: Vector3(0, -1, 0));
+      final view = frameView(
+        eye: Vector3(0, -1, -5),
+        target: Vector3(0, -1, 0),
+      );
       final renderer = service.sceneRenderer
         ..renderWithoutGpu = true
         ..pixelRatio = 1;
@@ -132,7 +160,10 @@ void main() {
       expect(at.z, closeTo(0, 1e-6));
       // hop lifts the root 0.5 m from half a second in.
       system().update(0.5);
-      expect(hat.getComponent<TransformComponent>()!.position.y, closeTo(-1.5, 1e-6));
+      expect(
+        hat.getComponent<TransformComponent>()!.position.y,
+        closeTo(-1.5, 1e-6),
+      );
       // A socket on a turned joint turns with it.
       player.play('bend', fade: 0);
       for (var i = 0; i < 10; i++) {

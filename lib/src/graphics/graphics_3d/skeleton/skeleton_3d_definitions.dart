@@ -232,6 +232,19 @@ abstract final class Skeleton3DDefinitions {
               label: 'At most',
               scrub: ScrubHint(step: 1, fractionDigits: 0, suffix: '°'),
             ),
+            'maxAngleDegrees': FieldHint(
+              label: 'Within',
+              description:
+                  'How far round from where the body faces it looks; a '
+                  'target further round (behind) is let go.',
+              scrub: ScrubHint(step: 1, fractionDigits: 0, suffix: '°'),
+            ),
+            'maxDistance': FieldHint(
+              label: 'Up to',
+              description:
+                  'How near a target must be, metres; 0 for any distance.',
+              scrub: ScrubHint(step: 0.1, fractionDigits: 1, suffix: 'm'),
+            ),
             'smoothing': FieldHint(
               label: 'Smoothing',
               scrub: ScrubHint(step: 0.05, fractionDigits: 2, suffix: 's'),
@@ -262,6 +275,19 @@ abstract final class Skeleton3DDefinitions {
             (c, v) => c.clampDegrees = v,
             min: 0,
             max: 180,
+          ),
+          _number<LookAt3DComponent>(
+            'maxAngleDegrees',
+            (c) => c.maxAngleDegrees,
+            (c, v) => c.maxAngleDegrees = v,
+            min: 0,
+            max: 180,
+          ),
+          _number<LookAt3DComponent>(
+            'maxDistance',
+            (c) => c.maxDistance,
+            (c, v) => c.maxDistance = v,
+            min: 0,
           ),
           _number<LookAt3DComponent>(
             'smoothing',

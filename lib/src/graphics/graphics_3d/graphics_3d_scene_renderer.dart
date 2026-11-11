@@ -306,6 +306,15 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
     _drawImage(canvas, surface, size);
   }
 
+  @override
+  bool redrawLast(Canvas canvas, FrameView view) {
+    final known = _surfaces[view];
+    if (known == null || view.viewportSize.isEmpty) return false;
+    if (!_drawImage(canvas, known.surface, view.viewportSize)) return false;
+    known.drawn = ++_renders;
+    return true;
+  }
+
   /// Whether a view drawn in [frame] is skipped because the GPU is behind
   /// ([Renderer3D.isBusy]). It is asked once a displayed frame: every view
   /// of one frame (an editor's panes, its preview of the game's camera) is
@@ -321,10 +330,11 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
     return _busy;
   }
 
-  /// Draws [surface]'s last presented image over [size].
-  void _drawImage(Canvas canvas, GpuSurface surface, Size size) {
+  /// Draws [surface]'s last presented image over [size]; false when it has
+  /// none yet.
+  bool _drawImage(Canvas canvas, GpuSurface surface, Size size) {
     final image = surface.image;
-    if (image == null) return;
+    if (image == null) return false;
     canvas.drawImageRect(
       image,
       Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
@@ -332,6 +342,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
       Paint()..filterQuality = FilterQuality.low,
     );
     image.dispose();
+    return true;
   }
 
   void _fail(Object error) {

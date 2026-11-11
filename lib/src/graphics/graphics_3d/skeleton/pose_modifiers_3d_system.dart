@@ -163,9 +163,7 @@ final class PoseModifiers3DSystem extends System {
       skeletons.loadRigOf(path);
     }
     final rig =
-        player.rig ??
-        skeletons.rigOf(path) ??
-        skeletons.autoRigOf(path, data);
+        player.rig ?? skeletons.rigOf(path) ?? skeletons.autoRigOf(path, data);
     final params = owner.getComponent<AnimatorComponent>()?.parameters;
     final transform = owner.getComponent<TransformComponent>();
     transform?.localToWorldInto(_matrix);
@@ -223,10 +221,11 @@ final class PoseModifiers3DSystem extends System {
           // Eased in and out over the smoothing time.
           final ease = c.smoothing <= 0 ? 1.0 : 1 - math.exp(-dt / c.smoothing);
           final hasGoal = _take(c.target, entity, mod.goal, ease: ease);
+          final reach = hasGoal ? _lookReach(c, mod, modelRoot, rig) : 0.0;
           mod
             ..order = c.order
             ..clamp = c.clampDegrees * math.pi / 180
-            ..weight = mod.weight + ((hasGoal ? w : 0) - mod.weight) * ease;
+            ..weight = mod.weight + (w * reach - mod.weight) * ease;
         case FootPlacement3DComponent():
           final mod = m as FootPlacement3DModifier;
           if (!identical(o.resolvedFor[c], data)) {
@@ -503,6 +502,44 @@ final class PoseModifiers3DSystem extends System {
   /// The last goal's turn in the world, into [out].
   void _rotationOfLast(Float64List out) =>
       ikRotationOfMatrix(_goal.storage, 0, out, 0);
+
+  /// How much of a look at [mod]'s goal shows for where it is: 1 within
+  /// [LookAt3DComponent.maxAngleDegrees] of where the body faces and
+  /// [LookAt3DComponent.maxDistance] of it, falling to 0 over the last
+  /// [lookFadeDegrees] and the last tenth of the distance (at least
+  /// half a metre). Measured across the ground, so a target above or
+  /// below is not taken for one behind.
+  static double _lookReach(
+    LookAt3DComponent c,
+    LookAt3DModifier mod,
+    Matrix4 modelRoot,
+    RigFile? rig,
+  ) {
+    final origin = ikToWorld(modelRoot, (0, 0, 0));
+    final (fx, fy, fz) = (rig?.forward ?? RigAxis.positiveZ).vector;
+    final ahead = IKVecs.sub(ikToWorld(modelRoot, (fx, fy, fz)), origin);
+    final goal = mod.goal.current;
+    // The engine's +Y is down: the ground is x and z.
+    final tx = goal.x - origin.$1, tz = goal.z - origin.$3;
+    var reach = 1.0;
+    final distance = math.sqrt(tx * tx + tz * tz);
+    if (c.maxDistance > 0) {
+      final fade = math.max(0.5, c.maxDistance * 0.1);
+      reach = ((c.maxDistance - distance) / fade).clamp(0.0, 1.0);
+    }
+    final along = math.sqrt(ahead.$1 * ahead.$1 + ahead.$3 * ahead.$3);
+    if (along > 1e-9 && distance > 1e-6 && c.maxAngleDegrees < 180) {
+      final cos = (ahead.$1 * tx + ahead.$3 * tz) / (along * distance);
+      final angle = math.acos(cos.clamp(-1.0, 1.0)) * 180 / math.pi;
+      final fromEdge = (c.maxAngleDegrees - angle) / lookFadeDegrees;
+      reach *= fromEdge.clamp(0.0, 1.0);
+    }
+    return reach;
+  }
+
+  /// Over how many degrees a look fades out at the edge of
+  /// [LookAt3DComponent.maxAngleDegrees].
+  static const double lookFadeDegrees = 15;
 
   void _resolveLook(
     LookAt3DModifier mod,

@@ -68,7 +68,8 @@ void main() {
   });
   tearDown(() => engine.dispose());
 
-  PoseModifiers3DSystem ik() => engine.world.systems.whereType<PoseModifiers3DSystem>().single;
+  PoseModifiers3DSystem ik() =>
+      engine.world.systems.whereType<PoseModifiers3DSystem>().single;
 
   /// [player]'s pose, as drawn at the origin: each node's model-space
   /// matrix.
@@ -224,6 +225,36 @@ void main() {
       ikRotationOfMatrix(m2, head * 16, q, 0);
       final f2 = IKQuat.rotate(q, 0, (0, 0, 1));
       expect(f2.$1, greaterThan(0.95), reason: 'looking at it');
+    });
+
+    test('lets go of a target behind it, or further away than it looks', () {
+      final look = LookAt3DComponent(
+        target: const EntityTarget.name('Goal'),
+        smoothing: 0,
+        clampDegrees: 60,
+      );
+      figure.addComponent(look);
+      final model = service.models.get(_figurePath)!;
+      final head = SkeletonTopology.of(model.data).indexOf('head');
+      double turned() {
+        ik().update(1 / 60);
+        final q = Float64List(4);
+        ikRotationOfMatrix(posed(model, player), head * 16, q, 0);
+        final f = IKQuat.rotate(q, 0, (0, 0, 1));
+        return math.atan2(f.$1, f.$3).abs() * 180 / math.pi;
+      }
+
+      // Behind it (model -Z is the engine's +Z), a little to one side: the
+      // head does not twist round to its clamp over its shoulder.
+      final target = goal(0.5, -1.6, 5);
+      expect(turned(), lessThan(1), reason: 'behind it: let go');
+      // To its side: looked at, as far as the clamp.
+      target.getComponent<TransformComponent>()!.position.setValues(5, -1.6, 0);
+      expect(turned(), greaterThan(55));
+      look.maxDistance = 3;
+      expect(turned(), lessThan(1), reason: '5 m away, further than it looks');
+      look.maxDistance = 8;
+      expect(turned(), greaterThan(55));
     });
 
     test(

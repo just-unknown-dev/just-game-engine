@@ -12,7 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:just_game_engine/just_game_engine_3d.dart';
 import 'package:just_game_engine/just_game_engine.dart';
 import 'package:just_graphics_engine/testing.dart';
-import 'package:just_graphics_engine/just_graphics_engine.dart' show NullGpuDevice, Pose, rendererNullShaders;
+import 'package:just_graphics_engine/just_graphics_engine.dart'
+    show NullGpuDevice, Pose, rendererNullShaders;
 
 import 'fixtures.dart';
 
@@ -199,7 +200,9 @@ void main() {
 
   group('sockets', () {
     test('a socket is drawn between its poses, with its parent', () {
-      final bar = character(AnimationPlayerComponent(clip: 'bend', playing: false));
+      final bar = character(
+        AnimationPlayerComponent(clip: 'bend', playing: false),
+      );
       final hat = socket(bar);
       engine.world.addSystem(_Mover(bar.getComponent<TransformComponent>()!));
       final view = frameView(eye: Vector3(0, -3, -8));
@@ -209,15 +212,25 @@ void main() {
       engine.world.update(1 / 60);
       renderer.update(view);
       engine.world.update(1 / 60);
-      expect(hat.getComponent<TransformComponent>()!.position.x, closeTo(2, 1e-9));
+      expect(
+        hat.getComponent<TransformComponent>()!.position.x,
+        closeTo(2, 1e-9),
+      );
       renderer.update(view..interpolation = 0.25);
       final drawn = renderer.debugShapeInstances.single!.world.storage;
-      expect(drawn[12], closeTo(1.25, 1e-9), reason: 'with the hand, not a step ahead');
+      expect(
+        drawn[12],
+        closeTo(1.25, 1e-9),
+        reason: 'with the hand, not a step ahead',
+      );
       expect(drawn[13], closeTo(-1, 1e-6), reason: 'the tip, 1 m up');
 
       engine.world.update(1 / 60);
       renderer.update(view..interpolation = 0.5);
-      expect(renderer.debugShapeInstances.single!.world.storage[12], closeTo(2.5, 1e-9));
+      expect(
+        renderer.debugShapeInstances.single!.world.storage[12],
+        closeTo(2.5, 1e-9),
+      );
     });
 
     test('a socket on a moving joint starts from the joint\'s last pose', () {
@@ -229,7 +242,11 @@ void main() {
       system().update(0.2);
       final t = hat.getComponent<TransformComponent>()!;
       expect(t.position.y, closeTo(-1.5, 1e-6));
-      expect(t.prevPosition.y, closeTo(-1, 1e-6), reason: 'where the update began');
+      expect(
+        t.prevPosition.y,
+        closeTo(-1, 1e-6),
+        reason: 'where the update began',
+      );
     });
 
     test('a parent is posed once an update, for all its sockets', () {
@@ -241,7 +258,9 @@ void main() {
         ..update(0.1)
         ..update(0.1);
       expect(animations.debugPoses - before, 2);
-      final at = [for (final h in hats) h.getComponent<TransformComponent>()!.position.y];
+      final at = [
+        for (final h in hats) h.getComponent<TransformComponent>()!.position.y,
+      ];
       expect(at.toSet(), hasLength(1), reason: 'every one on the tip');
     });
 
@@ -263,7 +282,8 @@ void main() {
       final model = service.models.get(_barPath)!;
       final pose = Pose.rest(model.data);
       final scratch = PlayerScratch(model.data.nodes.length);
-      bool sample() => samplePlayer(player, model, pose, scratch, skipUnchanged: true);
+      bool sample() =>
+          samplePlayer(player, model, pose, scratch, skipUnchanged: true);
 
       expect(sample(), isTrue, reason: 'the first time');
       expect(sample(), isFalse, reason: 'paused: the same pose');
@@ -282,7 +302,17 @@ void main() {
       expect(sample(), isFalse);
       player.fade = 0.5;
       expect(sample(), isTrue, reason: 'the fade went on');
-      expect(samplePlayer(player, model, Pose.rest(model.data), scratch, skipUnchanged: true), isTrue, reason: 'another pose');
+      expect(
+        samplePlayer(
+          player,
+          model,
+          Pose.rest(model.data),
+          scratch,
+          skipUnchanged: true,
+        ),
+        isTrue,
+        reason: 'another pose',
+      );
     });
 
     test('a still model follows its entity, and its pose when it changes', () {
@@ -296,13 +326,22 @@ void main() {
       renderer.update(view);
       expect(instance.world.storage[12], closeTo(x + 2, 1e-9));
 
-      final tip = renderer.debugModelInstances.map((i) => i.world.storage[13]).toList();
+      final tip = renderer.debugModelInstances
+          .map((i) => i.world.storage[13])
+          .toList();
       renderer.update(view);
-      expect([for (final i in renderer.debugModelInstances) i.world.storage[13]], tip, reason: 'nothing changed');
+      expect(
+        [for (final i in renderer.debugModelInstances) i.world.storage[13]],
+        tip,
+        reason: 'nothing changed',
+      );
       player.time = 1;
       system().update(0);
       renderer.update(view);
-      expect(renderer.debugModelInstances.first.world.storage[12], closeTo(x + 2, 1e-9));
+      expect(
+        renderer.debugModelInstances.first.world.storage[12],
+        closeTo(x + 2, 1e-9),
+      );
     });
   });
 }

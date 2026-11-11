@@ -104,6 +104,8 @@ class LookAt3DComponent extends Component {
     this.target = EntityTarget.none,
     this.bones = const [],
     this.clampDegrees = 70,
+    this.maxAngleDegrees = 110,
+    this.maxDistance = 0,
     this.smoothing = 0.15,
     this.weight = 1,
     this.weightParam = '',
@@ -119,6 +121,16 @@ class LookAt3DComponent extends Component {
 
   /// How far from the clips' look it turns at most, in degrees.
   double clampDegrees;
+
+  /// How far round from where the body faces a target may be, in degrees.
+  /// Further round (behind it), the look fades out over [smoothing] rather
+  /// than turning the head as far as [clampDegrees] lets it over its
+  /// shoulder.
+  double maxAngleDegrees;
+
+  /// How near a target must be to be looked at, metres; 0 for any
+  /// distance. Further away, the look fades out over [smoothing].
+  double maxDistance;
 
   /// Seconds it takes to turn to a new target (0: at once).
   double smoothing;
