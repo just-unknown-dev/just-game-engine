@@ -112,6 +112,30 @@ void main() {
     expect(brain.liveState!.pitch, -0.2);
   });
 
+  test('orbit: a running target is trailed as far behind at any frame '
+      'length', () {
+    // Frames of uneven length (a busy frame, a debug build) must not shake
+    // the view: easing only towards where the target ended each frame
+    // trailed it less in long frames than in short ones.
+    final hero = player(Vector3.zero());
+    camera([OrbitFollowComponent(damping: 0.2, pitch: 0, yaw: 0)]);
+    final at = hero.getComponent<TransformComponent>()!.position;
+    final behind = <double>[];
+    var t = 0.0;
+    for (var i = 0; i < 300; i++) {
+      final dt = i.isEven ? 1 / 144 : 1 / 48;
+      t += dt;
+      at.x = 3 * t;
+      brain.evaluate(world, dt);
+      // Facing +Z with no shoulder, the camera is level with its pivot.
+      if (t > 1) behind.add(at.x - where().$1);
+    }
+    behind.sort();
+    // A 3 m/s run, eased 99% over 0.2 s: 3 / (ln 100 / 0.2) behind.
+    expect(behind.first, closeTo(0.1303, 1e-3));
+    expect(behind.last - behind.first, lessThan(1e-6));
+  });
+
   group('a missing target', () {
     test('orbit: the camera holds where it was', () {
       final hero = player();

@@ -74,6 +74,33 @@ void main() {
     expect(last, closeTo(-8, 0.01));
   });
 
+  test('a target running off pulls it in only when something is in the way', () {
+    // The orbit's pivot trails its running target, so the way from the
+    // target to the camera lengthens by itself: that is no wall, and the
+    // camera stays where the orbit puts it — as a twin with no collision
+    // shows.
+    camera.getComponent<OrbitFollowComponent>()!.damping = 0.3;
+    final twin = world.createEntityWithComponents([
+      TransformComponent(position: Vector3(0, -3, -8)),
+      VirtualCameraComponent(
+        follow: const EntityTarget.name('Player'),
+        projection: CameraProjection.perspective,
+        // Below the camera tested, which stays live; run all the same.
+        priority: -1,
+        standbyUpdate: CameraStandbyUpdate.always,
+      ),
+      OrbitFollowComponent(distance: 8, pitch: 0, yaw: 0, pivot: Vector3(0, -1.5, 0), damping: 0.3),
+    ], name: 'Twin');
+    final player = world.findEntityByName('Player')!.getComponent<TransformComponent>()!;
+    cameraZ(snap: true);
+    for (var i = 0; i < 60; i++) {
+      player.position.z = 5 * (i + 1) / 60;
+      final z = cameraZ(dt: i.isEven ? 1 / 144 : 1 / 48);
+      expect(z, closeTo(brain.stateOf(twin)!.z, 1e-9), reason: 'frame $i');
+    }
+    expect(player.position.z, 5, reason: 'it did run');
+  });
+
   test("its target's own body is not in the way", () {
     // The orbit circles a point inside the player's capsule.
     camera.getComponent<OrbitFollowComponent>()!.pivot.setValues(0, -0.9, 0);

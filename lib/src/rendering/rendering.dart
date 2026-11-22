@@ -5,6 +5,7 @@
 library;
 
 export 'rendering_engine.dart';
+export 'frame_pacing.dart';
 export 'render_stats_sink.dart';
 export 'scene_renderer.dart';
 export 'renderable.dart';

@@ -7,6 +7,12 @@ All notable changes to the Just Game Engine will be documented in this file.
 ### Added
 
 - **First-person hands (3-D)**: `ModelComponent.layer` — `Model3DLayer.viewmodel` draws a model after the world and over it, through a lens of its own (`Graphics3DSceneRenderer.viewmodelFieldOfView`, `viewmodelNear`), so first-person hands never sink into a wall and keep their shape whatever the camera's field of view; lit and shadowed by the world, casting no shadow. `ModelComponent.shadowOnly` draws a model into the shadow maps alone (a first-person body seen only by its shadow). Both saved, shown in the inspector.
+- **Even frame pacing**: `RenderingEngine.pacing` (`FramePacing`) runs and draws the game on every refresh of the display, as before, or evenly on every few (`vsyncs`). A frame that takes a little longer than a refresh was shown for one refresh or two, as it fell (5.6 ms and 11.1 ms by turns at 180 Hz), and turning the view juddered though every frame was right for its time; every second refresh, the same machine shows a steady 90 frames a second. With `auto`, the refreshes follow how the frames keep time, read from their vsync stamps whatever held them up: one more once more than one frame in five has come late for two windows of 30 frames in a row (a moment's load moves nothing); one fewer tried once frames have kept the beat for a while and fit it on the UI and raster threads with a tenth to spare, kept unless frames come late on it, a failed try doubling the wait for the next; never below `minFrameRate` (50) frames a second. The refreshes skipped neither run nor draw the game; time is told by the frames' vsync stamps, so it runs at the same speed. Off by default.
+
+### Fixed
+
+- **A 3-D orbit camera no longer shakes behind a running target when frames are uneven** (a busy frame, a debug build). `OrbitFollowComponent`'s damping eased only towards where the target ended each frame, so it trailed less in long frames than in short ones. It now follows the target's way across the frame (`CameraStage.follow`, new), trailing a steady run by the same distance at any frame length.
+- **`CameraCollision3DComponent` no longer pulls the camera in with nothing in the way.** It eased its distance back out, so when the way from the target to the camera lengthened by itself (the orbit's pivot trailing a running target), the camera was pulled in, then let go at once as the way shortened. It now eases how far in it is pulled.
 
 ## [2.1.0] - 2026-11-09
 

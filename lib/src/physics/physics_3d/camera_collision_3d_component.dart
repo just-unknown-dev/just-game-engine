@@ -92,18 +92,28 @@ class CameraCollision3DStage extends CameraStage<CameraCollision3DComponent> {
         ? length
         : math.max(collision.minDistance, math.min(length, hit.distance));
 
-    // In at once, out gently.
-    final key = (CameraCollision3DStage, #distance);
+    // In at once, out gently. What eases is how far in it is pulled, not
+    // its distance: the way from the point it looks from to where the body
+    // stage put it lengthens by itself as the rig trails a running target,
+    // and easing the distance after that pulled the camera in with nothing
+    // in the way — and let it go at once when the way shortened, a shake.
+    final key = (CameraCollision3DStage, #pull);
     final last = context.memory.extra[key] as double?;
-    final double distance;
-    if (last == null || context.snap || clear <= last) {
-      distance = clear;
+    final wanted = math.max(0.0, length - clear);
+    final double pull;
+    if (last == null || context.snap || wanted >= last) {
+      pull = wanted;
     } else {
-      distance =
-          last + (clear - last) * CameraStage.damp(collision.recover, dt);
+      pull = last + (wanted - last) * CameraStage.damp(collision.recover, dt);
     }
-    context.memory.extra[key] = distance;
-    if (distance >= length - 1e-9) return state;
+    context.memory.extra[key] = pull;
+    if (pull <= 1e-9) return state;
+    // Never nearer than its nearest, however much shorter the way got while
+    // it eased back out.
+    final distance = math.max(
+      math.min(collision.minDistance, length),
+      length - pull,
+    );
     final at = from + dir * distance;
     return state.copyWith(position: Offset(at.x, at.y), z: at.z);
   }

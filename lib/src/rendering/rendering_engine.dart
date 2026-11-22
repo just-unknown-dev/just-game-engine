@@ -7,6 +7,7 @@ library;
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
+import 'frame_pacing.dart';
 import 'render_hook_chain.dart';
 import 'render_stats_sink.dart';
 import '../interfaces/frame_view.dart';
@@ -57,6 +58,13 @@ class RenderingEngine implements RenderStatsSink {
   /// frame it drew last: for a view hidden behind something, a full-screen
   /// menu or an editor's window, which drawing every frame would only slow.
   Duration? drawInterval;
+
+  /// Which refreshes of the display a [GameWidget] of the engine runs and
+  /// draws the game on: every one by default; evenly on every few, so that
+  /// motion steps the same each frame, when set or with
+  /// [FramePacing.auto]. Unlike [drawInterval], the game doesn't run in
+  /// the refreshes skipped.
+  final FramePacing pacing = FramePacing();
 
   // ── Scene renderers and the frame's view ─────────────────────────────
 

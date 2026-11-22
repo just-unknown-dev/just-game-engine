@@ -13,6 +13,7 @@ import 'package:just_signals/just_signals.dart';
 import '../physics/physics_2d/collider_2d_debugger_system.dart';
 import 'engine.dart';
 import '../localization/localization_widget.dart';
+import '../rendering/frame_pacing.dart';
 import 'game_layers.dart';
 import 'game_terminal.dart';
 import '../localization/localization_context.dart';
@@ -136,6 +137,12 @@ class _GameWidgetState extends State<GameWidget>
 
   /// The frame stamp the view was last asked to draw at.
   Duration _drawnAt = Duration.zero;
+
+  /// Times a frame that runs, for the engine's pacing ([FramePacing.auto]).
+  final Stopwatch _frameClock = Stopwatch();
+
+  /// Whether the raster thread's timings are read, for the pacing.
+  bool _timingsOn = false;
 
   /// Signal for the HUD overlay (FPS / debug), updated at ~1 Hz cadence.
   /// Reads from [GameLoop.currentFPS] so there is a single source of truth.
@@ -292,6 +299,7 @@ class _GameWidgetState extends State<GameWidget>
     }
     _disposeControllers();
     WidgetsBinding.instance.removeObserver(this);
+    if (_timingsOn) SchedulerBinding.instance.removeTimingsCallback(_onTimings);
     _ticker.dispose();
     _focusNode.dispose();
     _outerFocus.dispose();
@@ -339,12 +347,50 @@ class _GameWidgetState extends State<GameWidget>
     // view started: every view of the engine passes the same stamp in a
     // frame, and the loop counts the frame once however many tick it.
     final now = SchedulerBinding.instance.currentFrameTimeStamp;
+    // On every refresh of the display, or evenly on every few
+    // (RenderingEngine.pacing): a refresh skipped neither runs nor draws
+    // the game, and the view keeps the frame it drew last.
+    final pacing = engine.rendering.pacing;
+    final refresh = _refreshMicros();
+    if (!pacing.shouldRun(now, refresh)) return;
+    if (pacing.auto) _timeFrame(pacing, now, refresh);
     // What a system, plugin or layer throws is reported, never let out of
     // here: a ticker whose callback throws schedules no next tick, and the
     // whole view would freeze for good. The view is drawn and the layers
     // ticked whatever the frame's systems threw.
     _guarded(() => engine.gameLoop.tick(now));
     _guarded(() => _afterTick(engine, now, elapsed));
+  }
+
+  /// One refresh of the display the view is on, in microseconds; 60 Hz's
+  /// when the display gives no rate.
+  double _refreshMicros() {
+    final rate = View.maybeOf(context)?.display.refreshRate ?? 0;
+    return rate > 0 ? 1e6 / rate : FramePacing.fallbackRefreshMicros;
+  }
+
+  /// Tells [pacing] what the frame stamped [now] costs the UI thread, from
+  /// here to the end of its drawing, and what frames take to rasterize.
+  void _timeFrame(FramePacing pacing, Duration now, double refresh) {
+    if (!_timingsOn) {
+      _timingsOn = true;
+      SchedulerBinding.instance.addTimingsCallback(_onTimings);
+    }
+    _frameClock
+      ..reset()
+      ..start();
+    SchedulerBinding.instance.addPostFrameCallback(
+      (_) => pacing.recordCost(now, _frameClock.elapsedMicroseconds, refresh),
+      debugLabel: 'GameWidget.pacing',
+    );
+  }
+
+  void _onTimings(List<FrameTiming> timings) {
+    if (!mounted || !widget.engine.isInitialized) return;
+    final pacing = widget.engine.rendering.pacing;
+    for (final timing in timings) {
+      pacing.recordRaster(timing.rasterDuration.inMicroseconds);
+    }
   }
 
   /// Runs [frameWork], reporting what it throws to the framework.

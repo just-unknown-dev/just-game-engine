@@ -187,6 +187,35 @@ abstract class CameraStage<T extends Component> {
     return 1 - math.exp(-_ln100 / dampTime * dt);
   }
 
+  /// [from] eased after a target that went from [targetFrom] to [targetTo]
+  /// over the frame's [dt] seconds, at [damp]'s rate for [dampTime]: one
+  /// axis of it.
+  ///
+  /// For a target standing still it is [damp]. For a moving one it takes
+  /// the target's way across the frame into account, rather than only where
+  /// it ended: a target moving steadily is trailed by the same distance
+  /// however long the frames are. With [damp] alone that distance shrinks
+  /// as frames lengthen, so frames of uneven length (a busy frame, a debug
+  /// build) shook whatever follows a moving target.
+  static double follow(
+    double from,
+    double targetFrom,
+    double targetTo,
+    double dampTime,
+    double dt,
+  ) {
+    if (dampTime <= 0) return targetTo;
+    if (dt <= 0) return from;
+    final x = _ln100 / dampTime * dt;
+    final e = math.exp(-x);
+    // The share of the frame's own movement still to be made up; (1 - e)/x,
+    // which tends to 1 - x/2 as x does to zero.
+    final behind = x < 1e-6 ? 1 - x / 2 : (1 - e) / x;
+    return targetTo -
+        (targetTo - targetFrom) * behind +
+        (from - targetFrom) * e;
+  }
+
   static final double _ln100 = math.log(100);
 }
 
