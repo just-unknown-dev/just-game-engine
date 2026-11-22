@@ -11,6 +11,19 @@ import 'skeleton/pose_modifier_3d.dart' show PoseModifierStack3D;
 // web included (where they simply draw nothing). Lights are in lighting/,
 // material overrides in materials/, shapes in shapes/.
 
+/// Which of a frame's passes draws a [ModelComponent].
+enum Model3DLayer {
+  /// The world, through the camera's lens.
+  world,
+
+  /// First-person hands and what they hold: drawn over the world, through
+  /// a lens of their own (`Graphics3DSceneRenderer.viewmodelFieldOfView`),
+  /// so they never sink into a wall and keep their shape whatever the
+  /// camera's field of view. Lit and shadowed by the world where they are;
+  /// they cast no shadows.
+  viewmodel,
+}
+
 /// Draws a 3-D model (glTF 2.0, `.glb` or `.gltf`) at its entity's
 /// transform. The model's own +Y-up axes are turned into the engine's.
 class ModelComponent extends Component {
@@ -20,6 +33,8 @@ class ModelComponent extends Component {
     Map<String, String>? materials,
     this.castShadows = true,
     this.visible = true,
+    this.layer = Model3DLayer.world,
+    this.shadowOnly = false,
   }) : materials = materials ?? {};
 
   /// Asset path, for example `assets/models/crate.glb`. Empty draws nothing.
@@ -35,6 +50,13 @@ class ModelComponent extends Component {
 
   /// Whether it is drawn.
   bool visible;
+
+  /// Which pass draws it: the world's, or first-person hands' over it.
+  Model3DLayer layer;
+
+  /// Whether only its shadow is drawn (when it [castShadows]): a
+  /// first-person body seen by its shadow alone.
+  bool shadowOnly;
 
   /// The loaded model's bounds in the entity's own space (engine axes), or
   /// empty until it has loaded. Runtime only, never saved.

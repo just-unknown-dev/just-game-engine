@@ -2,11 +2,21 @@
 
 All notable changes to the Just Game Engine will be documented in this file.
 
+## Unreleased
+
+### Added
+
+- **First-person hands (3-D)**: `ModelComponent.layer` — `Model3DLayer.viewmodel` draws a model after the world and over it, through a lens of its own (`Graphics3DSceneRenderer.viewmodelFieldOfView`, `viewmodelNear`), so first-person hands never sink into a wall and keep their shape whatever the camera's field of view; lit and shadowed by the world, casting no shadow. `ModelComponent.shadowOnly` draws a model into the shadow maps alone (a first-person body seen only by its shadow). Both saved, shown in the inspector.
+
 ## [2.1.0] - 2026-11-09
 
 The animator grows to Unity's Animator and the best of Unreal's: layers, sub-state machines, conduits and aliases, interruption, state events and behaviours, actions (montages) on slot layers, and root motion — run by a world-free runtime an editor can step. Everything is additive: a graph that uses none of it runs as before.
 
 Requires just_game_engine_formats 0.4.0 (animator graph format 3, override sets, actions, rigs, bone masks, springs and expressions), just_graphics_engine 0.2.0 (skeleton topology, clip sets, the animation writer, morph targets) and just_physics_engine 2.1.0 (ragdolls, on just_jolt 0.3.0; thin polygons, rounded boxes and short capsules collide on native Box2D; a wheel joint's motor drives a car in pure Dart): publish them first.
+
+Requires just_storage ^2.0.0 too. A store file that can't be read — the engine's own, or the app's shared one — is no longer reset without a word: each read and write of it fails, logged, and the file is kept until it is cleared.
+
+Requires just_database ^2.0.0 as well. The binary cache database moves to the app's support directory the first time it is opened, and is rewritten in just_database's format 2.
 
 ### Added
 

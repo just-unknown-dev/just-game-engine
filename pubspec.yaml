@@ -46,13 +46,13 @@ dependencies:
   just_physics_engine: ^2.1.0
   just_inputs: ^0.2.0
   just_audio_engine: ^2.0.0
-  just_storage: ^1.2.1
+  just_storage: ^2.0.0
   # Finds the folder of the engine's own storage file. Imported only by
   # lib/src/storage/engine_storage_io.dart, through a conditional import, so
   # web builds never import it (it imports dart:io).
   path_provider: ^2.1.5
-  just_database: ^1.4.2
-  just_signals: ^1.0.2
+  just_database: ^2.0.0
+  just_signals: ^2.0.0
   just_memory: ^0.1.0
   just_tiled: ^0.5.0
   # zlib for tile map chunks: pure Dart, the same bytes on every platform.

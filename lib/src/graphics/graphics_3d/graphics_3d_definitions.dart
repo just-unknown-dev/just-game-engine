@@ -34,6 +34,16 @@ abstract final class Graphics3DDefinitions {
             ),
             'castShadows': FieldHint(label: 'Casts shadows'),
             'visible': FieldHint(label: 'Visible'),
+            'layer': FieldHint(
+              label: 'Layer',
+              description:
+                  'Viewmodel draws first-person hands over the world, '
+                  'through a lens of their own.',
+            ),
+            'shadowOnly': FieldHint(
+              label: 'Shadow only',
+              description: 'Only its shadow is drawn: a first-person body.',
+            ),
           },
         ),
         fields: [
@@ -66,6 +76,22 @@ abstract final class Graphics3DDefinitions {
             kind: FieldTypes.boolean,
             read: (c) => (c as ModelComponent).visible,
             write: (c, v) => (c as ModelComponent).visible = v as bool,
+          ),
+          FieldDefinition(
+            name: 'layer',
+            kind: const EnumFieldType(
+              Model3DLayer.values,
+              fallback: Model3DLayer.world,
+              id: 'graphics.modelLayer',
+            ),
+            read: (c) => (c as ModelComponent).layer,
+            write: (c, v) => (c as ModelComponent).layer = v as Model3DLayer,
+          ),
+          FieldDefinition(
+            name: 'shadowOnly',
+            kind: FieldTypes.boolean,
+            read: (c) => (c as ModelComponent).shadowOnly,
+            write: (c, v) => (c as ModelComponent).shadowOnly = v as bool,
           ),
         ],
       );

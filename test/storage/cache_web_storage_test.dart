@@ -74,6 +74,10 @@ class _BrowserStorage implements JustStandardStorage {
   @override
   Stream<String?> watch(String key) =>
       _changes.stream.where((c) => c.$1 == key).map((c) => c.$2);
+
+  @override
+  Stream<StorageChange> get changes =>
+      _changes.stream.map((c) => StorageChange(c.$1, c.$2));
 }
 
 void main() {
@@ -126,6 +130,22 @@ void main() {
 
       await engine.clear();
       expect(browser.keys, {'app.theme': 'dark'}, reason: 'the app\'s stays');
+    });
+
+    test('changes come through for its own keys only, without the '
+        'prefix', () async {
+      final browser = _BrowserStorage();
+      final engine = engineNamespaceOf(browser);
+      final seen = <StorageChange>[];
+      final sub = engine.changes.listen(seen.add);
+      await engine.write('a', '1');
+      await browser.write('app.theme', 'dark');
+      await engine.delete('a');
+      await sub.cancel();
+      expect(seen, [
+        const StorageChange('a', '1'),
+        const StorageChange('a', null),
+      ]);
     });
   });
 

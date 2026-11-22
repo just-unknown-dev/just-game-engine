@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:just_game_engine/just_game_engine.dart';
 import 'package:just_game_engine/just_game_engine_3d.dart';
 import 'package:just_graphics_engine/testing.dart';
-import 'package:just_graphics_engine/just_graphics_engine.dart' show NullGpuDevice, rendererNullShaders;
+import 'package:just_graphics_engine/just_graphics_engine.dart' show MeshLayer, NullGpuDevice, rendererNullShaders;
 
 import 'fixtures.dart';
 
@@ -38,6 +38,9 @@ void main() {
       expect(model.model, 'assets/models/a.glb');
       expect(model.castShadows, isFalse);
       expect(model.visible, isFalse);
+      final hands = roundTrip(ModelComponent(layer: Model3DLayer.viewmodel, shadowOnly: true));
+      expect(hands.layer, Model3DLayer.viewmodel);
+      expect(hands.shadowOnly, isTrue);
 
       final light = roundTrip(
         Light3DComponent(
@@ -209,6 +212,30 @@ void main() {
       engine.world.destroyEntity(crate);
       renderer.update(view);
       expect(renderer.scene.instances, isEmpty);
+    });
+
+    test('first-person hands: the viewmodel layer, its own lens, a shadow-only body', () async {
+      final hands = SceneLoader.load(
+        engine.world,
+        scene({
+          'Hands': [TransformComponent(), ModelComponent(model: cubePath)],
+        }),
+      ).single;
+      final view = frameView(eye: Vector3(0, -2, -6));
+      await loadModels(view);
+      final renderer = service.sceneRenderer;
+      final model = hands.getComponent<ModelComponent>()!;
+      renderer.update(view);
+      expect(renderer.scene.instances.single.layer, MeshLayer.world);
+
+      model
+        ..layer = Model3DLayer.viewmodel
+        ..shadowOnly = true;
+      renderer.viewmodelFieldOfView = 1.0;
+      renderer.update(view);
+      final instance = renderer.scene.instances.single;
+      expect(instance.layer, MeshLayer.viewmodel);
+      expect(instance.shadowOnly, isTrue);
     });
 
     test('a scene without lights gets a default sun; a directional light steers it', () async {

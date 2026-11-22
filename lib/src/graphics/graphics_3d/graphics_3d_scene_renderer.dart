@@ -121,6 +121,15 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
   /// What an editor adds to its views; null in a game.
   SceneEditorAids? aids;
 
+  /// The vertical field of view (radians) first-person hands
+  /// ([Model3DLayer.viewmodel]) are drawn with, or null for the camera's.
+  /// A first-person kit sets it, narrowing it as the player aims.
+  double? viewmodelFieldOfView;
+
+  /// How near (metres) first-person hands may come before they are cut:
+  /// nearer than the world's camera ever goes.
+  double viewmodelNear = 0.01;
+
   // Whether the aids apply to the view being drawn.
   bool _aided = false;
 
@@ -418,6 +427,17 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
     _view.view.setFrom(view.view);
     _view.projection.setFrom(view.projection);
     _view.cameraPosition.setFrom(view.cameraPosition);
+    final handsFov = viewmodelFieldOfView;
+    if (handsFov == null || handsFov <= 0) {
+      _view.viewmodelProjection = null;
+    } else {
+      (_view.viewmodelProjection ??= Matrix4.identity()).setPerspectiveYDown(
+        handsFov.clamp(0.05, 3.0),
+        _view.width / _view.height,
+        viewmodelNear,
+        100,
+      );
+    }
   }
 
   /// The largest version of the queries [_rebuild] reads, the providers'
@@ -955,6 +975,10 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
       _applyMaterials(proxy);
       final visible = proxy.component.visible;
       final shadows = proxy.component.castShadows;
+      final layer = proxy.component.layer == Model3DLayer.viewmodel
+          ? MeshLayer.viewmodel
+          : MeshLayer.world;
+      final shadowOnly = proxy.component.shadowOnly;
       final posed = proxy.posed;
       if (posed != null) {
         // Sampled and skinned only when its pose changed (an idle or held
@@ -981,7 +1005,9 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
         for (final instance in proxy.instances) {
           instance
             ..visible = visible
-            ..castShadows = shadows;
+            ..castShadows = shadows
+            ..layer = layer
+            ..shadowOnly = shadowOnly;
         }
         continue;
       }
@@ -991,7 +1017,9 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
       for (var i = 0; i < proxy.instances.length; i++) {
         final instance = proxy.instances[i]
           ..visible = visible
-          ..castShadows = shadows;
+          ..castShadows = shadows
+          ..layer = layer
+          ..shadowOnly = shadowOnly;
         if (moved) {
           instance.world.setProduct(proxy.world, proxy.locals[i]);
           instance.markMoved();
