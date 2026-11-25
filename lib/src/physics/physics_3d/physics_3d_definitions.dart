@@ -7,6 +7,7 @@ import '../../ecs/ecs.dart';
 import '../../foundation/dimensions.dart';
 import 'camera_collision_3d_component.dart';
 import 'physics_3d_components.dart';
+import 'vehicle_3d_components.dart';
 import '../physics_definitions.dart';
 
 /// How the 3-D physics components are saved and shown in an editor. Every
@@ -971,8 +972,399 @@ abstract final class Physics3DDefinitions {
     sliderJoint,
     distanceJoint,
     sixDofJoint,
+    wheeledVehicle,
+    vehicleWheel,
     cameraCollision,
   ];
+
+  static const _drive = EnumFieldType(
+    VehicleDrive3D.values,
+    fallback: VehicleDrive3D.rear,
+    id: 'physics3d.vehicleDrive',
+  );
+
+  static const _newtonMetres = ScrubHint(
+    step: 10,
+    fractionDigits: 0,
+    suffix: 'N·m',
+  );
+
+  /// [WheeledVehicle3DComponent].
+  static ComponentDefinition<WheeledVehicle3DComponent> get wheeledVehicle {
+    FieldDefinition d(
+      String name,
+      double Function(WheeledVehicle3DComponent c) read,
+      void Function(WheeledVehicle3DComponent c, double v) write, {
+      double? min,
+      double? max,
+    }) => _decimal<WheeledVehicle3DComponent>(
+      name,
+      read,
+      write,
+      min: min,
+      max: max,
+    );
+    return ComponentDefinition<WheeledVehicle3DComponent>(
+      type: 'WheeledVehicle3DComponent',
+      id: 'wheeled_vehicle_3d_8e41c2a7',
+      create: WheeledVehicle3DComponent.new,
+      hints: ComponentHints(
+        dimensions: Dimensions.threeD,
+        name: 'Wheeled Vehicle 3D',
+        group: _group,
+        description:
+            'Makes the Rigid Body 3D a car: four wheels on springs, an engine and a gearbox. Gameplay sets its throttle, steering and brakes.',
+        icon: Icons.directions_car_outlined,
+        accentColor: const Color(0xFFFF7043),
+        fieldGroups: const {
+          'Axes': ['up', 'forward'],
+          'Wheels': [
+            'frontWheel',
+            'rearWheel',
+            'frontWheelRadius',
+            'rearWheelRadius',
+            'wheelWidth',
+            'maxSteerAngle',
+          ],
+          'Suspension': [
+            'suspensionMinLength',
+            'suspensionMaxLength',
+            'suspensionFrequency',
+            'suspensionDamping',
+            'antiRollStiffness',
+          ],
+          'Tyres': ['frontGrip', 'rearGrip', 'traction'],
+          'Engine': [
+            'drive',
+            'engineTorque',
+            'engineMinRpm',
+            'engineMaxRpm',
+            'gearRatios',
+            'reverseGearRatio',
+            'shiftUpRpm',
+            'shiftDownRpm',
+            'differentialRatio',
+          ],
+          'Brakes': ['maxBrakeTorque', 'maxHandBrakeTorque'],
+          'Balance': ['centerOfMassOffset', 'maxPitchRollAngle'],
+        },
+        fields: {
+          'up': const FieldHint(label: 'Up', description: '-Y is up.'),
+          'forward': const FieldHint(
+            label: 'Forward',
+            description: 'A glTF car facing +Z faces -Z once loaded.',
+          ),
+          'frontWheel': const FieldHint(
+            label: 'Front left wheel',
+            description:
+                'Where its spring is attached; the right wheel mirrors it in X.',
+          ),
+          'rearWheel': const FieldHint(label: 'Rear left wheel'),
+          'frontWheelRadius': const FieldHint(
+            label: 'Front radius',
+            scrub: _metres,
+          ),
+          'rearWheelRadius': const FieldHint(
+            label: 'Rear radius',
+            scrub: _metres,
+          ),
+          'wheelWidth': const FieldHint(label: 'Width', scrub: _metres),
+          'maxSteerAngle': const FieldHint(
+            label: 'Steering lock',
+            unit: AngleUnit.degrees,
+          ),
+          'suspensionMinLength': const FieldHint(
+            label: 'Shortest',
+            scrub: _metres,
+          ),
+          'suspensionMaxLength': const FieldHint(
+            label: 'Longest',
+            scrub: _metres,
+          ),
+          'suspensionFrequency': const FieldHint(
+            label: 'Stiffness',
+            description: 'Hz: 1.5 is soft, 3 a stiff racer.',
+            scrub: ScrubHint(step: 0.1, fractionDigits: 1, suffix: 'Hz'),
+          ),
+          'suspensionDamping': const FieldHint(label: 'Damping'),
+          'antiRollStiffness': const FieldHint(
+            label: 'Anti-roll',
+            description: 'N/m per axle: it leans less in corners.',
+          ),
+          'frontGrip': const FieldHint(
+            label: 'Front grip',
+            description: 'Cornering: 1 is a road tyre.',
+            scrub: _plain,
+          ),
+          'rearGrip': const FieldHint(
+            label: 'Rear grip',
+            description: 'Lower than the front drifts.',
+            scrub: _plain,
+          ),
+          'traction': const FieldHint(
+            label: 'Traction',
+            description: 'Grip accelerating and braking.',
+            scrub: _plain,
+          ),
+          'drive': const FieldHint(label: 'Drive'),
+          'engineTorque': const FieldHint(
+            label: 'Torque',
+            scrub: _newtonMetres,
+          ),
+          'engineMinRpm': const FieldHint(label: 'Idle rpm'),
+          'engineMaxRpm': const FieldHint(label: 'Redline rpm'),
+          'gearRatios': const FieldHint(
+            label: 'Gears',
+            description: 'Forward ratios, first gear first, by commas.',
+          ),
+          'reverseGearRatio': const FieldHint(label: 'Reverse'),
+          'shiftUpRpm': const FieldHint(label: 'Shift up at'),
+          'shiftDownRpm': const FieldHint(label: 'Shift down at'),
+          'differentialRatio': const FieldHint(
+            label: 'Final drive',
+            description: 'Higher pulls harder and tops out sooner.',
+          ),
+          'maxBrakeTorque': const FieldHint(
+            label: 'Brakes',
+            scrub: _newtonMetres,
+          ),
+          'maxHandBrakeTorque': const FieldHint(
+            label: 'Hand brake',
+            description: 'Rear wheels.',
+            scrub: _newtonMetres,
+          ),
+          'centerOfMassOffset': const FieldHint(
+            label: 'Centre of mass',
+            description: 'Moved by this; +Y lowers it.',
+          ),
+          'maxPitchRollAngle': const FieldHint(
+            label: 'Tip limit',
+            description: 'How far it may pitch or roll; 180° is free.',
+            unit: AngleUnit.degrees,
+          ),
+        },
+      ),
+      fields: [
+        _vector<WheeledVehicle3DComponent>(
+          'up',
+          (c) => c.up,
+          (c, v) => c.up = Vector3.copy(v),
+        ),
+        _vector<WheeledVehicle3DComponent>(
+          'forward',
+          (c) => c.forward,
+          (c, v) => c.forward = Vector3.copy(v),
+        ),
+        _vector<WheeledVehicle3DComponent>(
+          'frontWheel',
+          (c) => c.frontWheel,
+          (c, v) => c.frontWheel = Vector3.copy(v),
+        ),
+        _vector<WheeledVehicle3DComponent>(
+          'rearWheel',
+          (c) => c.rearWheel,
+          (c, v) => c.rearWheel = Vector3.copy(v),
+        ),
+        d(
+          'frontWheelRadius',
+          (c) => c.frontWheelRadius,
+          (c, v) => c.frontWheelRadius = v,
+          min: 0.01,
+        ),
+        d(
+          'rearWheelRadius',
+          (c) => c.rearWheelRadius,
+          (c, v) => c.rearWheelRadius = v,
+          min: 0.01,
+        ),
+        d(
+          'wheelWidth',
+          (c) => c.wheelWidth,
+          (c, v) => c.wheelWidth = v,
+          min: 0.01,
+        ),
+        d(
+          'maxSteerAngle',
+          (c) => c.maxSteerAngle,
+          (c, v) => c.maxSteerAngle = v,
+          min: 0,
+          max: 1.5,
+        ),
+        d(
+          'suspensionMinLength',
+          (c) => c.suspensionMinLength,
+          (c, v) => c.suspensionMinLength = v,
+          min: 0,
+        ),
+        d(
+          'suspensionMaxLength',
+          (c) => c.suspensionMaxLength,
+          (c, v) => c.suspensionMaxLength = v,
+          min: 0,
+        ),
+        d(
+          'suspensionFrequency',
+          (c) => c.suspensionFrequency,
+          (c, v) => c.suspensionFrequency = v,
+          min: 0.1,
+        ),
+        d(
+          'suspensionDamping',
+          (c) => c.suspensionDamping,
+          (c, v) => c.suspensionDamping = v,
+          min: 0,
+        ),
+        d(
+          'antiRollStiffness',
+          (c) => c.antiRollStiffness,
+          (c, v) => c.antiRollStiffness = v,
+          min: 0,
+        ),
+        d('frontGrip', (c) => c.frontGrip, (c, v) => c.frontGrip = v, min: 0),
+        d('rearGrip', (c) => c.rearGrip, (c, v) => c.rearGrip = v, min: 0),
+        d('traction', (c) => c.traction, (c, v) => c.traction = v, min: 0),
+        FieldDefinition(
+          name: 'drive',
+          kind: _drive,
+          read: (c) => (c as WheeledVehicle3DComponent).drive,
+          write: (c, v) =>
+              (c as WheeledVehicle3DComponent).drive = v as VehicleDrive3D,
+        ),
+        d(
+          'engineTorque',
+          (c) => c.engineTorque,
+          (c, v) => c.engineTorque = v,
+          min: 0,
+        ),
+        d(
+          'engineMinRpm',
+          (c) => c.engineMinRpm,
+          (c, v) => c.engineMinRpm = v,
+          min: 1,
+        ),
+        d(
+          'engineMaxRpm',
+          (c) => c.engineMaxRpm,
+          (c, v) => c.engineMaxRpm = v,
+          min: 1,
+        ),
+        FieldDefinition(
+          name: 'gearRatios',
+          kind: FieldTypes.text,
+          read: (c) => (c as WheeledVehicle3DComponent).gearRatios
+              .map((r) => r.toString())
+              .join(', '),
+          write: (c, v) {
+            final ratios = gearRatiosOf(v as String);
+            if (ratios.isNotEmpty) {
+              (c as WheeledVehicle3DComponent).gearRatios = ratios;
+            }
+          },
+        ),
+        d(
+          'reverseGearRatio',
+          (c) => c.reverseGearRatio,
+          (c, v) => c.reverseGearRatio = v,
+          max: -0.01,
+        ),
+        d(
+          'shiftUpRpm',
+          (c) => c.shiftUpRpm,
+          (c, v) => c.shiftUpRpm = v,
+          min: 1,
+        ),
+        d(
+          'shiftDownRpm',
+          (c) => c.shiftDownRpm,
+          (c, v) => c.shiftDownRpm = v,
+          min: 1,
+        ),
+        d(
+          'differentialRatio',
+          (c) => c.differentialRatio,
+          (c, v) => c.differentialRatio = v,
+          min: 0.1,
+        ),
+        d(
+          'maxBrakeTorque',
+          (c) => c.maxBrakeTorque,
+          (c, v) => c.maxBrakeTorque = v,
+          min: 0,
+        ),
+        d(
+          'maxHandBrakeTorque',
+          (c) => c.maxHandBrakeTorque,
+          (c, v) => c.maxHandBrakeTorque = v,
+          min: 0,
+        ),
+        _vector<WheeledVehicle3DComponent>(
+          'centerOfMassOffset',
+          (c) => c.centerOfMassOffset,
+          (c, v) => c.centerOfMassOffset = Vector3.copy(v),
+        ),
+        d(
+          'maxPitchRollAngle',
+          (c) => c.maxPitchRollAngle,
+          (c, v) => c.maxPitchRollAngle = v,
+          min: 0,
+          max: 3.141592653589793,
+        ),
+      ],
+    );
+  }
+
+  /// Gear ratios written as text, by commas or spaces: the positive numbers
+  /// in it, at most eight.
+  static List<double> gearRatiosOf(String text) => [
+    for (final part in text.split(RegExp(r'[,;\s]+')))
+      if (double.tryParse(part) case final r? when r > 0) r,
+  ].take(8).toList();
+
+  /// [VehicleWheel3DComponent].
+  static ComponentDefinition<VehicleWheel3DComponent> get vehicleWheel =>
+      ComponentDefinition<VehicleWheel3DComponent>(
+        type: 'VehicleWheel3DComponent',
+        id: 'vehicle_wheel_3d_3f9b71d0',
+        create: VehicleWheel3DComponent.new,
+        hints: ComponentHints(
+          dimensions: Dimensions.threeD,
+          name: 'Vehicle Wheel 3D',
+          group: _group,
+          description:
+              "Puts this entity on one of a Wheeled Vehicle 3D's wheels after every step, steered and rolling: give it the wheel's model.",
+          icon: Icons.tire_repair_outlined,
+          accentColor: const Color(0xFFFF7043),
+          fields: {
+            'vehicle': const FieldHint(
+              label: 'Vehicle',
+              description: 'The car; none means this entity\'s parent.',
+            ),
+            'wheel': const FieldHint(
+              label: 'Wheel',
+              description:
+                  '0 front left, 1 front right, 2 rear left, 3 rear right.',
+            ),
+          },
+        ),
+        fields: [
+          FieldDefinition(
+            name: 'vehicle',
+            kind: FieldTypes.target,
+            read: (c) => (c as VehicleWheel3DComponent).vehicle,
+            write: (c, v) => (c as VehicleWheel3DComponent).vehicle =
+                v as EntityTarget? ?? EntityTarget.none,
+          ),
+          FieldDefinition(
+            name: 'wheel',
+            kind: FieldTypes.integer,
+            read: (c) => (c as VehicleWheel3DComponent).wheel,
+            write: (c, v) =>
+                (c as VehicleWheel3DComponent).wheel = (v as num).toInt(),
+            min: 0,
+            max: 7,
+          ),
+        ],
+      );
 
   /// [CameraCollision3DComponent].
   static ComponentDefinition<CameraCollision3DComponent>

@@ -108,6 +108,8 @@ abstract final class BuiltInComponents {
     'SliderJoint3DComponent',
     'DistanceJoint3DComponent',
     'SixDofJoint3DComponent',
+    'WheeledVehicle3DComponent',
+    'VehicleWheel3DComponent',
     'CameraCollision3DComponent',
   ];
 

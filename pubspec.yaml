@@ -43,9 +43,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  just_physics_engine: ^2.1.0
+  just_physics_engine: ^2.2.0
   just_inputs: ^0.2.0
-  just_audio_engine: ^2.0.0
+  just_audio_engine: ^2.1.0
   just_storage: ^2.0.0
   # Finds the folder of the engine's own storage file. Imported only by
   # lib/src/storage/engine_storage_io.dart, through a conditional import, so

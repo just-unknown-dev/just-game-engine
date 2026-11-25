@@ -29,7 +29,8 @@
 ///   [CharacterBody3DComponent], and the joints [FixedJoint3DComponent],
 ///   [PointJoint3DComponent], [HingeJoint3DComponent],
 ///   [SliderJoint3DComponent], [DistanceJoint3DComponent],
-///   [SixDofJoint3DComponent].
+///   [SixDofJoint3DComponent]; and cars: [WheeledVehicle3DComponent], drawn
+///   with [VehicleWheel3DComponent]s.
 /// - [Physics3DSystem], which steps the world, and its events on the
 ///   world's bus: [CollisionEnter3DEvent], [CollisionStay3DEvent],
 ///   [CollisionExit3DEvent], [SensorEnter3DEvent], [SensorExit3DEvent].
@@ -209,3 +210,4 @@ export 'src/physics/physics_3d/physics_3d_ground_probe.dart';
 export 'src/physics/physics_3d/physics_3d_queries.dart';
 export 'src/physics/physics_3d/physics_3d_ragdolls.dart';
 export 'src/physics/physics_3d/physics_3d_system.dart';
+export 'src/physics/physics_3d/vehicle_3d_components.dart';

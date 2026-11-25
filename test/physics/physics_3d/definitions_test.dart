@@ -34,8 +34,9 @@ void main() {
           );
           expect(ids.add(schema.id!), isTrue, reason: 'unique id');
         }
-        // Bodies, colliders, characters, six joints and camera collision.
-        expect(ids, hasLength(10));
+        // Bodies, colliders, characters, six joints, a vehicle and its
+        // wheels, and camera collision.
+        expect(ids, hasLength(12));
       },
     );
 
@@ -105,6 +106,21 @@ void main() {
           rotationY: SixDofAxis3DMode.limited,
           rotationMin: Vector3(0, -1, 0),
           rotationMax: Vector3(0, 1, 0),
+        ),
+        WheeledVehicle3DComponent(
+          frontWheel: Vector3(0.7, -0.2, -1.2),
+          rearWheel: Vector3(0.75, -0.2, 1.1),
+          frontWheelRadius: 0.32,
+          rearWheelRadius: 0.4,
+          drive: VehicleDrive3D.all,
+          rearGrip: 0.8,
+          gearRatios: [3, 2, 1.4],
+          centerOfMassOffset: Vector3(0, 0.3, 0),
+          maxPitchRollAngle: 1,
+        ),
+        VehicleWheel3DComponent(
+          vehicle: const EntityTarget.name('Car'),
+          wheel: 3,
         ),
       ];
       for (final component in samples) {

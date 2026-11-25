@@ -1,6 +1,6 @@
 # 3D physics
 
-_Gameplay_ · Opt into Jolt-based 3D physics with Physics3D, then use RigidBody3DComponent, Collider3DComponent and CharacterBody3DComponent, which mirror the 2D components.
+_Gameplay_ · Opt into Jolt-based 3D physics with Physics3D, then use RigidBody3DComponent, Collider3DComponent and CharacterBody3DComponent, which mirror the 2D components, and WheeledVehicle3DComponent for cars.
 
 3D physics runs on Jolt Physics and is opt-in. A game without it is 2D only, and its release build carries no 3D code and no Jolt. The components mirror [2D physics](/docs/physics-2d): `RigidBody3DComponent` says how a body moves, `Collider3DComponent` gives it a shape, and the events and queries have the same names with `3D` for `2D`.
 
@@ -164,6 +164,63 @@ Every joint sits on one entity and names the other with `connectedBody`, an `Ent
 | `SixDofJoint3DComponent` | each of the six axes `SixDofAxis3DMode.free`, `limited` or `fixed` |
 
 A motor is `Motor3DState.off`, `velocity` (a target speed) or `position` (a target angle or position), set by `motorTarget` and capped by `motorMaxTorque` or `motorMaxForce`.
+
+## Vehicles
+
+A `WheeledVehicle3DComponent` beside a dynamic `RigidBody3DComponent` and its `Collider3DComponent` makes the body a car, a truck or a kart: Jolt's own wheeled vehicle, with four wheels on springs, an engine, a gearbox that shifts by itself and differentials. Its wheels feel what the body's layer collides with, sensors aside, and the ground's `friction` counts: grass with less friction than the road slows a car that leaves it. Give the body a real mass (`mass: 1200` for a car) and lower its `centerOfMassOffset` (+Y is down) so it stays on its wheels.
+
+Its axes are its entity's: `up` and `forward` default to -Y and -Z, which is how a glTF model facing +Z sits once loaded, and its right is forward × up. `frontWheel` and `rearWheel` are the **left** wheels' attachment points; the right ones mirror them in X. The rest are the wheels' radii and width, the springs (`suspensionMinLength`, `suspensionMaxLength`, `suspensionFrequency`, `suspensionDamping`, `antiRollStiffness`), `maxSteerAngle`, `drive` (`VehicleDrive3D.rear`, `front` or `all`), the tyres (`frontGrip`, `rearGrip` — lower at the back drifts — and `traction`), the brakes, the engine (`engineTorque`, `engineMinRpm`, `engineMaxRpm`), `gearRatios`, `differentialRatio` and `maxPitchRollAngle`. Changing a setting makes the vehicle again.
+
+Drive it by writing `throttle` (-1 to 1; below 0 reverses), `steering` (-1 left to 1 right), `brake` and `handBrake` (0 to 1) each update before physics runs; `reset()` stops its engine and wheels, for a car put back on the road. After each step it holds `forwardSpeed` (m/s), `rpm`, `gear`, `wheelsOnGround` and `state`, each wheel's contact, slip and spin. A `VehicleWheel3DComponent` puts its entity on one wheel (0 front left, 1 front right, 2 rear left, 3 rear right) of the vehicle it names, or of its parent, steered and rolling: give it the wheel's model, made in the car's own axes.
+
+```dart lib/car.dart
+Entity addCar(World world) {
+  final car = world.createEntityWithComponents([
+    TransformComponent(position: Vector3(0, -1, 0)),
+    Collider3DComponent(size: Vector3(1.6, 0.5, 3.6), offset: Vector3(0, -0.4, 0)),
+    RigidBody3DComponent(mass: 1200, canSleep: false),
+    WheeledVehicle3DComponent(
+      frontWheel: Vector3(0.75, -0.2, -1.2),
+      rearWheel: Vector3(0.75, -0.2, 1.2),
+      frontWheelRadius: 0.33,
+      rearWheelRadius: 0.33,
+      centerOfMassOffset: Vector3(0, 0.3, 0),
+    ),
+    ModelComponent(model: 'assets/models/car_body.glb'),
+    TagComponent('player'),
+  ], name: 'Car');
+  for (var i = 0; i < 4; i++) {
+    world.createEntityWithComponents([
+      TransformComponent(),
+      ParentComponent(parentId: car.id),
+      VehicleWheel3DComponent(wheel: i),
+      ModelComponent(model: 'assets/models/car_wheel_$i.glb'),
+    ], name: 'Wheel $i');
+  }
+  return car;
+}
+
+class DriveSystem extends System {
+  @override
+  int get priority => SystemPriorities.playerControl;
+
+  @override
+  List<Type> get requiredComponents => [InputComponent, WheeledVehicle3DComponent];
+
+  @override
+  void update(double deltaTime) {
+    forEach((entity) {
+      final input = entity.getComponent<InputComponent>()!;
+      final car = entity.getComponent<WheeledVehicle3DComponent>()!;
+      final move = input.vector('move'); // y is down: "up" is -1
+      car
+        ..throttle = -move.dy
+        ..steering = move.dx
+        ..handBrake = input.isDown('drift') ? 1 : 0;
+    });
+  }
+}
+```
 
 ## Events and queries
 

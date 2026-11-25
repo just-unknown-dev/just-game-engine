@@ -12,6 +12,8 @@ import 'physics_3d_components.dart';
 import 'physics_3d_contacts.dart';
 import 'physics_3d_events.dart';
 import 'physics_3d_joints.dart';
+import 'physics_3d_vehicles.dart';
+import 'vehicle_3d_components.dart';
 
 /// Steps a [Physics3DWorld] and keeps it in step with the ECS: the 3-D
 /// counterpart of the engine's 2-D `Physics2DSystem` (a 3-D game leaves that
@@ -24,10 +26,14 @@ import 'physics_3d_joints.dart';
 ///    and sends what gameplay did: forces, impulses and velocities queued on a
 ///    [RigidBody3DComponent], and transforms written by hand — a teleport, or for a
 ///    kinematic body a move the physics carries what it touches along;
-/// 2. makes, rebuilds and removes the joints for [Joint3DComponent]s;
+/// 2. makes, rebuilds and removes the joints for [Joint3DComponent]s, and
+///    the vehicles for [WheeledVehicle3DComponent]s, handing each vehicle its
+///    driver's input;
 /// 3. moves each [CharacterBody3DComponent], then steps the world;
 /// 4. writes the moved bodies' poses back into their [TransformComponent]s,
-///    after `capturePrevious()` so the renderer interpolates between steps;
+///    after `capturePrevious()` so the renderer interpolates between steps,
+///    reads each vehicle back and puts its [VehicleWheel3DComponent]s'
+///    entities on its wheels;
 /// 5. fires [CollisionEnter3DEvent], [CollisionExit3DEvent],
 ///    [SensorEnter3DEvent] and the rest on the world's event bus.
 ///
@@ -109,6 +115,11 @@ class Physics3DSystem extends System {
     _bodies.bodyOf,
   );
 
+  late final Physics3DVehicles _vehicles = Physics3DVehicles(
+    () => physics,
+    _bodies.bodyOf,
+  );
+
   late final Physics3DCharacters _characters = Physics3DCharacters(
     () => physics,
     _entityByBody,
@@ -151,6 +162,7 @@ class Physics3DSystem extends System {
     _followLayers();
     _bodies.sync(deltaTime);
     _joints.sync(world);
+    _vehicles.sync();
     if (deltaTime > 0) _characters.move(deltaTime);
     if (deltaTime > 0) {
       physics.step(
@@ -161,6 +173,7 @@ class Physics3DSystem extends System {
     }
     _bodies.readBack(_stepIndex);
     _joints.readBack();
+    _vehicles.readBack(world);
     _contacts.dispatch(world.events, stepped: deltaTime > 0);
   }
 
@@ -181,6 +194,8 @@ class Physics3DSystem extends System {
     [TransformComponent, SliderJoint3DComponent],
     [TransformComponent, DistanceJoint3DComponent],
     [TransformComponent, SixDofJoint3DComponent],
+    [TransformComponent, WheeledVehicle3DComponent],
+    [TransformComponent, VehicleWheel3DComponent],
   ];
 
   /// The largest of [_linkQueries]' versions ([World.queryVersion]).
@@ -216,12 +231,14 @@ class Physics3DSystem extends System {
     _bodies.refresh(world, version);
     _characters.refresh(world, version);
     _joints.refresh(world, version);
+    _vehicles.refresh(world, version);
   }
 
   void _removeAll() {
     final physics = _physics;
     final worldGone = physics == null || physics.isDisposed;
     _joints.removeAll(worldGone: worldGone);
+    _vehicles.removeAll(worldGone: worldGone);
     _characters.removeAll(worldGone: worldGone);
     _bodies.removeAll(worldGone: worldGone);
     _entityByBody.clear();
