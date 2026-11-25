@@ -163,9 +163,10 @@ class AudioSystem extends System implements PerFrame {
   /// );
   /// ```
   ///
-  /// Asked for before the audio engine has started (on the web, before the
-  /// first key or tap), the sound is let go unplayed; [stopAll] lets go of
-  /// those not played yet.
+  /// Asked for while the audio engine starts, the sound plays once it has;
+  /// asked for before it is told to start (on the web, before the first key
+  /// or tap), the sound is let go unplayed. [stopAll] lets go of those not
+  /// played yet.
   void playOneShot(
     String clipPath, {
     double volume = 1.0,
@@ -566,7 +567,9 @@ class AudioSystem extends System implements PerFrame {
 
   void _playOneShots() {
     if (_oneShots.isEmpty) return;
-    if (_engine.isInitialized) {
+    // While the engine opens the audio device, a sound waits for it; before
+    // it is asked to (the web, before the first key or tap), none plays.
+    if (_engine.isInitialized || _engine.isStarting) {
       for (final shot in _oneShots) {
         _engine.playSfx(
           shot.clipPath,

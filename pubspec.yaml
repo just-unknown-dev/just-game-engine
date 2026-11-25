@@ -53,7 +53,7 @@ dependencies:
   path_provider: ^2.1.5
   just_database: ^2.0.0
   just_signals: ^2.0.0
-  just_memory: ^0.1.0
+  just_memory: ^0.2.0
   just_tiled: ^0.5.0
   # zlib for tile map chunks: pure Dart, the same bytes on every platform.
   just_deflate: ^0.1.0

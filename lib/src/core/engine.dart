@@ -502,7 +502,10 @@ class Engine implements GameEngine {
     if (_config.deferAudioUntilInput ?? kIsWeb) {
       stopWaiting = _onFirstInput(() => unawaited(_initializeAudio(audio)));
     } else {
-      await _initializeAudio(audio);
+      // Not waited for: opening the audio device can take half a second
+      // (on Windows), and the rest of the engine starts meanwhile. A sound
+      // asked for before it is open plays once it is.
+      unawaited(_initializeAudio(audio));
     }
   }
 

@@ -15,7 +15,11 @@ import 'definitions_round_trip.dart';
 /// Fields whose saved value is not what was written, on purpose — each
 /// with why. A field listed here is still decoded by the whole-component
 /// round trip below.
-const Map<String, String> _notRoundTripped = {};
+const Map<String, String> _notRoundTripped = {
+  'WheeledVehicle3DComponent.gearRatios':
+      'numbers written as text: text that is not a list of them keeps the '
+      'ratios it had (checked on its own below)',
+};
 
 void main() {
   final context = EngineContext(extensions: [BuiltInComponents.extension]);
@@ -51,5 +55,20 @@ void main() {
 
   test('every 3-D type saved at its defaults reads back the same', () {
     expectDefaultsRoundTrip(defs, added);
+  });
+
+  test("a vehicle's gear ratios round-trip as text", () {
+    final field = Physics3DDefinitions.wheeledVehicle.fields.singleWhere(
+      (f) => f.name == 'gearRatios',
+    );
+    final car = WheeledVehicle3DComponent();
+    field.decodeInto(car, '3.1, 2.2, 1.5, 1.1');
+    expect(car.gearRatios, [3.1, 2.2, 1.5, 1.1]);
+    expect(field.encodeFrom(car), '3.1, 2.2, 1.5, 1.1');
+    // Text with no ratio in it keeps the ones it had; a bad part is skipped.
+    field.decodeInto(car, 'fast');
+    expect(car.gearRatios, [3.1, 2.2, 1.5, 1.1]);
+    field.decodeInto(car, '2.9 1.8x 1.2');
+    expect(car.gearRatios, [2.9, 1.2]);
   });
 }
