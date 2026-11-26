@@ -194,9 +194,16 @@ abstract final class IKVecs {
 /// turns to put after each joint's own (`local · turn`): the root's aims
 /// the limb, the middle's bends it. The limb bends in the plane holding
 /// [pole] (a point it bends toward — a knee's hint in front of the leg),
-/// else the plane it bends in now. A target out of reach is reached
-/// toward, the limb stretched straight — or, with [maxStretch] above 1,
-/// lengthened up to that much (not done here: the caller scales).
+/// its middle joint on the pole's side, else the plane it bends in now. A
+/// target out of reach is reached toward, the limb stretched straight —
+/// or, with [maxStretch] above 1, lengthened up to that much (not done
+/// here: the caller scales).
+///
+/// The triangle is solved in the plane the limb bends in now (where its
+/// angles are measured), the tip aimed at the target, and then, with a
+/// pole, the limb swung about the line from the root to the target until
+/// the middle joint is in the plane of the root, the target and the pole:
+/// a target in reach is reached wherever the pole is.
 ///
 /// Returns how far the tip stays from the target after the turns.
 double solveTwoBone({
@@ -231,22 +238,26 @@ double solveTwoBone({
   final baBc1 = math.acos(
     ((lat * lat - lab * lab - lcb * lcb) / (-2 * lab * lcb)).clamp(-1.0, 1.0),
   );
-  // The plane it bends in: toward the pole, else as it bends now.
-  final bend = pole == null ? IKVecs.sub(b, a) : IKVecs.sub(pole, a);
-  var axis0 = IKVecs.normalized(IKVecs.cross(IKVecs.sub(c, a), bend));
-  // Straight and no pole off the line: any axis square to the limb.
-  if (axis0 == null) {
-    final along = IKVecs.sub(c, a);
-    axis0 =
-        IKVecs.normalized(IKVecs.cross(along, (1, 0, 0))) ??
-        IKVecs.normalized(IKVecs.cross(along, (0, 0, 1))) ??
-        (1.0, 0.0, 0.0);
+  // The bend turns about the normal of the plane the limb is in now: the
+  // angles above are measured in it, so they change by just what they
+  // turn. Straight, that plane is any holding the limb: the pole's, else
+  // any square to the limb.
+  final along = IKVecs.sub(c, a);
+  var axis0 = IKVecs.normalized(IKVecs.cross(along, IKVecs.sub(b, a)));
+  if (axis0 == null && pole != null) {
+    axis0 = IKVecs.normalized(IKVecs.cross(along, IKVecs.sub(pole, a)));
   }
+  axis0 ??=
+      IKVecs.normalized(IKVecs.cross(along, (1, 0, 0))) ??
+      IKVecs.normalized(IKVecs.cross(along, (0, 0, 1))) ??
+      (1.0, 0.0, 0.0);
   final axis1 =
-      IKVecs.normalized(
-        IKVecs.cross(IKVecs.sub(c, a), IKVecs.sub(target, a)),
-      ) ??
-      axis0;
+      IKVecs.normalized(IKVecs.cross(along, IKVecs.sub(target, a))) ?? axis0;
+  // The turns in the world: R0 bends at the root (keeping the tip on its
+  // line as R1 bends the middle), R2 aims the tip at the target.
+  final w0 = Float64List(4), w2 = Float64List(4);
+  IKQuat.axisAngle(axis0, acAb1 - acAb0, w0, 0);
+  IKQuat.axisAngle(axis1, acAt0, w2, 0);
   final r0 = Float64List(4), r1 = Float64List(4), r2 = Float64List(4);
   IKQuat.axisAngle(
     IKQuat.rotateInverse(aGlobal, 0, axis0),
@@ -261,10 +272,39 @@ double solveTwoBone({
     0,
   );
   IKQuat.axisAngle(IKQuat.rotateInverse(aGlobal, 0, axis1), acAt0, r2, 0);
-  // In the world the bend comes first (keeping the tip on its line), then
-  // the aim: R2 · R0, which under the root's own turn is r2 · r0.
+  // In the world the bend comes first, then the aim: R2 · R0, which under
+  // the root's own turn is r2 · r0.
   IKQuat.multiply(r2, 0, r0, 0, aTurn, 0);
   bTurn.setAll(0, r1);
+  // Toward the pole: R3 swings the limb about the line from the root to
+  // the target (the tip, on that line, stays) until the middle joint is
+  // on the pole's side of it, in the plane the three make.
+  final toTarget = IKVecs.normalized(IKVecs.sub(target, a));
+  if (pole != null && toTarget != null) {
+    IKVec across(IKVec d) =>
+        IKVecs.sub(d, IKVecs.scale(toTarget, IKVecs.dot(d, toTarget)));
+    final elbow = across(
+      IKQuat.rotate(w2, 0, IKQuat.rotate(w0, 0, IKVecs.sub(b, a))),
+    );
+    final hint = across(IKVecs.sub(pole, a));
+    final scale = lab + lcb;
+    if (IKVecs.length(elbow) > 1e-9 * scale &&
+        IKVecs.length(hint) > 1e-9 * scale) {
+      final swing = math.atan2(
+        IKVecs.dot(toTarget, IKVecs.cross(elbow, hint)),
+        IKVecs.dot(elbow, hint),
+      );
+      final r3 = Float64List(4);
+      IKQuat.axisAngle(
+        IKQuat.rotateInverse(aGlobal, 0, toTarget),
+        swing,
+        r3,
+        0,
+      );
+      // R3 · R2 · R0 in the world: r3 · r2 · r0 under the root's turn.
+      IKQuat.multiply(r3, 0, aTurn, 0, aTurn, 0);
+    }
+  }
   return (IKVecs.length(IKVecs.sub(target, a)) - lat).abs();
 }
 

@@ -188,6 +188,86 @@ void main() {
     expect(tip.$3, closeTo(-0.05, 1e-3));
   });
 
+  group('the tip turned as its goal', () {
+    late AnimationPlayerComponent player;
+
+    setUp(() {
+      player = AnimationPlayerComponent(playing: false);
+      engine.world.createEntityWithComponents([
+        TransformComponent(),
+        ModelComponent(model: _chainPath),
+        player,
+        TwoBoneIK3DComponent(
+          bone: 'joint 2',
+          target: const EntityTarget.name('Goal'),
+          rotationWeight: 1,
+        ),
+      ], name: 'Chain');
+    });
+
+    /// The tip's turn in the model's space, and where it is.
+    (Float64List, IKVec) tip() {
+      final model = service.models.get(_chainPath)!;
+      final m = posed(model, player);
+      final n = SkeletonTopology.of(model.data).indexOf('joint 2');
+      final q = Float64List(4);
+      ikRotationOfMatrix(m, n * 16, q, 0);
+      return (q, at(model, m, 'joint 2'));
+    }
+
+    double degreesBetween(Float64List p, Float64List q) {
+      var dot = 0.0;
+      for (var k = 0; k < 4; k++) {
+        dot += p[k] * q[k];
+      }
+      return 2 * math.acos(dot.abs().clamp(0.0, 1.0)) * 180 / math.pi;
+    }
+
+    test('a goal unturned: the tip as the model is', () {
+      // Model (0.12, 0.08, 0): the engine's y and z turned round.
+      goal(0.12, -0.08, 0);
+      ik().update(1 / 60);
+      final (q, _) = tip();
+      expect(
+        degreesBetween(q, Float64List.fromList([0, 0, 0, 1])),
+        lessThan(0.1),
+      );
+    });
+
+    test('a socket on a node: the tip takes the node\'s frame', () {
+      // Another chain, turned and moved, with a socket on its middle joint
+      // — in reach of the first chain's tip.
+      final turn = Quaternion.axisAngle(Vector3(1, 2, 3)..normalize(), 1.1);
+      final prop = engine.world.createEntityWithComponents([
+        TransformComponent()
+          ..position.setValues(0.03, -0.04, 0.02)
+          ..setRotation(turn),
+        ModelComponent(model: _chainPath),
+      ], name: 'Prop');
+      final socket = engine.world.createEntityWithComponents([
+        TransformComponent(),
+        ParentComponent(parentId: prop.id),
+        Socket3DComponent(node: 'joint 1'),
+      ], name: 'Goal');
+      engine.world.systems.whereType<Animation3DSystem>().single.update(1 / 60);
+      final s = socket.getComponent<TransformComponent>()!.position;
+      expect(s.length, lessThan(0.18), reason: 'in reach');
+      ik().update(1 / 60);
+      final (q, place) = tip();
+      // The node's frame in the first chain's model space: both chains
+      // stand at the origin's axes, so it is the prop's turn in glTF axes
+      // (gltfToEngine · turn · gltfToEngine) times the node's own (none).
+      final node = Quaternion(1, 0, 0, 0)
+        ..multiply(turn)
+        ..multiply(Quaternion(1, 0, 0, 0));
+      final want = Float64List.fromList([node.x, node.y, node.z, node.w]);
+      expect(degreesBetween(q, want), lessThan(0.1));
+      expect(place.$1, closeTo(s.x, 1e-3));
+      expect(place.$2, closeTo(-s.y, 1e-3));
+      expect(place.$3, closeTo(-s.z, 1e-3));
+    });
+  });
+
   group('the mannequin', () {
     late AnimationPlayerComponent player;
     late Entity figure;

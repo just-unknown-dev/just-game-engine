@@ -67,7 +67,7 @@ Pose modifiers run after the clips. Each one is a component on the model's entit
 
 | Component | What it does |
 |---|---|
-| `TwoBoneIK3DComponent` | A limb (`bone`: its last bone) reaches `target`. A child entity's own transform can be the goal. `pole` aims the knee or elbow. |
+| `TwoBoneIK3DComponent` | A limb (`bone`: its last bone) reaches `target`. A child entity's own transform can be the goal. `pole` aims the knee or elbow. With `rotationWeight` the last bone turns as the target does: a target with a `Socket3DComponent` on a node gives the bone that node's frame (a hand on a grip). |
 | `ChainIK3DComponent` | A chain from `rootBone` to `tipBone` follows `target`, solved with FABRIK or CCD. |
 | `LookAt3DComponent` | `bones` (spine first) share a turn toward `target`, never more than `clampDegrees`. |
 | `FootPlacement3DComponent` | Feet rest on the ground below them, and the pelvis drops to reach. Needs 3D physics. |

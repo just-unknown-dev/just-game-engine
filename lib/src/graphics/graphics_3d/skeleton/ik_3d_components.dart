@@ -51,6 +51,14 @@ class TwoBoneIK3DComponent extends Component {
   String weightParam;
 
   /// How much the tip turns as the target does, 0–1: a hand on a handle.
+  ///
+  /// At 1 the tip's bone takes the frame a model hung on the target is
+  /// drawn with: the target's turn in the world, in the model's own (glTF)
+  /// axes. A target that is not turned, on a model that is not, leaves the
+  /// bone's axes square with the model's. A target with a
+  /// `Socket3DComponent` on a node takes that node's frame: author a node
+  /// where the hand goes, turned as the hand's bone should be, and the
+  /// hand matches it.
   double rotationWeight;
 
   /// Lower runs first among a model's IK.

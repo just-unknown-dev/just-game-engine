@@ -252,7 +252,8 @@ final class TwoBoneIK3DModifier extends IKModifier3D {
   /// The goal's turn in the world (x, y, z, w), for [rotationWeight].
   final Float64List goalRotation = Float64List.fromList([0, 0, 0, 1]);
 
-  /// How much the tip turns as the goal does.
+  /// How much the tip turns as the goal does: toward the frame a model
+  /// hung on the goal is drawn with ([TwoBoneIK3DComponent.rotationWeight]).
   double rotationWeight = 0;
 
   @override
@@ -287,11 +288,18 @@ final class TwoBoneIK3DModifier extends IKModifier3D {
     ikTurnLocal(c, root, aTurn, weight);
     ikTurnLocal(c, middle, bTurn, weight);
     if (rotationWeight > 0) {
-      // The tip's turn in the model as the goal's in the world.
+      // The tip's frame as a model hung on the goal is drawn: the goal's
+      // turn, then the glTF-to-engine turn (a half turn about x) — in the
+      // model, rootTurn⁻¹ · goal · gltfToEngine. A socket's turn is a
+      // node's frame with that turn undone after it, so the tip takes the
+      // node's frame.
       final want = Float64List(4);
       final rootTurn = Float64List(4);
       ikRotationOfMatrix(c.modelRoot.storage, 0, rootTurn, 0);
       IKQuat.multiplyInverse(rootTurn, 0, goalRotation, 0, want, 0);
+      // gltfToEngine, diag(1, −1, −1), as a quaternion.
+      final gltfToEngine = Float64List.fromList([1, 0, 0, 0]);
+      IKQuat.multiply(want, 0, gltfToEngine, 0, want, 0);
       final now = Float64List(4);
       ikRotationOf(c, tip, now, 0);
       final delta = Float64List(4);
