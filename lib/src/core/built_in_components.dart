@@ -95,6 +95,7 @@ abstract final class BuiltInComponents {
     'Arch3DComponent',
     'Polygon3DComponent',
     'ParticleEffect3DComponent',
+    'Decal3DComponent',
   ];
 
   /// The 3-D physics components, which an engine knows only once it is

@@ -23,6 +23,7 @@ import 'graphics_3d_models.dart';
 import 'graphics_3d_shapes.dart';
 import 'materials/material_3d_library.dart';
 import 'materials/material_overrides_3d_component.dart';
+import 'decals/decals_3d.dart';
 import 'particles/particles_3d.dart';
 import 'render_providers.dart';
 import 'shapes/primitive_3d_component.dart';
@@ -172,6 +173,35 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
   /// Fraction of the physical resolution rendered (0.25..1 makes sense;
   /// above 1 supersamples).
   double renderScale = 1.0;
+
+  /// The 3-D decals laid on the world; none when null. `Graphics3D` sets
+  /// it.
+  Decals3D? decals;
+
+  /// Calls [visit] with every drawn surface whose world bounds meet [box],
+  /// and the entity it belongs to: what decals are cut from. Models, shapes
+  /// and what render providers draw; not instance batches.
+  void surfacesIn(
+    Aabb3 box,
+    void Function(MeshInstance instance, Entity? entity) visit,
+  ) {
+    for (final p in _proxies) {
+      for (final i in p.instances) {
+        if (i.visible && i.bounds.intersects(box)) visit(i, p.entity);
+      }
+    }
+    for (final p in _shapeProxies) {
+      final i = p.instance;
+      if (i != null && i.visible && i.bounds.intersects(box)) {
+        visit(i, p.entity);
+      }
+    }
+    for (final p in _providerProxies) {
+      for (final i in p.instances) {
+        if (i.visible && i.bounds.intersects(box)) visit(i, p.entity);
+      }
+    }
+  }
 
   /// The 3-D particles drawn with the world (their lights lighting it);
   /// none when null. `Graphics3D` sets it.
@@ -404,6 +434,8 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
       _followShapes();
       _followProviders();
       _extractLights(world);
+      // Decals cut onto (and kept on) the surfaces as they now stand.
+      decals?.writeScene(scene, surfacesIn);
       particles?.writeLights(scene.lights, alpha);
       _extractEnvironment(world);
     }

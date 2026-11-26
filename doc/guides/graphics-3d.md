@@ -164,6 +164,40 @@ Every shape also carries its material: `color`, `metallic` (0 to 1), `roughness`
 
 An entity has at most one shape: find it with `entity.getComponent<Primitive3DComponent>()`. Equal shapes share a mesh and a material, so a hundred equal crates are one draw. In [3D physics](/docs/physics-3d), `Collider3DComponent(shape: Collider3DShape.matchShape)` gives a body the same shape.
 
+## Decals
+
+A decal is a mark laid on whatever surfaces it lands on — a bullet hole, a scorch, a crack, a road arrow — saved in its own file, `*.decal.json` (`DecalFile`): a built-in decal (`sprite`) or an image of your own (`texture`, with a `normalTexture`), its size, aspect and depth (how far through it reaches), a turn chosen at random within `rotation`, a tint and opacity, its own roughness or metal, how long it stays and fades, the angle past which it fades off a surface, whether it is laid on moving things, and whether it is projected rather than cut (`projected`, below).
+
+```json
+{
+  "formatVersion": 1,
+  "sprite": "bulletHole",
+  "size": [0.07, 0.1],
+  "depth": 0.08,
+  "fadeOut": 0.6
+}
+```
+
+Lay one from game code where something happened; it is cut onto what it lies on when the next frame is drawn:
+
+```dart
+world.context.decals3D?.place(
+  'assets/decals/bullet_hole.decal.json',
+  at: hit.point,
+  normal: hit.normal, // the surface's, facing out
+);
+```
+
+Keep one in a scene with a `Decal3DComponent` (saved): it lays its decal on what lies ahead of its entity, along its +Z, within `reach` metres, and lays it again when the entity moves. A scene's decal is there at once — it does not fade in, as the scene loads or as it is laid again. In the editor, a decal opens in its own window (a preview laying it on test surfaces), and the 3-D designer's Stamp decal (K) makes such an entity with a click on a surface, facing into it.
+
+The built-in decals are made by the engine, colour, relief (a normal map) and roughness together: `bulletHole` (two variants), `bulletHoleMetal`, `dent`, `crack` (two), `scorch`, `splat` (tint it), `grime` (two), `puddle`, `scratches`, `footprint`, `leak`, `arrow` and `stripe`.
+
+**How they are made.** A decal is cut from the triangles of every drawn surface its box meets — once, on the CPU — and drawn by the lit shader, so it is lit, shadowed and fogged as the surface is. It fades on a surface met at an angle (`angleFade`), and toward the near and far ends of its depth, so a surface leaving its box (round a corner, over a bump) is not cut off with a hard line. Set a `roughness` or `metallic` of its own on a built-in decal and its own map is not used: the other is then plain (not metal, fully rough) unless set too; an image of your own is plain the same way. Decals on what stays put are merged, a draw call for every 48 of a material; those on a moving body — dynamic or kinematic, as 3-D physics tells, or an animated model — ride along with it, a draw call for each thing that has some. A mesh is built again only when a decal is laid or goes, or a fade moves a step. `Decals3D.quality` (`DecalQuality3D`: 64, 200 or 600 decals laid by game code; phones take the middle one) caps them: past it, the oldest fade out. A scene's decals are always kept.
+
+**On characters.** A decal that lands on a skinned model — a character, an animated creature — is cut where its pose has it at that moment, kept in the model's bind pose with the joints and weights of the triangles it was cut from, and skinned with it: it bends, stretches and runs with the character, drawn with the character's own joint palette (no extra upload), a draw call per character that has some. A decal file with `onMoving: false` leaves characters alone.
+
+**Projected decals.** Set `projected: true` in a decal file and, where `DecalQuality3D.projected` allows (`high`: desktops; phones and the web cut as usual), the decal is not cut at all: each frame it is drawn onto whatever lies in its box, found from the scene's depth. Nothing is cut, so it is as cheap to place on terrain, grass or tiles drawn as instance batches (which cut decals cannot lie on), or on a mesh of a million triangles, as on a wall, and all of a frame's projected decals are one draw call. What it costs: the scene's depth drawn again in frames that have one in view (a pass of about as many draw calls as the opaque meshes behind them — Flutter GPU cannot read the depth buffer itself; soft particles share the pass); it only darkens (its colour multiplied in — no relief, roughness or metal, so a bullet hole's crater reads flatter than a cut one's); it lies on anything passing through its box (keep `depth` small); and it needs a built-in `sprite`. A projected decal over something moving or skinned is cut instead, so it rides along; one over nothing drawn yet is kept (it lies on whatever is drawn there later). `Decal3D.isProjected` says which way one went, `Decals3D.projectedDecals` how many are; `Renderer3D.projectedDecals` turns them off in a view.
+
 ## Performance and stats
 
 - `Graphics3D(renderScale: 0.75)` renders fewer pixels, and `engine.graphics3D!.sceneRenderer.renderScale` changes it later. The scene renderer's `dynamicResolution` lowers the resolution while frames run slow: set `enabled` and `targetFps`, with `minScale` and `maxScale` as limits.

@@ -14,6 +14,10 @@ import 'lighting/lighting_3d_definitions.dart';
 import 'materials/material_3d_definitions.dart';
 import 'graphics_3d_models.dart';
 import 'graphics_3d_scene_renderer.dart';
+import 'decals/decal_3d_component.dart';
+import 'decals/decal_files_3d.dart';
+import 'decals/decals_3d.dart';
+import 'decals/decals_3d_definitions.dart';
 import 'particles/particle_effect_3d_component.dart';
 import 'particles/particle_effects_3d.dart';
 import 'particles/particle_meshes_3d.dart';
@@ -89,6 +93,7 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
     ...Skeleton3DDefinitions.all,
     ...Shape3DDefinitions.all,
     ...Particles3DDefinitions.all,
+    ...Decals3DDefinitions.all,
   ];
 
   // Animator graphs and timelines play on a model's skeleton.
@@ -121,6 +126,8 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
   Graphics3DSceneRenderer? _scene;
   Animation3DSystem? _animations;
   Particles3D? _particles;
+  Decals3D? _decals;
+  Decals3DSystem? _decalSystem;
   Particles3DSystem? _particleSystem;
   Graphics3DModelLoader? _loader;
   String? _unsupportedReason;
@@ -157,6 +164,11 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
   /// `quality`); throws before the engine initializes. Also on the
   /// world's context, as `context.particles3D`.
   Particles3D get particles => _particles ?? (throw StateError(_notStarted));
+
+  /// The engine's 3-D decals ([Decals3D.place] one; tune its `quality`);
+  /// throws before the engine initializes. Also on the world's context, as
+  /// `context.decals3D`.
+  Decals3D get decals => _decals ?? (throw StateError(_notStarted));
 
   /// The engine's rigs and bone masks, read once each; throws before the
   /// engine initializes. An editor calls [Skeletons3D.reload] when one
@@ -253,9 +265,19 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
     }
     scene.particles = particles;
     context.context.particles3D = particles;
+    // Decals: cut onto the world as it is drawn, aged at the fixed step.
+    final decals = _decals = Decals3D(
+      files: DecalFiles3D(models.read),
+      uploader: renderer.uploader,
+      textures: _unsupportedReason == null ? renderer.decalTextures : null,
+    );
+    if (_unsupportedReason == null) renderer.warmDecals();
+    scene.decals = decals;
+    context.context.decals3D = decals;
     engine.rendering.addSceneRenderer(scene);
     engine.world
       ..addSystem(_particleSystem = Particles3DSystem(particles))
+      ..addSystem(_decalSystem = Decals3DSystem(decals))
       ..addSystem(_animations = Animation3DSystem(models))
       // IK, fed each step after the clocks move.
       ..addSystem(PoseModifiers3DSystem(_animations!))
@@ -308,6 +330,16 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
     }
     _particles = null;
     _particleSystem = null;
+    final decalSystem = _decalSystem;
+    if (decalSystem != null && engine?.isDisposed == false) {
+      engine?.world.removeSystem(decalSystem);
+    }
+    _decals?.clear();
+    if (identical(engine?.context.decals3D, _decals)) {
+      engine?.context.decals3D = null;
+    }
+    _decals = null;
+    _decalSystem = null;
     final loader = _loader;
     if (loader != null) {
       engine?.assets.unregisterLoader(AssetType.model, loader);

@@ -1,6 +1,8 @@
 import 'package:just_physics_engine/physics_3d.dart';
 
 import '../../ecs/ground_probe_3d.dart';
+import '../../ecs/moving_bodies_3d.dart';
+import '../../ecs/world.dart' show Entity;
 import '../../ecs/ragdolls_3d.dart';
 import '../../ecs/root_motion_movers.dart';
 import '../../services/services.dart';
@@ -168,6 +170,8 @@ final class Physics3D implements RefreshableExtension, EngineService {
     context.groundProbe3D = Physics3DGroundProbe(this);
     // A character that goes limp is a ragdoll in the world.
     context.ragdolls3D = Physics3DRagdolls(this);
+    // Decals on a body that moves ride along with it.
+    context.movingBodies3D = const _MovingBodies();
   }
 
   @override
@@ -187,6 +191,7 @@ final class Physics3D implements RefreshableExtension, EngineService {
     );
     context.groundProbe3D = Physics3DGroundProbe(this);
     context.ragdolls3D = Physics3DRagdolls(this);
+    context.movingBodies3D = const _MovingBodies();
   }
 
   // ── EngineService ─────────────────────────────────────────────────────
@@ -246,4 +251,15 @@ extension EnginePhysics3D on GameEngine {
   /// game. Its world, system and queries are there once the engine has
   /// initialized.
   Physics3D? get physics3D => maybeService<Physics3D>();
+}
+
+/// A dynamic or kinematic body moves; a static one, or none, doesn't.
+final class _MovingBodies implements MovingBodies3D {
+  const _MovingBodies();
+
+  @override
+  bool moves(Entity entity) {
+    final body = entity.getComponent<RigidBody3DComponent>();
+    return body != null && body.bodyType != Body3DType.static;
+  }
 }

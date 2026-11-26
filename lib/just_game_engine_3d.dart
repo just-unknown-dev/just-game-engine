@@ -156,6 +156,11 @@ export 'package:just_game_engine_formats/just_game_engine_formats.dart'
         Material3DKind,
         Material3DUv;
 
+// The decal file (`*.decal.json`), and the built-in decals.
+export 'package:just_game_engine_formats/just_game_engine_formats.dart'
+    show DecalFile;
+export 'package:just_graphics_engine/assets.dart'
+    show DecalSprite, DecalSprites;
 // The particle effect file (`*.particles.json`) and its parts.
 export 'package:just_game_engine_formats/just_game_engine_formats.dart'
     show
@@ -202,6 +207,11 @@ export 'src/graphics/graphics_3d/materials/material_3d_definitions.dart';
 export 'src/graphics/graphics_3d/materials/material_3d_library.dart';
 export 'src/graphics/graphics_3d/materials/material_3d_overrides_field_type.dart';
 export 'src/graphics/graphics_3d/materials/material_overrides_3d_component.dart';
+export 'src/graphics/graphics_3d/decals/decal_3d_component.dart';
+export 'src/graphics/graphics_3d/decals/decal_cutter.dart';
+export 'src/graphics/graphics_3d/decals/decal_files_3d.dart';
+export 'src/graphics/graphics_3d/decals/decals_3d.dart';
+export 'src/graphics/graphics_3d/decals/decals_3d_definitions.dart';
 export 'src/graphics/graphics_3d/material_slots.dart';
 export 'src/graphics/graphics_3d/particles/particle_effect_3d_component.dart';
 export 'src/graphics/graphics_3d/particles/particle_effects_3d.dart';
