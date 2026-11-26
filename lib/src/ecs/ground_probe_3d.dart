@@ -11,18 +11,21 @@ import 'world.dart';
 /// ground's normal there, in the world (engine axes).
 typedef GroundHit3D = ({Vector3 point, Vector3 normal});
 
-/// Finds the ground along a ray: what feet on uneven ground stand on. 3-D
-/// physics registers one ([ContextGroundProbe3D.groundProbe3D]); without
-/// it, feet are left where their clips put them.
+/// Finds the ground along a ray: what feet on uneven ground stand on, and
+/// what particles colliding with the world bounce off. 3-D physics
+/// registers one ([ContextGroundProbe3D.groundProbe3D]); without it, feet
+/// are left where their clips put them and such particles hit nothing.
 abstract interface class GroundProbe3D {
   /// The first ground [from] (world, engine axes) along the unit
-  /// [direction] within [distance], [ignore]'s own bodies passed through;
-  /// null when there is none.
+  /// [direction] within [distance], on the physics layers in [layerMask]
+  /// (one bit each), [ignore]'s own bodies passed through; null when there
+  /// is none.
   GroundHit3D? cast(
     Vector3 from,
     Vector3 direction,
     double distance, {
     Entity? ignore,
+    int layerMask = 0xFFFF,
   });
 }
 

@@ -23,6 +23,7 @@ import 'graphics_3d_models.dart';
 import 'graphics_3d_shapes.dart';
 import 'materials/material_3d_library.dart';
 import 'materials/material_overrides_3d_component.dart';
+import 'particles/particles_3d.dart';
 import 'render_providers.dart';
 import 'shapes/primitive_3d_component.dart';
 
@@ -172,6 +173,10 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
   /// above 1 supersamples).
   double renderScale = 1.0;
 
+  /// The 3-D particles drawn with the world (their lights lighting it);
+  /// none when null. `Graphics3D` sets it.
+  Particles3D? particles;
+
   /// Lowers the resolution while frames run slow (off by default).
   final DynamicResolution dynamicResolution = DynamicResolution();
 
@@ -234,6 +239,11 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
   int get debugSurfaces => _surfaces.length;
 
   final Render3DView _view = Render3DView();
+
+  /// The view the last frame was drawn from: its size, camera and lens.
+  /// Changed by the next frame.
+  Render3DView get view => _view;
+
   final Matrix4 _scratch = Matrix4.identity();
   final Matrix4 _root = Matrix4.identity();
   double _alpha = 1;
@@ -394,6 +404,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
       _followShapes();
       _followProviders();
       _extractLights(world);
+      particles?.writeLights(scene.lights, alpha);
       _extractEnvironment(world);
     }
     final aids = this.aids;
@@ -427,6 +438,16 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
     _view.view.setFrom(view.view);
     _view.projection.setFrom(view.projection);
     _view.cameraPosition.setFrom(view.cameraPosition);
+    // Particles back to front for this view's camera.
+    // Their trails and mesh particles too; effects out of view left out.
+    final effects = particles;
+    if (effects == null) {
+      scene.particles.clear();
+      scene.ribbons.clear();
+      scene.particleMeshes.clear();
+    } else {
+      effects.writeScene(scene, _view, _alpha);
+    }
     final handsFov = viewmodelFieldOfView;
     if (handsFov == null || handsFov <= 0) {
       _view.viewmodelProjection = null;

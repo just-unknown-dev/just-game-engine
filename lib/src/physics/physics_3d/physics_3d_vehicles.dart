@@ -26,8 +26,7 @@ final class Physics3DVehicles {
   final Physics3DWorld Function() _physics;
   final int Function(Entity entity) _bodyOf;
 
-  final Map<WheeledVehicle3DComponent, _VehicleLink> _vehicles =
-      Map.identity();
+  final Map<WheeledVehicle3DComponent, _VehicleLink> _vehicles = Map.identity();
   final Map<VehicleWheel3DComponent, _WheelLink> _wheels = Map.identity();
   final Float64List _now = Float64List(_VehicleLink._capacity);
   final Quaternion _q = Quaternion.identity();

@@ -14,6 +14,12 @@ import 'lighting/lighting_3d_definitions.dart';
 import 'materials/material_3d_definitions.dart';
 import 'graphics_3d_models.dart';
 import 'graphics_3d_scene_renderer.dart';
+import 'particles/particle_effect_3d_component.dart';
+import 'particles/particle_effects_3d.dart';
+import 'particles/particle_meshes_3d.dart';
+import 'particles/particle_textures_3d.dart';
+import 'particles/particles_3d.dart';
+import 'particles/particles_3d_definitions.dart';
 import 'shapes/shape_3d_components.dart';
 import 'shapes/shape_3d_definitions.dart';
 import 'skeletal_animation_target.dart';
@@ -82,6 +88,7 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
     Graphics3DDefinitions.socket,
     ...Skeleton3DDefinitions.all,
     ...Shape3DDefinitions.all,
+    ...Particles3DDefinitions.all,
   ];
 
   // Animator graphs and timelines play on a model's skeleton.
@@ -113,6 +120,8 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
   Graphics3DModels? _models;
   Graphics3DSceneRenderer? _scene;
   Animation3DSystem? _animations;
+  Particles3D? _particles;
+  Particles3DSystem? _particleSystem;
   Graphics3DModelLoader? _loader;
   String? _unsupportedReason;
 
@@ -143,6 +152,11 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
   /// What draws the engine's world; throws before the engine initializes.
   Graphics3DSceneRenderer get sceneRenderer =>
       _scene ?? (throw StateError(_notStarted));
+
+  /// The engine's 3-D particle effects ([Particles3D.play] one; tune its
+  /// `quality`); throws before the engine initializes. Also on the
+  /// world's context, as `context.particles3D`.
+  Particles3D get particles => _particles ?? (throw StateError(_notStarted));
 
   /// The engine's rigs and bone masks, read once each; throws before the
   /// engine initializes. An editor calls [Skeletons3D.reload] when one
@@ -222,8 +236,26 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
       unsupportedReason: _unsupportedReason,
       frame: () => engine.rendering.drawingFrame,
     )..renderScale = renderScale;
+    // Particles: run at the fixed step, drawn by the scene renderer.
+    final particles = _particles = Particles3D(
+      effects: ParticleEffects3D(models.read),
+    );
+    if (_unsupportedReason == null) {
+      // The built-in sprites made now, not when the first spark is drawn.
+      renderer.warmParticles();
+      particles
+        ..textureOf = ParticleTextures3D(renderer.device, models.read).textureOf
+        // Mesh particles: the built-in meshes, and the game's models'.
+        ..meshOf = ParticleMeshes3D(
+          renderer.uploader,
+          loadModel: models.load,
+        ).partsOf;
+    }
+    scene.particles = particles;
+    context.context.particles3D = particles;
     engine.rendering.addSceneRenderer(scene);
     engine.world
+      ..addSystem(_particleSystem = Particles3DSystem(particles))
       ..addSystem(_animations = Animation3DSystem(models))
       // IK, fed each step after the clocks move.
       ..addSystem(PoseModifiers3DSystem(_animations!))
@@ -266,6 +298,16 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
     if (animations != null && engine?.isDisposed == false) {
       engine?.world.removeSystem(animations);
     }
+    final particleSystem = _particleSystem;
+    if (particleSystem != null && engine?.isDisposed == false) {
+      engine?.world.removeSystem(particleSystem);
+    }
+    _particles?.clear();
+    if (identical(engine?.context.particles3D, _particles)) {
+      engine?.context.particles3D = null;
+    }
+    _particles = null;
+    _particleSystem = null;
     final loader = _loader;
     if (loader != null) {
       engine?.assets.unregisterLoader(AssetType.model, loader);

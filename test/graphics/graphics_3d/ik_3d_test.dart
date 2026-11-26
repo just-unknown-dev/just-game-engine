@@ -36,6 +36,7 @@ final class _Floor implements GroundProbe3D {
     Vector3 direction,
     double distance, {
     Entity? ignore,
+    int layerMask = 0xFFFF,
   }) {
     casts++;
     final ground = from.x > stepX ? y - stepHeight : y;

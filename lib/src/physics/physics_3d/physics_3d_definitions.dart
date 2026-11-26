@@ -1321,50 +1321,50 @@ abstract final class Physics3DDefinitions {
   ].take(8).toList();
 
   /// [VehicleWheel3DComponent].
-  static ComponentDefinition<VehicleWheel3DComponent> get vehicleWheel =>
-      ComponentDefinition<VehicleWheel3DComponent>(
-        type: 'VehicleWheel3DComponent',
-        id: 'vehicle_wheel_3d_3f9b71d0',
-        create: VehicleWheel3DComponent.new,
-        hints: ComponentHints(
-          dimensions: Dimensions.threeD,
-          name: 'Vehicle Wheel 3D',
-          group: _group,
-          description:
-              "Puts this entity on one of a Wheeled Vehicle 3D's wheels after every step, steered and rolling: give it the wheel's model.",
-          icon: Icons.tire_repair_outlined,
-          accentColor: const Color(0xFFFF7043),
-          fields: {
-            'vehicle': const FieldHint(
-              label: 'Vehicle',
-              description: 'The car; none means this entity\'s parent.',
-            ),
-            'wheel': const FieldHint(
-              label: 'Wheel',
-              description:
-                  '0 front left, 1 front right, 2 rear left, 3 rear right.',
-            ),
-          },
+  static ComponentDefinition<VehicleWheel3DComponent>
+  get vehicleWheel => ComponentDefinition<VehicleWheel3DComponent>(
+    type: 'VehicleWheel3DComponent',
+    id: 'vehicle_wheel_3d_3f9b71d0',
+    create: VehicleWheel3DComponent.new,
+    hints: ComponentHints(
+      dimensions: Dimensions.threeD,
+      name: 'Vehicle Wheel 3D',
+      group: _group,
+      description:
+          "Puts this entity on one of a Wheeled Vehicle 3D's wheels after every step, steered and rolling: give it the wheel's model.",
+      icon: Icons.tire_repair_outlined,
+      accentColor: const Color(0xFFFF7043),
+      fields: {
+        'vehicle': const FieldHint(
+          label: 'Vehicle',
+          description: 'The car; none means this entity\'s parent.',
         ),
-        fields: [
-          FieldDefinition(
-            name: 'vehicle',
-            kind: FieldTypes.target,
-            read: (c) => (c as VehicleWheel3DComponent).vehicle,
-            write: (c, v) => (c as VehicleWheel3DComponent).vehicle =
-                v as EntityTarget? ?? EntityTarget.none,
-          ),
-          FieldDefinition(
-            name: 'wheel',
-            kind: FieldTypes.integer,
-            read: (c) => (c as VehicleWheel3DComponent).wheel,
-            write: (c, v) =>
-                (c as VehicleWheel3DComponent).wheel = (v as num).toInt(),
-            min: 0,
-            max: 7,
-          ),
-        ],
-      );
+        'wheel': const FieldHint(
+          label: 'Wheel',
+          description:
+              '0 front left, 1 front right, 2 rear left, 3 rear right.',
+        ),
+      },
+    ),
+    fields: [
+      FieldDefinition(
+        name: 'vehicle',
+        kind: FieldTypes.target,
+        read: (c) => (c as VehicleWheel3DComponent).vehicle,
+        write: (c, v) => (c as VehicleWheel3DComponent).vehicle =
+            v as EntityTarget? ?? EntityTarget.none,
+      ),
+      FieldDefinition(
+        name: 'wheel',
+        kind: FieldTypes.integer,
+        read: (c) => (c as VehicleWheel3DComponent).wheel,
+        write: (c, v) =>
+            (c as VehicleWheel3DComponent).wheel = (v as num).toInt(),
+        min: 0,
+        max: 7,
+      ),
+    ],
+  );
 
   /// [CameraCollision3DComponent].
   static ComponentDefinition<CameraCollision3DComponent>

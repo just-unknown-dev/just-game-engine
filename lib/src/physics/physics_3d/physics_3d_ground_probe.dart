@@ -4,8 +4,9 @@ import '../../ecs/ecs.dart';
 import 'physics_3d.dart';
 
 /// Finds the ground for feet placed on it with a ray through the 3-D
-/// physics world, the character's own bodies passed through. Registered by
-/// `Physics3D` (`context.groundProbe3D`).
+/// physics world ([Physics3DQueries.raycast]), the character's own bodies
+/// passed through — and what 3-D particles colliding with the world hit.
+/// Registered by `Physics3D` (`context.groundProbe3D`).
 final class Physics3DGroundProbe implements GroundProbe3D {
   /// A probe through [physics]'s world.
   const Physics3DGroundProbe(this.physics);
@@ -19,6 +20,7 @@ final class Physics3DGroundProbe implements GroundProbe3D {
     Vector3 direction,
     double distance, {
     Entity? ignore,
+    int layerMask = 0xFFFF,
   }) {
     if (!physics.isStarted || !physics.hasWorld) return null;
     final hit = physics.queries.raycast(
@@ -26,6 +28,7 @@ final class Physics3DGroundProbe implements GroundProbe3D {
       direction,
       maxDistance: distance,
       ignore: ignore,
+      layerMask: layerMask,
     );
     return hit == null ? null : (point: hit.point, normal: hit.normal);
   }

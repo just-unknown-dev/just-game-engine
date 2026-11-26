@@ -156,6 +156,35 @@ export 'package:just_game_engine_formats/just_game_engine_formats.dart'
         Material3DKind,
         Material3DUv;
 
+// The particle effect file (`*.particles.json`) and its parts.
+export 'package:just_game_engine_formats/just_game_engine_formats.dart'
+    show
+        ParticleBlend,
+        ParticleBurst,
+        ParticleCollisionMode,
+        ParticleCollisionSpec,
+        ParticleCurve,
+        ParticleEffectFile,
+        ParticleEmitterSpec,
+        ParticleFacing,
+        ParticleGradient,
+        ParticleLightSpec,
+        ParticleMeshSpec,
+        ParticleNoiseSpec,
+        ParticleQualityLevel,
+        ParticleRange,
+        ParticleRenderSpec,
+        ParticleShapeKind,
+        ParticleShapeSpec,
+        ParticleSheetMode,
+        ParticleSheetSpec,
+        ParticleSpace,
+        ParticleSubEmitterSpec,
+        ParticleSubEmitterTrigger,
+        ParticleTrailSpec;
+export 'package:just_graphics_engine/assets.dart'
+    show ParticleMesh, ParticleSprite, ParticleSprites;
+
 export 'src/graphics/graphics_3d/animation_3d_system.dart';
 export 'src/graphics/graphics_3d/graphics_3d.dart';
 export 'src/graphics/graphics_3d/model_components.dart';
@@ -174,6 +203,12 @@ export 'src/graphics/graphics_3d/materials/material_3d_library.dart';
 export 'src/graphics/graphics_3d/materials/material_3d_overrides_field_type.dart';
 export 'src/graphics/graphics_3d/materials/material_overrides_3d_component.dart';
 export 'src/graphics/graphics_3d/material_slots.dart';
+export 'src/graphics/graphics_3d/particles/particle_effect_3d_component.dart';
+export 'src/graphics/graphics_3d/particles/particle_effects_3d.dart';
+export 'src/graphics/graphics_3d/particles/particle_meshes_3d.dart';
+export 'src/graphics/graphics_3d/particles/particle_textures_3d.dart';
+export 'src/graphics/graphics_3d/particles/particles_3d.dart';
+export 'src/graphics/graphics_3d/particles/particles_3d_definitions.dart';
 export 'src/graphics/graphics_3d/render_providers.dart';
 export 'src/graphics/graphics_3d/shapes/primitive_3d_component.dart'
     hide ShapeValues;

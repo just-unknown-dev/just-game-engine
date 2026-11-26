@@ -225,10 +225,7 @@ class WheeledVehicle3DComponent extends Component {
 class VehicleWheel3DComponent extends Component {
   /// Wheel [wheel] (0 front left, 1 front right, 2 rear left, 3 rear right)
   /// of [vehicle]'s entity, or of its parent's when [vehicle] is none.
-  VehicleWheel3DComponent({
-    this.vehicle = EntityTarget.none,
-    this.wheel = 0,
-  });
+  VehicleWheel3DComponent({this.vehicle = EntityTarget.none, this.wheel = 0});
 
   /// The vehicle's entity; none means this entity's parent.
   EntityTarget vehicle;

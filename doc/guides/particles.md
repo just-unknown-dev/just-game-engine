@@ -2,7 +2,7 @@
 
 _Graphics_ · Particle emitters and presets, deterministic tick-based effects that replay and serialize, and fragment-shader passes over the frame.
 
-Three tools for things that burst, move and glow: particle emitters, tick-based effects that play the same on every machine, and fragment-shader passes over the frame.
+Tools for things that burst, move and glow: 2D particle emitters, 3D particle effects, tick-based effects that play the same on every machine, and fragment-shader passes over the frame.
 
 ## Particle emitters
 
@@ -69,6 +69,93 @@ To build your own, a `ParticleEmitter` takes `maxParticles` and:
 - `subEmitters`: `SubEmitterConfig`s that start another emitter where a particle dies (`SubEmitterTrigger.onDeath`) or at a fraction of its life (`onLifetimeFraction`), with at most `maxInstances` alive at once.
 
 While it runs, `burst(count)` emits at once, setting `isEmitting` to false stops new particles, `addForce` and `removeForce` change the forces, and `reset()` clears it. `isComplete` and `particleCount` say where it is.
+
+## 3D particle effects
+
+A 3D particle effect is a file, `*.particles.json` (`ParticleEffectFile`): one or more emitters played together, and a light it may give off. Each emitter says how many particles it lets out (a `rate` a second, `bursts`, a rate per metre moved), where they start (`shape`: point, sphere, hemisphere, cone, box, circle, edge), how they start (lifetime, speed, size, turn, colour and brightness, each a number or a `[min, max]` range), what moves them (gravity, drag, a steady force, noise), how they change over their lives (colour, size and speed curves), what they bounce off (the surface they were played on, the ground, or anything in the world), other emitters their particles fire (on birth, death or a bounce), and how they are drawn: a built-in sprite or an image of your own (with flipbook frames), facing the camera, stretched along the way they move, or flat on a surface, light added or smoke laid over, softened where they meet the scene — or as small lit meshes — with a trail behind each if wanted.
+
+Distances are metres and times seconds, in the engine's axes: gravity pulls toward +Y, and an effect's forward (+Z) is the way a cone points.
+
+```json
+{
+  "formatVersion": 1,
+  "emitters": [
+    {
+      "name": "sparks",
+      "duration": 0.05,
+      "bursts": [{ "count": [14, 20] }],
+      "shape": { "kind": "cone", "radius": 0, "angle": 70 },
+      "lifetime": [0.25, 0.55],
+      "speed": [3, 9],
+      "size": [0.012, 0.02],
+      "intensity": [4, 7],
+      "color": "#FFFFD08A",
+      "colorOverLife": [[0, "#FFFFFFFF"], [1, "#00FF5020"]],
+      "gravity": 1,
+      "collision": { "mode": "ground", "bounce": 0.35 },
+      "render": { "sprite": "spark", "facing": "stretched" }
+    }
+  ]
+}
+```
+
+Play one once from game code, where something happened; it ends by itself and is kept for the next play of the same file:
+
+```dart
+final particles = world.context.particles3D;
+particles?.play(
+  'assets/particles/hit_spark.particles.json',
+  at: hit.point,
+  forward: hit.normal, // the effect faces out of the surface
+);
+```
+
+Read effects ahead (`particles.effects.preload([...])`) so the first play shows. Keep one going on an entity — a torch, a chimney — with a `ParticleEffect3DComponent` (saved in scenes): it follows the entity, `playing` stops and starts it, `restart()` plays it again, and `destroyWhenDone` removes the entity once an effect that doesn't loop has played out.
+
+The built-in sprites are made by the engine, so nothing ships: `softDot`, `dot`, `ring`, `spark`, `star`, `star6`, `flame`, `flare`, `smoke` (four puffs, one at random), `dust`, `debris`, `square` and `shockwave`.
+
+**Cost.** Particles are simulated on the CPU at the fixed step, each a run of floats in its emitter's store, and drawn between steps. Every particle on the built-in sprites is one instanced draw call, whatever the number of effects, so light added and smoke laid over share it (an emitter with an image of its own adds a call). Prefer light added (`"blend": "additive"`) for flashes and sparks: it needs no sorting, and bright particles (`intensity` above 1) glow through the bloom. Large smoke quads cost the most on a phone, in overdraw. `Particles3D.quality` (`ParticleQuality3D`: `low`, `medium` — phones by default — or `high`) scales every effect's emission, caps the particles alive at once, and skips emitters marked `minQuality` above it; an effect further than its `cullDistance` from the camera is neither run nor drawn.
+
+### Trails, mesh particles, world collision and soft particles
+
+Four extras, each a few keys on an emitter, each with a cost of its own:
+
+- **Trails** (`"trail"`, `ParticleTrailSpec`): each particle leaves a strip behind it — a tracer's streak, a swipe, a rocket's smoke. Its points are where the particle was, taken every `minDistance` metres and kept `lifetime` seconds (on after the particle has gone, so a trail fades out rather than vanishing), at most `maxPoints` of them; `width` and `color` run along it from the particle (0) to its end (1), times the particle's size and colour. A built-in sprite's middle row is laid across the strip, or an image of your own (`texture`) stretched over it. `"drawParticle": false` draws the trail alone.
+- **Mesh particles** (`"render": { "mesh": … }`, `ParticleMeshSpec`): particles drawn as small lit meshes — debris, shell casings — as large across as their size, tumbling by their turn and spin about an axis of their own (or the `axis` given). The engine makes `cube`, `chunk`, `shard`, `casing` and `ball`, in the spec's `color`, `metallic` and `roughness`; or name a `model` and one of its meshes, drawn in the model's material. Colour over life doesn't apply to a mesh: shrink it away with `sizeOverLife`.
+- **Collision with the world** (`"collision": { "mode": "world" }`): particles bounce off anything with a 3-D physics body (on the physics `layers` given), found by rays through physics. Each ray finds the plane ahead of its particle; never more than `ParticleQuality3D.raysPerStep` are cast a step (64 at high quality, 24 at medium, 12 at low), whatever the number of effects — a ray a particle each step while there are fewer, and beyond, shared in turn, each ray looking far enough ahead to last until its particle's next. `"lifeLoss": 1` ends a particle where it hits: a tracer meeting a wall. World-space emitters only. `surface` and `ground` stay the cheap modes: one plane each, no rays.
+- **Soft particles** (`"render": { "softness": 0.4 }`): a quad fades out over that many metres before what is behind it, so smoke meets the ground without a hard line. Soft at high quality only; elsewhere the edge is hard.
+
+A tracer, as the shooter fires one along each shot (`particles.play(tracer, at: muzzle, forward: shot)`):
+
+```json
+{
+  "name": "tracer",
+  "duration": 0.01,
+  "bursts": [{ "count": 1 }],
+  "lifetime": 0.45,
+  "speed": 350,
+  "size": 0.02,
+  "intensity": 6,
+  "collision": { "mode": "world", "bounce": 0, "lifeLoss": 1 },
+  "render": { "sprite": "spark", "facing": "stretched", "speedScale": 0.006 },
+  "trail": { "lifetime": 0.05, "minDistance": 0.5, "sprite": "spark" }
+}
+```
+
+Effects out of the camera's view are not drawn: each emitter keeps the bounds of its particles and trails as it simulates, and an effect whose bounds are out of view is left out (its light still shines). The editor's particle window shows every extra in its preview, its grid standing in for the world.
+
+**What the extras cost.** Draw calls are what a phone runs out of first: plan for about 100 a frame, each about 40–60 µs of CPU on a Pixel 8. Measured on Windows (a profile build, the shooter scene, 1264 × 681, `integration_test/particles_cost_test.dart` in the workspace):
+
+| | Draw calls | CPU a step (simulating) | CPU a frame (writing) |
+|---|---|---|---|
+| Sparks, quads only (84 alive) | +1 | 22 µs | 13 µs |
+| Tracers with trails, 30 a second (5 in flight, 12 segments) | +1 for every trail on one texture | 22 µs, rays included | 12 µs |
+| Wall hits with mesh chunks (50 meshes of 176 particles) | +1 a mesh (+1 a shadow cascade with `castShadows`) | — | +20 µs over the same chunks as quads |
+| World collision (51 rays a step) | none | +57 µs over the ground plane: about 1 µs a ray | — |
+| Soft particles | the frame's opaque draws again behind the soft particles: +35 in the shooter scene (117 without) | — | — |
+| Frustum culling (10 effects out of view) | their draws saved | bounds kept as they move | 3.5 µs instead of 47 |
+
+Soft particles cost the most: their depth pass draws the meshes behind them again, so they are left to desktops. On a phone those 35 draws would be about 1.4–2.1 ms of CPU a frame, and its medium quality leaves them hard. The rays are bounded by the budget: 6 wall hits a step (5,689 particles) still cast 64 a step.
 
 ## Deterministic effects
 
