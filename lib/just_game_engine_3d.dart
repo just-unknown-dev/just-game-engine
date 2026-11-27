@@ -56,6 +56,7 @@ export 'package:just_graphics_engine/just_graphics_engine.dart'
         AnimationInterpolation,
         AnimationPath,
         AnimationSamplerData,
+        BatchLod,
         BloomSettings,
         Directional3DLight,
         DynamicResolution,
@@ -64,12 +65,24 @@ export 'package:just_graphics_engine/just_graphics_engine.dart'
         Frustum,
         GpuDevice,
         GpuEnvironmentMap,
+        GpuImpostor,
         GpuMaterial,
         GpuModel,
         GpuPrimitive,
         GpuTexture,
+        ImpostorSettings,
+        ImpostorSlot,
+        InstanceBatch,
         Light3DData,
         Light3DKind,
+        LodGroup,
+        LodLevelSettings,
+        LodSettings3D,
+        LodTransition,
+        ModelLodBuilder,
+        ModelLodInfo,
+        ModelLodSettings,
+        PrimitiveLod,
         Material3DData,
         Material3DOverride,
         Matrix4,
@@ -192,6 +205,7 @@ export 'package:just_graphics_engine/assets.dart'
 
 export 'src/graphics/graphics_3d/animation_3d_system.dart';
 export 'src/graphics/graphics_3d/graphics_3d.dart';
+export 'src/graphics/graphics_3d/lod_3d_component.dart';
 export 'src/graphics/graphics_3d/model_components.dart';
 export 'src/graphics/graphics_3d/root_motion.dart' show RootBone, rootSpeedOf;
 export 'src/graphics/graphics_3d/root_motion_system.dart';

@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart'
     show compute, debugPrint, visibleForTesting;
 import 'package:flutter/painting.dart';
 import 'package:just_dart/just_dart.dart'
-    show Aabb3, Matrix4, Matrix4Transforms;
+    show Aabb3, Matrix4, Matrix4Transforms, Vector3;
 import 'package:just_graphics_engine/assets.dart';
 import 'package:just_graphics_engine/gpu.dart';
 import 'package:just_graphics_engine/renderer.dart';
@@ -16,6 +16,7 @@ import '../../ecs/ecs.dart';
 import '../../interfaces/frame_view.dart';
 import '../../rendering/rendering.dart';
 import 'animation_3d_system.dart';
+import 'lod_3d_component.dart';
 import 'model_components.dart';
 import 'lighting/environment_component.dart';
 import 'lighting/light_3d_component.dart';
@@ -143,6 +144,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
     uploader: renderer.uploader,
     models: models,
     shapes: shapes,
+    impostorOf: renderer.impostorOf,
   );
 
   /// The shapes' meshes and materials.
@@ -201,6 +203,11 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
         if (i.visible && i.bounds.intersects(box)) visit(i, p.entity);
       }
     }
+    // shapes drawn merged: their batch's mesh (it stays put)
+    for (final cell in _batches.cells.values) {
+      final i = cell.instance;
+      if (i != null && i.visible && i.bounds.intersects(box)) visit(i, null);
+    }
   }
 
   /// The 3-D particles drawn with the world (their lights lighting it);
@@ -209,6 +216,29 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
 
   /// Lowers the resolution while frames run slow (off by default).
   final DynamicResolution dynamicResolution = DynamicResolution();
+
+  /// Whether shapes that stay put are drawn merged: those of one material
+  /// in one [staticBatchCell] of the world become one mesh, one draw (and
+  /// one shadow draw) instead of one each. Untextured materials that differ
+  /// only in colour merge too: their colours ride in the mesh's vertices,
+  /// under one white material. A shape that moves leaves its
+  /// batch at once and draws on its own; one still for [staticBatchFrames]
+  /// frames joins one. Off by default (an editor moving things about);
+  /// a game turns it on.
+  bool staticBatching = false;
+
+  /// The side of a batch's square of the world, in metres.
+  double staticBatchCell = 32;
+
+  /// How many frames a shape stays put before it is batched.
+  int staticBatchFrames = 30;
+
+  /// How many merged meshes are drawn, and how many shapes are in them.
+  int get staticBatches => _batches.cells.length;
+  int get staticBatchedShapes => _batches.members;
+
+  final _StaticBatcher _batches = _StaticBatcher();
+  bool _rebuilt = false;
 
   final Stopwatch _clock = Stopwatch();
   FrameView? _timed;
@@ -428,10 +458,17 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
         !identical(world, _world)) {
       _lookedFrame = frame;
       _alpha = alpha;
+      _lodTick++;
+      _debugLods();
       _refresh(world);
       _checkCaptures(world);
       _follow();
       _followShapes();
+      if (_rebuilt) {
+        _rebuilt = false;
+        _batches.afterRebuild(this);
+      }
+      _batches.update(this);
       _followProviders();
       _extractLights(world);
       // Decals cut onto (and kept on) the surfaces as they now stand.
@@ -579,6 +616,9 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
           continue;
         }
         model.data.bounds.transformInto(gltfToEngine, component.bounds);
+        proxy.lod
+          ..info = model.data.lods
+          ..reset();
         if (player != null) {
           // Animated: posed every frame, its instances placed by the pose.
           final posed = PosedModel(model);
@@ -587,17 +627,18 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
             ..posed = posed
             ..scratch = PlayerScratch(model.data.nodes.length);
           proxy.instances.addAll(
-            scene.addModel(model, Matrix4.identity(), posed: posed),
+            scene.addModel(model, Matrix4.identity(), posed: posed, lod: proxy.lod),
           );
           continue;
         }
-        for (final instance in scene.addModel(model, Matrix4.identity())) {
+        for (final instance in scene.addModel(model, Matrix4.identity(), lod: proxy.lod)) {
           proxy.instances.add(instance);
           proxy.locals.add(Matrix4.copy(instance.world));
         }
       }
     }
     _shapeProxies.clear();
+    _rebuilt = true;
     for (final archetype in world.queryArchetypes(const [
       TransformComponent,
       Primitive3DComponent,
@@ -758,18 +799,30 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
       models.asked = null;
       materials.asked = null;
     }
-    for (final (primitive, material, local, shadows) in out.meshes) {
-      proxy.instances.add(
-        MeshInstance(primitive, material, Matrix4.zero())
-          ..castShadows = shadows,
-      );
+    for (var k = 0; k < out.meshes.length; k++) {
+      final (primitive, material, local, shadows) = out.meshes[k];
+      final lod = out.meshLods[k];
+      final instance = MeshInstance(primitive, material, Matrix4.zero())
+        ..castShadows = shadows;
+      // A mesh with levels of its own (a piece of ground): a group of its
+      // own, its level picked by its own size on screen.
+      if (lod != null) {
+        instance.lod = LodGroup(lod.info)
+          ..shadowLevelOffset = lod.shadowLevelOffset
+          ..cullScreenSize = lod.cullScreenSize;
+      }
+      proxy.instances.add(instance);
+      proxy.meshLods.add(lod);
       proxy.locals.add(local);
     }
-    for (final (primitive, material, locals, reach, shadows) in out.batches) {
+    for (var k = 0; k < out.batches.length; k++) {
+      final (primitive, material, locals, reach, shadows) = out.batches[k];
       proxy.batches.add(
         InstanceBatch(primitive, material)
           ..maxDistance = reach
-          ..castShadows = shadows,
+          ..castShadows = shadows
+          ..lod = out.batchLods[k]
+          ..localBounds = out.batchBounds[k],
       );
       proxy.batchLocals.add(locals);
     }
@@ -802,6 +855,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
         (instances ??= []).addAll(proxy.instances);
         (batches ??= []).addAll(proxy.batches);
       }
+      _syncProvidedLods(proxy);
       _poseOf(proxy, _scratch);
       final moved = !_same(_scratch, proxy.world);
       if (moved) proxy.world.setFrom(_scratch);
@@ -983,7 +1037,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
               mesh,
               made,
               Matrix4.zero(),
-            );
+            )..lod = proxy.lod;
             restyled = false;
             scene.instances.add(instance);
           } else {
@@ -1004,10 +1058,16 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
       instance
         ..visible = shape.visible && proxy.mesh != null
         ..castShadows = shape.castShadows;
+      _syncLod(proxy);
       _poseOf(proxy, _scratch);
       if (!_same(_scratch, instance.world)) {
         instance.world.setFrom(_scratch);
         instance.markMoved();
+        proxy.still = 0;
+      } else if (reshaped || restyled || refresh) {
+        proxy.still = 0;
+      } else {
+        proxy.still++;
       }
     }
     shapes.endFrame();
@@ -1033,6 +1093,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
           : MeshLayer.world;
       final shadowOnly = proxy.component.shadowOnly;
       final posed = proxy.posed;
+      final lod = _syncLod(proxy);
       if (posed != null) {
         // Sampled and skinned only when its pose changed (an idle or held
         // model does not), placed only when it or its entity moved. Where
@@ -1044,15 +1105,21 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
         _root
           ..setFrom(proxy.world)
           ..multiply(gltfToEngine);
-        final reposed = samplePlayer(
-          proxy.player!,
-          posed.model,
-          posed.pose,
-          proxy.scratch!,
-          alpha: _alpha,
-          skipUnchanged: true,
-          modelRoot: _root,
-        );
+        // A far (or unseen) character's pose: worked out only as often as
+        // its Level of Detail says, its modifiers left out when small.
+        final sample = lod == null || lod.samplesAt(_lodTick, proxy.entity.hashCode & 15);
+        final reposed =
+            sample &&
+            samplePlayer(
+              proxy.player!,
+              posed.model,
+              posed.pose,
+              proxy.scratch!,
+              alpha: _alpha,
+              skipUnchanged: true,
+              modelRoot: _root,
+              modifiers: lod?.modifiersOn ?? true,
+            );
         if (reposed) posed.update();
         if (reposed || moved) posed.place(_root);
         for (final instance in proxy.instances) {
@@ -1079,6 +1146,90 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
         }
       }
     }
+  }
+
+  /// Gives [f]'s group its entity's [Lod3DComponent] settings (the
+  /// defaults without one), and the component what the renderer last saw;
+  /// the component, or null.
+  Lod3DComponent? _syncLod(_Follower f) {
+    final g = f.lod;
+    final c = f.entity?.getComponent<Lod3DComponent>();
+    if (c == null) {
+      g
+        ..bias = 1
+        ..forcedLevel = -1
+        ..transition = null
+        ..cullScreenSize = null
+        ..drawDistance = double.infinity
+        ..shadowDistance = double.infinity
+        ..shadowLevelOffset = 1;
+      return null;
+    }
+    g
+      ..bias = c.bias
+      ..forcedLevel = c.forceLevel
+      ..transition = switch (c.transition) {
+        LodTransitionMode.model => null,
+        LodTransitionMode.crossFade => LodTransition.crossFade,
+        LodTransitionMode.pop => LodTransition.pop,
+      }
+      ..cullScreenSize = c.cullScreenSize < 0 ? null : c.cullScreenSize
+      ..drawDistance = c.drawDistance > 0 ? c.drawDistance : double.infinity
+      ..shadowDistance = c.shadowDistance > 0 ? c.shadowDistance : double.infinity
+      ..shadowLevelOffset = c.shadowLevelOffset;
+    c
+      ..level = g.level
+      ..screenSize = g.screenSize * g.bias * renderer.lod.bias
+      ..inView = g.inView
+      ..culled = g.culled;
+    return c;
+  }
+
+  /// Gives each of [proxy]'s meshes with levels of their own its entity's
+  /// [Lod3DComponent] settings: a bias, a level forced, a transition and
+  /// distances; a cull size and a shadow offset when the component has
+  /// them, else the provider's.
+  void _syncProvidedLods(_ProviderProxy proxy) {
+    if (proxy.meshLods.isEmpty) return;
+    final c = _syncLod(proxy);
+    final from = proxy.lod;
+    for (var k = 0; k < proxy.instances.length; k++) {
+      final provided = proxy.meshLods[k];
+      final g = proxy.instances[k].lod;
+      if (provided == null || g == null) continue;
+      g
+        ..bias = from.bias
+        ..forcedLevel = from.forcedLevel
+        ..transition = from.transition
+        ..drawDistance = from.drawDistance
+        ..shadowDistance = from.shadowDistance
+        ..cullScreenSize = c != null && c.cullScreenSize >= 0
+            ? c.cullScreenSize
+            : provided.cullScreenSize
+        ..shadowLevelOffset = c != null
+            ? c.shadowLevelOffset
+            : provided.shadowLevelOffset;
+    }
+  }
+
+  /// Frames drawn: what animation LOD counts its rates by.
+  int _lodTick = 0;
+
+  /// What [LodSettings3D.debugView] draws each level with: made the first
+  /// time it is on (green, yellow, orange, red, purple: finest first).
+  void _debugLods() {
+    if (!renderer.lod.debugView || renderer.lodDebugMaterials != null) return;
+    const colours = [
+      (0.2, 0.8, 0.3),
+      (0.95, 0.85, 0.2),
+      (1.0, 0.5, 0.1),
+      (0.9, 0.15, 0.15),
+      (0.6, 0.25, 0.85),
+    ];
+    renderer.lodDebugMaterials = [
+      for (final (r, g, b) in colours)
+        renderer.uploader.material(Material3DData(baseColor: (r, g, b, 1), metallic: 0, roughness: 0.8)),
+    ];
   }
 
   /// [proxy]'s material files, where its component names them: swapped
@@ -1482,6 +1633,10 @@ abstract class _Follower {
 
   final TransformComponent transform;
 
+  /// Its model's (or shape's) levels of detail and culling: its instances
+  /// are one group to the renderer.
+  final LodGroup lod = LodGroup();
+
   /// Whose transform it is.
   Entity? entity;
 
@@ -1570,6 +1725,10 @@ final class _ProviderProxy extends _Follower {
   /// Entity space from each instance.
   final List<Matrix4> locals = [];
 
+  /// Each instance's levels of its own, as its provider gave them (null:
+  /// none).
+  final List<ProvidedLod?> meshLods = [];
+
   final List<InstanceBatch> batches = [];
 
   /// Entity space from each copy of each batch.
@@ -1627,6 +1786,279 @@ final class _ShapeProxy extends _Follower {
   final ShapeValues look = ShapeValues();
   bool metres = false;
   double sx = 0, sy = 0, sz = 0;
+
+  /// Frames it has stayed as it is: put, sized and coloured.
+  int still = 0;
+
+  /// The batch it is drawn in; null while it draws on its own.
+  _BatchCell? batch;
+}
+
+/// Where a batch is: its material, whether it casts shadows, its square.
+typedef _CellKey = (GpuMaterial, bool, int, int);
+
+/// One batch: the still shapes of one material in one square of the world,
+/// drawn as one mesh.
+final class _BatchCell {
+  _BatchCell(this.key);
+
+  final _CellKey key;
+  final Set<_ShapeProxy> shapes = {};
+  bool dirty = true;
+
+  /// The merged mesh's instance; null until it is made (or for none).
+  MeshInstance? instance;
+}
+
+/// Merges still shapes into batches ([Graphics3DSceneRenderer.staticBatching]):
+/// each frame after the shapes follow their entities, shapes still long
+/// enough join the batch of their material and square, shapes that moved
+/// (or changed) leave theirs, batches that changed are made again, and the
+/// shapes in a batch are hidden (the batch draws them).
+final class _StaticBatcher {
+  final Map<_CellKey, _BatchCell> cells = {};
+  int members = 0;
+
+  /// White materials, one for each kind of untextured surface: shapes that
+  /// differ only in colour share one in a batch, their colours in its
+  /// vertices.
+  final Map<Object, GpuMaterial> _white = {};
+
+  /// What [material] is batched under: a shared white one when it has no
+  /// texture (its colour then goes in the vertices), else itself.
+  GpuMaterial _shared(GpuMaterial material, Graphics3DSceneRenderer r) {
+    final d = material.data;
+    if (d.baseColorTexture != null ||
+        d.metallicRoughnessTexture != null ||
+        d.normalTexture != null ||
+        d.occlusionTexture != null ||
+        d.emissiveTexture != null ||
+        d.layered ||
+        d.alphaMode == AlphaMode.mask) {
+      return material;
+    }
+    final key = (
+      d.metallic,
+      d.roughness,
+      d.emissive,
+      d.emissiveStrength,
+      d.alphaMode,
+      d.doubleSided,
+      d.unlit,
+      d.uvMode,
+    );
+    return _white[key] ??= r.renderer.uploader.material(
+      Material3DData(
+        name: 'batch',
+        metallic: d.metallic,
+        roughness: d.roughness,
+        emissive: d.emissive,
+        emissiveStrength: d.emissiveStrength,
+        alphaMode: d.alphaMode,
+        alphaCutoff: d.alphaCutoff,
+        doubleSided: d.doubleSided,
+        unlit: d.unlit,
+        uvMode: d.uvMode,
+      ),
+    );
+  }
+
+  void update(Graphics3DSceneRenderer r) {
+    if (!r.staticBatching) {
+      if (cells.isNotEmpty) clear(r);
+      return;
+    }
+    final size = r.staticBatchCell <= 0 ? 16.0 : r.staticBatchCell;
+    final centre = Vector3.zero();
+    for (final p in r._shapeProxies) {
+      final i = p.instance;
+      _CellKey? key;
+      if (i != null &&
+          p.still >= r.staticBatchFrames &&
+          i.visible &&
+          !i.shadowOnly &&
+          i.layer == MeshLayer.world &&
+          i.primitive.data != null &&
+          i.material.data.alphaMode != AlphaMode.blend) {
+        i.bounds.centerInto(centre);
+        key = (_shared(i.material, r), i.castShadows, (centre.x / size).floor(), (centre.z / size).floor());
+      }
+      final was = p.batch;
+      if (was != null && (key == null || was.key != key)) {
+        was
+          ..shapes.remove(p)
+          ..dirty = true;
+        p.batch = null;
+      }
+      if (key != null && p.batch == null) {
+        final cell = cells.putIfAbsent(key, () => _BatchCell(key!));
+        cell
+          ..shapes.add(p)
+          ..dirty = true;
+        p.batch = cell;
+      }
+    }
+    members = 0;
+    final empty = <_CellKey>[];
+    for (final cell in cells.values) {
+      if (cell.shapes.isEmpty) {
+        empty.add(cell.key);
+        continue;
+      }
+      if (cell.dirty) _make(cell, r);
+      members += cell.shapes.length;
+      // the batch draws them
+      for (final p in cell.shapes) {
+        p.instance?.visible = false;
+      }
+    }
+    for (final key in empty) {
+      final cell = cells.remove(key)!;
+      final i = cell.instance;
+      if (i != null) r.scene.instances.remove(i);
+    }
+  }
+
+  /// [cell]'s shapes as one mesh, in world space: positions, normals and
+  /// tangents turned by each one's transform (a mirrored one's triangles
+  /// turned round), its texture coordinates and colours as they were.
+  void _make(_BatchCell cell, Graphics3DSceneRenderer r) {
+    cell.dirty = false;
+    var vertexCount = 0, indexCount = 0;
+    var tangents = true;
+    for (final p in cell.shapes) {
+      final d = p.instance!.primitive.data!;
+      vertexCount += d.vertexCount;
+      indexCount += d.indices.length;
+      tangents = tangents && d.hasTangents;
+    }
+    final vertices = Float32List(vertexCount * kVertexFloats);
+    final indices = Uint32List(indexCount);
+    final tinted = _white.containsValue(cell.key.$1);
+    final bounds = Aabb3()..setEmpty();
+    var vo = 0, io = 0;
+    final m = Matrix4.zero(), n = Matrix4.zero();
+    for (final p in cell.shapes) {
+      final instance = p.instance!;
+      final d = instance.primitive.data!;
+      m.setFrom(instance.world);
+      // normals by the inverse transpose
+      n.setFrom(m);
+      n.invert();
+      n.transpose();
+      final ms = m.storage, ns = n.storage;
+      final mirrored = m.determinant() < 0;
+      final base = vo;
+      // its colour, when the batch draws it with a shared white material
+      final tint = tinted ? instance.material.data.baseColor : (1.0, 1.0, 1.0, 1.0);
+      final src = d.vertices;
+      for (var v = 0; v < d.vertexCount; v++) {
+        final si = v * kVertexFloats, di = vo * kVertexFloats;
+        final x = src[si], y = src[si + 1], z = src[si + 2];
+        final wx = ms[0] * x + ms[4] * y + ms[8] * z + ms[12];
+        final wy = ms[1] * x + ms[5] * y + ms[9] * z + ms[13];
+        final wz = ms[2] * x + ms[6] * y + ms[10] * z + ms[14];
+        vertices
+          ..[di] = wx
+          ..[di + 1] = wy
+          ..[di + 2] = wz;
+        bounds.addXYZ(wx, wy, wz);
+        final nx = src[si + 3], ny = src[si + 4], nz = src[si + 5];
+        var ax = ns[0] * nx + ns[4] * ny + ns[8] * nz;
+        var ay = ns[1] * nx + ns[5] * ny + ns[9] * nz;
+        var az = ns[2] * nx + ns[6] * ny + ns[10] * nz;
+        var l = math.sqrt(ax * ax + ay * ay + az * az);
+        if (l > 0) {
+          ax /= l;
+          ay /= l;
+          az /= l;
+        }
+        vertices
+          ..[di + 3] = ax
+          ..[di + 4] = ay
+          ..[di + 5] = az;
+        final tx = src[si + 6], ty = src[si + 7], tz = src[si + 8];
+        var bx = ms[0] * tx + ms[4] * ty + ms[8] * tz;
+        var by = ms[1] * tx + ms[5] * ty + ms[9] * tz;
+        var bz = ms[2] * tx + ms[6] * ty + ms[10] * tz;
+        l = math.sqrt(bx * bx + by * by + bz * bz);
+        if (l > 0) {
+          bx /= l;
+          by /= l;
+          bz /= l;
+        }
+        vertices
+          ..[di + 6] = bx
+          ..[di + 7] = by
+          ..[di + 8] = bz
+          ..[di + 9] = mirrored ? -src[si + 9] : src[si + 9];
+        vertices
+          ..[di + 10] = src[si + 10]
+          ..[di + 11] = src[si + 11]
+          ..[di + 12] = src[si + 12] * tint.$1
+          ..[di + 13] = src[si + 13] * tint.$2
+          ..[di + 14] = src[si + 14] * tint.$3
+          ..[di + 15] = src[si + 15] * tint.$4;
+        vo++;
+      }
+      final idx = d.indices;
+      for (var t = 0; t + 2 < idx.length; t += 3) {
+        indices[io] = base + idx[t];
+        // a mirror turns the winding round: turn it back
+        indices[io + 1] = base + (mirrored ? idx[t + 2] : idx[t + 1]);
+        indices[io + 2] = base + (mirrored ? idx[t + 1] : idx[t + 2]);
+        io += 3;
+      }
+    }
+    final primitive = r.renderer.uploader.uploadPrimitive(
+      PrimitiveData(
+        vertices: vertices,
+        indices: indices,
+        material: 0,
+        bounds: bounds,
+        hasTangents: tangents,
+      ),
+    );
+    final (material, shadows, _, _) = cell.key;
+    var instance = cell.instance;
+    if (instance == null) {
+      instance = cell.instance = MeshInstance(primitive, material, Matrix4.identity())..lod = LodGroup();
+      r.scene.instances.add(instance);
+    } else {
+      instance.primitive = primitive;
+    }
+    instance
+      ..castShadows = shadows
+      ..markMoved();
+  }
+
+  /// After the scene was built again: the batches back in it, without the
+  /// shapes that went.
+  void afterRebuild(Graphics3DSceneRenderer r) {
+    final alive = r._shapeProxies.toSet();
+    for (final cell in cells.values) {
+      final gone = cell.shapes.where((p) => !alive.contains(p)).toList();
+      if (gone.isNotEmpty) {
+        cell.shapes.removeAll(gone);
+        cell.dirty = true;
+      }
+      final i = cell.instance;
+      if (i != null && !r.scene.instances.contains(i)) r.scene.instances.add(i);
+    }
+  }
+
+  /// Every batch gone: each shape draws on its own again.
+  void clear(Graphics3DSceneRenderer r) {
+    for (final cell in cells.values) {
+      for (final p in cell.shapes) {
+        p.batch = null;
+      }
+      final i = cell.instance;
+      if (i != null) r.scene.instances.remove(i);
+    }
+    cells.clear();
+    members = 0;
+  }
 }
 
 /// An sRGB colour as linear RGB, worked out again only when the colour

@@ -1,4 +1,5 @@
-import 'package:just_dart/just_dart.dart' show Matrix4;
+import 'package:just_dart/just_dart.dart' show Aabb3, Matrix4;
+import 'package:just_graphics_engine/assets.dart' show ModelLodInfo;
 import 'package:just_graphics_engine/renderer.dart';
 
 import '../../ecs/ecs.dart';
@@ -14,6 +15,7 @@ final class RenderProviderContext {
     required this.uploader,
     required this.models,
     required this.shapes,
+    this.impostorOf,
   });
 
   /// Makes meshes and materials on the renderer's device.
@@ -24,6 +26,16 @@ final class RenderProviderContext {
 
   /// The shapes' meshes and materials, to share one.
   final Graphics3DShapes shapes;
+
+  /// The impostor of a model (the key), made of its parts (each a
+  /// primitive, its material and where it is in the model): asked once, its
+  /// pictures taken on the GPU at the start of the next frame
+  /// (`Renderer3D.impostorOf`). Null where impostors cannot be made.
+  final ImpostorSlot Function(
+    Object key,
+    List<(GpuPrimitive, GpuMaterial, Matrix4)> parts,
+  )?
+  impostorOf;
 }
 
 /// What a [RenderProvider] hands the renderer for one entity: meshes and
@@ -31,40 +43,92 @@ final class RenderProviderContext {
 /// the entity.
 final class RenderProviderOutput {
   final List<(GpuPrimitive, GpuMaterial, Matrix4, bool)> _meshes = [];
+  final List<ProvidedLod?> _meshLods = [];
   final List<(GpuPrimitive, GpuMaterial, List<Matrix4>, double, bool)>
   _batches = [];
+  final List<BatchLod?> _batchLods = [];
+  final List<Aabb3?> _batchBounds = [];
 
   /// Draws [primitive] in [material] at [local] (entity from mesh; the
-  /// entity's origin when null).
+  /// entity's origin when null). With [lod], it is drawn at the level its
+  /// size on screen picks (its primitive's `lods`), on its own: a piece of
+  /// ground near the camera fine, one far off coarse. The entity's
+  /// `Lod3DComponent` (a bias, a level forced, distances) applies to it too.
   void addMesh(
     GpuPrimitive primitive,
     GpuMaterial material, {
     Matrix4? local,
     bool castShadows = true,
-  }) => _meshes.add((
-    primitive,
-    material,
-    local ?? Matrix4.identity(),
-    castShadows,
-  ));
+    ProvidedLod? lod,
+  }) {
+    _meshes.add((primitive, material, local ?? Matrix4.identity(), castShadows));
+    _meshLods.add(lod);
+  }
 
   /// Draws [primitive] in [material] once at each of [locals] (entity from
   /// copy), in one call: grass, posts, tiles. Not drawn beyond
   /// [maxDistance] metres from the camera.
+  ///
+  /// With [lod], each copy is drawn at its own level of detail (the
+  /// primitive's `lods`, or an impostor), cross-fading into the next and
+  /// fading out before [maxDistance] rather than popping (see [BatchLod]).
+  /// [bounds]: what one copy takes up in its own space, when it is not
+  /// [primitive]'s (an impostor's batch: its model's).
   void addBatch(
     GpuPrimitive primitive,
     GpuMaterial material,
     List<Matrix4> locals, {
     double maxDistance = double.infinity,
     bool castShadows = true,
-  }) => _batches.add((primitive, material, locals, maxDistance, castShadows));
+    BatchLod? lod,
+    Aabb3? bounds,
+  }) {
+    _batches.add((primitive, material, locals, maxDistance, castShadows));
+    _batchLods.add(lod);
+    _batchBounds.add(bounds);
+  }
 
   /// The meshes added: primitive, material, placement, shadows.
   List<(GpuPrimitive, GpuMaterial, Matrix4, bool)> get meshes => _meshes;
 
+  /// Each mesh's levels of detail ([meshes]' order), null where it has none.
+  List<ProvidedLod?> get meshLods => _meshLods;
+
   /// The batches added: primitive, material, placements, reach, shadows.
   List<(GpuPrimitive, GpuMaterial, List<Matrix4>, double, bool)> get batches =>
       _batches;
+
+  /// Each batch's levels of detail ([batches]' order), null where it has
+  /// none.
+  List<BatchLod?> get batchLods => _batchLods;
+
+  /// Each batch's copy bounds ([batches]' order), null where they are its
+  /// primitive's.
+  List<Aabb3?> get batchBounds => _batchBounds;
+}
+
+/// How a mesh a [RenderProvider] draws changes with distance: its levels
+/// (its primitive's `lods`, as `GpuPrimitive.atLevel` gives them), and when
+/// each is drawn ([info]).
+final class ProvidedLod {
+  /// Levels drawn as [info] says.
+  const ProvidedLod(
+    this.info, {
+    this.shadowLevelOffset = 1,
+    this.cullScreenSize,
+  });
+
+  /// Below what screen size each level after the first is drawn, the
+  /// transition, how long a fade takes.
+  final ModelLodInfo info;
+
+  /// How many levels coarser its shadow is drawn: 0 for ground, whose
+  /// shadow must lie on itself.
+  final int shadowLevelOffset;
+
+  /// Below this screen size it is not drawn; 0 never, null the info's (or
+  /// the renderer's).
+  final double? cullScreenSize;
 }
 
 /// Turns a component the renderer does not know — a terrain, a scatter of

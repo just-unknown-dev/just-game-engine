@@ -9,6 +9,7 @@ import 'package:just_graphics_engine/assets.dart';
 import 'package:just_graphics_engine/renderer.dart';
 
 import '../../ecs/ecs.dart';
+import 'lod_3d_component.dart';
 import 'model_components.dart';
 import 'graphics_3d_models.dart';
 import 'pose_layers.dart';
@@ -215,6 +216,7 @@ bool samplePlayer(
   double alpha = 1,
   bool skipUnchanged = false,
   Matrix4? modelRoot,
+  bool modifiers = true,
 }) {
   final blending = player.isBlending;
   final clip = blending ? null : model.clips[player.playingClip];
@@ -230,8 +232,8 @@ bool samplePlayer(
   // Layers move on their own clocks, and modifiers follow what they aim at:
   // a pose with either is always worked out.
   // A pose a modifier changed last time is worked out again once it stops.
-  final modifiers = player.modifiers;
-  final modifying = modifiers != null && modifiers.isActive;
+  final stack = player.modifiers;
+  final modifying = modifiers && stack != null && stack.isActive;
   final wasModified = scratch._modified;
   scratch._modified = modifying;
   final changed =
@@ -262,7 +264,7 @@ bool samplePlayer(
   }
   _overLayers(player, model, pose, scratch, alpha);
   if (modifying) {
-    modifiers.apply(scratch._contextFor(model)..begin(pose, modelRoot, alpha));
+    stack.apply(scratch._contextFor(model)..begin(pose, modelRoot, alpha));
   }
   return true;
 }
@@ -866,6 +868,17 @@ final class Animation3DSystem extends System {
   /// previous pose when something captured one in the update (as the
   /// renderer draws it), else from where it is.
   void _pose(_SocketParent p, Entity parent, TransformComponent transform) {
+    // A far (or unseen) character's sockets ride its last pose, where it
+    // stands now: its pose is worked out only as often as its Level of
+    // Detail says.
+    final lod = parent.getComponent<Lod3DComponent>();
+    if (lod != null && p.posedAt >= 0 && !lod.samplesAt(_updates, parent.id.hashCode & 15)) {
+      p.captures = transform.captureCount;
+      transform.localToWorldInto(p.world);
+      p.previousWorld.setFrom(p.world);
+      p.previousNodes.setAll(0, p.posed.nodeMatrices);
+      return;
+    }
     debugPoses++;
     final count = transform.captureCount;
     final fresh = count != p.captures && p.posedAt == _updates - 1;
@@ -891,6 +904,7 @@ final class Animation3DSystem extends System {
         posed.pose,
         p.scratch,
         alpha: 0,
+        modifiers: lod?.modifiersOn ?? true,
         modelRoot: _modelRoot
           ..setFrom(p.previousWorld)
           ..multiply(gltfToEngine),
@@ -906,6 +920,7 @@ final class Animation3DSystem extends System {
         modelRoot: _modelRoot
           ..setFrom(p.world)
           ..multiply(gltfToEngine),
+        modifiers: lod?.modifiersOn ?? true,
       );
     } else {
       posed.pose.setRest(model.data);

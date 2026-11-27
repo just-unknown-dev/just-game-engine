@@ -4,6 +4,7 @@ import 'package:just_dart/just_dart.dart' show Aabb3;
 
 import '../../ecs/ecs.dart';
 import '../../foundation/dimensions.dart';
+import 'lod_3d_component.dart';
 import 'model_components.dart';
 
 /// How the 3-D model components (models, animation players, sockets) are
@@ -183,8 +184,148 @@ abstract final class Graphics3DDefinitions {
         ],
       );
 
+  /// [Lod3DComponent].
+  static ComponentDefinition<Lod3DComponent> get lod =>
+      ComponentDefinition<Lod3DComponent>(
+        type: 'Lod3DComponent',
+        id: 'lod_3d_2c6a9e41',
+        create: Lod3DComponent.new,
+        hints: const ComponentHints(
+          dimensions: Dimensions.threeD,
+          name: 'Level of Detail',
+          group: '3D',
+          description:
+              "How this entity's model is drawn at a distance: its levels of "
+              'detail (built from its import settings) picked by how big it '
+              'looks, a bias, a level forced, a cross-fade or a pop, culled '
+              'when too small or too far, its shadow coarser or gone, and a '
+              "far character's pose worked out less often.",
+          icon: Icons.filter_tilt_shift,
+          accentColor: Color(0xFF26A69A),
+          fields: {
+            'bias': FieldHint(
+              label: 'Bias',
+              description: '2 keeps detail twice as far; 0.5 halves it.',
+              scrub: ScrubHint(step: 0.05, fractionDigits: 2, suffix: 'x'),
+            ),
+            'forceLevel': FieldHint(label: 'Force level', description: '-1 picks by size.'),
+            'transition': FieldHint(label: 'Transition'),
+            'cullScreenSize': FieldHint(
+              label: 'Cull below',
+              description: 'Screen height share; -1 as the model says, 0 never.',
+              scrub: ScrubHint(step: 0.001, fractionDigits: 3),
+            ),
+            'drawDistance': FieldHint(
+              label: 'Draw distance',
+              description: '0 for no limit.',
+              scrub: ScrubHint(step: 1, fractionDigits: 0, suffix: 'm'),
+            ),
+            'shadowDistance': FieldHint(
+              label: 'Shadow distance',
+              description: '0 for no limit.',
+              scrub: ScrubHint(step: 1, fractionDigits: 0, suffix: 'm'),
+            ),
+            'shadowLevelOffset': FieldHint(label: 'Shadow levels coarser'),
+            'animationLod': FieldHint(
+              label: 'Animation LOD',
+              description: 'Pose worked out less often when small, not off screen.',
+            ),
+            'fullRateScreenSize': FieldHint(
+              label: 'Every frame above',
+              scrub: ScrubHint(step: 0.01, fractionDigits: 2),
+            ),
+            'halfRateScreenSize': FieldHint(
+              label: 'Every 2nd above',
+              description: 'Smaller: every 4th frame.',
+              scrub: ScrubHint(step: 0.01, fractionDigits: 2),
+            ),
+            'modifierScreenSize': FieldHint(
+              label: 'IK above',
+              description: 'Smaller: no IK, look-at, foot placement or springs.',
+              scrub: ScrubHint(step: 0.01, fractionDigits: 2),
+            ),
+            'animateOffscreen': FieldHint(label: 'Animate off screen'),
+          },
+        ),
+        fields: [
+          _decimal('bias', (c) => (c as Lod3DComponent).bias, (c, v) => (c as Lod3DComponent).bias = v, min: 0),
+          FieldDefinition(
+            name: 'forceLevel',
+            kind: FieldTypes.integer,
+            read: (c) => (c as Lod3DComponent).forceLevel,
+            write: (c, v) => (c as Lod3DComponent).forceLevel = (v as num).toInt(),
+            min: -1,
+          ),
+          FieldDefinition(
+            name: 'transition',
+            kind: const EnumFieldType(
+              LodTransitionMode.values,
+              fallback: LodTransitionMode.model,
+              id: 'graphics.lodTransition',
+            ),
+            read: (c) => (c as Lod3DComponent).transition,
+            write: (c, v) => (c as Lod3DComponent).transition = v as LodTransitionMode,
+          ),
+          _decimal(
+            'cullScreenSize',
+            (c) => (c as Lod3DComponent).cullScreenSize,
+            (c, v) => (c as Lod3DComponent).cullScreenSize = v,
+            min: -1,
+          ),
+          _decimal(
+            'drawDistance',
+            (c) => (c as Lod3DComponent).drawDistance,
+            (c, v) => (c as Lod3DComponent).drawDistance = v,
+            min: 0,
+          ),
+          _decimal(
+            'shadowDistance',
+            (c) => (c as Lod3DComponent).shadowDistance,
+            (c, v) => (c as Lod3DComponent).shadowDistance = v,
+            min: 0,
+          ),
+          FieldDefinition(
+            name: 'shadowLevelOffset',
+            kind: FieldTypes.integer,
+            read: (c) => (c as Lod3DComponent).shadowLevelOffset,
+            write: (c, v) => (c as Lod3DComponent).shadowLevelOffset = (v as num).toInt(),
+            min: 0,
+          ),
+          FieldDefinition(
+            name: 'animationLod',
+            kind: FieldTypes.boolean,
+            read: (c) => (c as Lod3DComponent).animationLod,
+            write: (c, v) => (c as Lod3DComponent).animationLod = v as bool,
+          ),
+          _decimal(
+            'fullRateScreenSize',
+            (c) => (c as Lod3DComponent).fullRateScreenSize,
+            (c, v) => (c as Lod3DComponent).fullRateScreenSize = v,
+            min: 0,
+          ),
+          _decimal(
+            'halfRateScreenSize',
+            (c) => (c as Lod3DComponent).halfRateScreenSize,
+            (c, v) => (c as Lod3DComponent).halfRateScreenSize = v,
+            min: 0,
+          ),
+          _decimal(
+            'modifierScreenSize',
+            (c) => (c as Lod3DComponent).modifierScreenSize,
+            (c, v) => (c as Lod3DComponent).modifierScreenSize = v,
+            min: 0,
+          ),
+          FieldDefinition(
+            name: 'animateOffscreen',
+            kind: FieldTypes.boolean,
+            read: (c) => (c as Lod3DComponent).animateOffscreen,
+            write: (c, v) => (c as Lod3DComponent).animateOffscreen = v as bool,
+          ),
+        ],
+      );
+
   /// Every model component.
-  static List<ComponentDefinition> get all => [model, animationPlayer, socket];
+  static List<ComponentDefinition> get all => [model, animationPlayer, socket, lod];
 
   static FieldDefinition _decimal(
     String name,
