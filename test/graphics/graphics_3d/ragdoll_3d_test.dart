@@ -131,6 +131,34 @@ void main() {
     );
   });
 
+  test('a limp figure destroyed takes its ragdoll out of physics', () async {
+    await start();
+    final ragdoll = Ragdoll3DComponent();
+    final entity = figure(ragdoll);
+    steps(2);
+    final physics = engine.physics3D!.world as FakePhysics3DWorld;
+    ragdoll.goLimp(impulse: Vector3(0, 0, 200), bone: 'chest');
+    steps(3);
+    expect(physics.ragdolls, hasLength(1));
+    engine.world.destroyEntity(entity);
+    steps(1);
+    expect(physics.ragdolls, isEmpty, reason: 'gone with its figure');
+  });
+
+  test('a ragdoll taken off a limp figure leaves physics', () async {
+    await start();
+    final ragdoll = Ragdoll3DComponent();
+    final entity = figure(ragdoll)..addComponent(LookAt3DComponent());
+    steps(2);
+    final physics = engine.physics3D!.world as FakePhysics3DWorld;
+    ragdoll.goLimp();
+    steps(3);
+    expect(physics.ragdolls, hasLength(1));
+    entity.removeComponent<Ragdoll3DComponent>();
+    steps(1);
+    expect(physics.ragdolls, isEmpty, reason: 'its stack stays, for the look-at');
+  });
+
   test('without 3-D physics nothing goes limp', () async {
     await start(physics: false);
     final ragdoll = Ragdoll3DComponent();

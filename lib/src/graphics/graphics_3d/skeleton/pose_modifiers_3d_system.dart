@@ -100,9 +100,11 @@ final class PoseModifiers3DSystem extends System {
         }
       }
     }
-    // Models that lost their IK: their stacks go.
+    // Models that lost their IK — destroyed, say: their stacks go, and a
+    // ragdoll one lay in leaves the physics world with them.
     for (final MapEntry(key: owner, value: o) in _owners.entries) {
       if (found.containsKey(owner)) continue;
+      _freeRagdolls(o.stack.modifiers);
       final player = owner.isAlive
           ? owner.getComponent<AnimationPlayerComponent>()
           : null;
@@ -114,6 +116,11 @@ final class PoseModifiers3DSystem extends System {
     for (final MapEntry(key: owner, value: parts) in found.entries) {
       final o = _owners.putIfAbsent(owner, _Owner.new)..parts = parts;
       final modifiers = [for (final (c, _) in parts) _modifierOf(c)];
+      // a Ragdoll3DComponent taken off a limp model: its ragdoll too
+      _freeRagdolls([
+        for (final m in o.stack.modifiers)
+          if (!modifiers.contains(m)) m,
+      ]);
       o.stack.modifiers
         ..clear()
         ..addAll(
@@ -668,8 +675,23 @@ final class PoseModifiers3DSystem extends System {
     }
   }
 
+  /// Takes the ragdolls [modifiers] made out of the physics world: their
+  /// models went, or stopped being ragdolls.
+  void _freeRagdolls(Iterable<Object> modifiers) {
+    for (final m in modifiers) {
+      if (m is! Ragdoll3DModifier || m.ragdoll == 0) continue;
+      world.context.ragdolls3D?.destroy(m.ragdoll);
+      m
+        ..ragdoll = 0
+        ..phase = RagdollPhase3D.idle;
+    }
+  }
+
   @override
   void dispose() {
+    for (final o in _owners.values) {
+      _freeRagdolls(o.stack.modifiers);
+    }
     for (final MapEntry(key: owner, value: o) in _owners.entries) {
       if (!owner.isAlive) continue;
       final player = owner.getComponent<AnimationPlayerComponent>();
