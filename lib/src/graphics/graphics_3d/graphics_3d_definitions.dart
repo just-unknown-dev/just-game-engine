@@ -453,6 +453,7 @@ abstract final class Graphics3DDefinitions {
           scrub: ScrubHint(step: 0.05, fractionDigits: 2, suffix: 's'),
         ),
         'clusters': FieldHint(label: 'Clusters', editable: false),
+        'cellHashes': FieldHint(label: 'Cells', editable: false, visible: false),
       },
     ),
     fields: [
@@ -482,6 +483,15 @@ abstract final class Graphics3DDefinitions {
         read: (c) => [for (final i in (c as Hlod3DComponent).clusters) i.toJson()],
         write: (c, v) => (c as Hlod3DComponent).clusters = [
           for (final m in (v as List? ?? const [])) HlodClusterInfo.fromJson((m as Map).cast<String, dynamic>()),
+        ],
+      ),
+      FieldDefinition(
+        name: 'cellHashes',
+        kind: FieldTypes.list,
+        read: (c) => [for (final (x, z, h) in (c as Hlod3DComponent).cellHashes) [x, z, h]],
+        write: (c, v) => (c as Hlod3DComponent).cellHashes = [
+          for (final t in (v as List? ?? const []))
+            if (t is List && t.length == 3) ((t[0] as num).toInt(), (t[1] as num).toInt(), (t[2] as num).toInt()),
         ],
       ),
     ],

@@ -1,6 +1,7 @@
+import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show compute, debugPrint;
 import 'package:flutter/services.dart' show AssetBundle, AssetManifest;
 import 'package:just_dart/just_dart.dart'
     show Aabb3, Matrix4Transforms, Vector3;
@@ -55,7 +56,9 @@ final class Graphics3DModels {
   /// [listeners] now and as it arrives, and [reloadListeners] once it has.
   /// Nothing happens for a path never asked for.
   void reload(String path) {
-    if (_entries.remove(path) == null) return;
+    final old = _entries.remove(path);
+    if (old == null) return;
+    _forget(old);
     _reloading.add(path);
     _notify(path);
     // Read now, not when next drawn: what was made from the old file waits
@@ -74,7 +77,7 @@ final class Graphics3DModels {
         if (!kept.contains(key) && value.isSettled) key,
     ];
     for (final path in gone) {
-      _entries.remove(path);
+      _forget(_entries.remove(path));
       _notify(path);
     }
     return gone.length;
@@ -83,6 +86,59 @@ final class Graphics3DModels {
   /// Lets go of every model that has loaded (or failed to), as
   /// [retainOnly] with nothing kept.
   void clear() => retainOnly(const <String>{});
+
+  // ── A memory budget ──
+
+  final Stopwatch _clock = Stopwatch()..start();
+
+  /// How many bytes of models ([GpuModel.memoryBytes]) may stay loaded:
+  /// past it, [trim] lets go of models nothing draws, those unused longest
+  /// first (one asked for again loads again) — what a streamed level's
+  /// cells left behind as the player moved on. Null (the default): no
+  /// limit; what nothing draws stays until [retainOnly].
+  int? budgetBytes;
+
+  /// Models let go of by [trim] so far.
+  int evicted = 0;
+
+  /// About how many bytes the loaded models hold.
+  int get memoryBytes {
+    var n = 0;
+    for (final e in _entries.values) {
+      n += e.model?.memoryBytes ?? 0;
+    }
+    return n;
+  }
+
+  /// Marks the models at [used] as drawn now, then — over [budgetBytes] —
+  /// lets go of models not in [used], unused longest first, until what is
+  /// loaded fits. A model that loaded or was drawn within [keepMs] stays
+  /// (one read ahead for what is about to be made). Returns how many went.
+  /// The scene renderer calls it about once a second.
+  int trim(Set<String> used, {int keepMs = 3000}) {
+    final now = _clock.elapsedMilliseconds;
+    for (final path in used) {
+      _entries[path]?.lastUsedMs = now;
+    }
+    final budget = budgetBytes;
+    if (budget == null) return 0;
+    var total = memoryBytes;
+    if (total <= budget) return 0;
+    final idle = [
+      for (final MapEntry(:key, :value) in _entries.entries)
+        if (!used.contains(key) && value.model != null && now - value.lastUsedMs > keepMs) (key, value),
+    ]..sort((a, b) => a.$2.lastUsedMs.compareTo(b.$2.lastUsedMs));
+    var gone = 0;
+    for (final (path, entry) in idle) {
+      if (total <= budget) break;
+      total -= entry.model!.memoryBytes;
+      _forget(_entries.remove(path));
+      _notify(path);
+      gone++;
+    }
+    evicted += gone;
+    return gone;
+  }
 
   /// Every path asked for so far.
   Iterable<String> get paths => _entries.keys;
@@ -115,7 +171,9 @@ final class Graphics3DModels {
       bool current() => identical(_entries[path], entry);
       entry.future = _load(path).then(
         (model) {
-          entry.model = model;
+          entry
+            ..model = model
+            ..lastUsedMs = _clock.elapsedMilliseconds;
           if (!current()) return model;
           _notify(path);
           if (_reloading.remove(path)) {
@@ -141,24 +199,56 @@ final class Graphics3DModels {
   Future<GpuModel> _load(String path) async {
     // A cooked model itself (an HLOD's proxies).
     if (path.toLowerCase().endsWith(ModelImportSettings.cookedExtension)) {
-      return uploader.upload(CookedModel.read(await _read(path), name: path));
+      return uploader.upload(
+        await _decodeCooked(await _read(path), path),
+        reload: _again(() async => _decodeCooked(await _read(path), path)),
+      );
     }
     // A cooked copy beside the file wins: nothing to parse or decode.
     final cooked = await _readCooked(path);
     if (cooked != null) {
-      return uploader.upload(CookedModel.read(cooked, name: path));
+      return uploader.upload(
+        await _decodeCooked(cooked, path),
+        reload: _again(() async => _decodeCooked((await _readCooked(path))!, path)),
+      );
     }
-    final bytes = await _read(path);
     final folder = path.contains('/')
         ? path.substring(0, path.lastIndexOf('/') + 1)
         : '';
-    final data = await loadModelData(
-      bytes,
+    Future<ModelData> parse() async => loadModelData(
+      await _read(path),
       name: path,
       fetch: (uri) => _read('$folder$uri'),
     );
-    return uploader.upload(data);
+    return uploader.upload(await parse(), reload: _again(parse));
   }
+
+  /// [read] made the model's loader for its streamed textures' big levels
+  /// (`TextureStreaming`): one read shared by the textures that ask within
+  /// two seconds of each other.
+  static Future<ModelData?> Function() _again(Future<ModelData> Function() read) {
+    Future<ModelData?>? last;
+    Timer? forget;
+    return () {
+      final made = last ??= read().then<ModelData?>((d) => d, onError: (Object _) => null);
+      forget?.cancel();
+      forget = Timer(const Duration(seconds: 2), () => last = null);
+      return made;
+    };
+  }
+
+  /// [entry]'s model, let go of: its textures stream no more.
+  void _forget(_Entry? entry) {
+    final model = entry?.model;
+    if (model != null) uploader.streaming?.removeModel(model);
+  }
+
+  /// [bytes] (a cooked model) read: a big one on another isolate, so a
+  /// level streaming it in does not stall a frame.
+  static Future<ModelData> _decodeCooked(Uint8List bytes, String name) =>
+      bytes.length < 256 * 1024 ? Future.value(CookedModel.read(bytes, name: name)) : compute(_readCookedModel, (bytes, name));
+
+  static ModelData _readCookedModel((Uint8List, String) job) => CookedModel.read(job.$1, name: job.$2);
 
   Future<Uint8List?> _readCooked(String path) async {
     if (path.toLowerCase().endsWith(ModelImportSettings.cookedExtension)) {
@@ -230,6 +320,9 @@ final class _Entry {
   late Future<GpuModel> future;
   GpuModel? model;
   Object? error;
+
+  /// When it was last drawn (or loaded), on the models' clock.
+  int lastUsedMs = 0;
 
   /// Whether its load is over: loaded, or failed.
   bool get isSettled => model != null || error != null;

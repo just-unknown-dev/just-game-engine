@@ -142,6 +142,7 @@ export 'src/skeleton/skeleton.dart';
 export 'src/gameplay/gameplay.dart';
 export 'src/navigation/navigation.dart';
 export 'src/scenes/scenes.dart';
+export 'src/streaming/streaming.dart';
 
 // Math - the vector, quaternion, matrix and volume types the engine's own
 // signatures use, from just_dart (Quadtree and the rest: import just_dart).

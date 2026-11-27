@@ -1,6 +1,8 @@
 /// The engine's standard systems, added in one call.
 library;
 
+import 'package:just_dart/just_dart.dart' show Vector3;
+
 import 'engine.dart';
 import '../interfaces/game_camera.dart';
 import '../ecs/ecs.dart';
@@ -16,6 +18,8 @@ import '../skeleton2d/skeleton_2d_system.dart';
 import '../physics/physics_2d/physics_2d_system.dart';
 import '../parallax/parallax_render_system.dart';
 import '../graphics/graphics_2d/render_system.dart';
+import '../graphics/graphics_3d/graphics_3d_models.dart' show ContextGraphics3DModels;
+import '../streaming/world_streaming_system.dart';
 
 /// One of the engine's standard sets of systems; see [registerDefaultSystems].
 enum DefaultSystem {
@@ -60,6 +64,10 @@ enum DefaultSystem {
   /// The camera systems ([registerCameraSystems]): target groups, triggers
   /// and the brain.
   cameras,
+
+  /// `WorldStreamingSystem`: a streamed level's cells loaded and unloaded
+  /// around the player (or the camera), their models read first.
+  streaming,
 }
 
 /// Sets of [DefaultSystem]s.
@@ -78,6 +86,7 @@ abstract final class DefaultSystems {
     DefaultSystem.skeletons2D,
     DefaultSystem.mapCollision,
     DefaultSystem.cameras,
+    DefaultSystem.streaming,
   };
 
   /// [all] but what draws and plays: a server, a simulation, a test.
@@ -92,6 +101,7 @@ abstract final class DefaultSystems {
     DefaultSystem.skeletons2D,
     DefaultSystem.mapCollision,
     DefaultSystem.cameras,
+    DefaultSystem.streaming,
   };
 }
 
@@ -123,6 +133,20 @@ void registerDefaultSystems(
   add(DefaultSystem.input, () => InputSystem(engine.input, maps: inputMaps));
   add(DefaultSystem.physics, () => Physics2DSystem(engine.physics));
   add(DefaultSystem.movement, MovementSystem.new);
+  add(
+    DefaultSystem.streaming,
+    () => WorldStreamingSystem(
+      camera: () {
+        final c = engine.rendering.camera;
+        return Vector3(c.position.dx, c.position.dy, c.z);
+      },
+      prefetch: (models) async {
+        final loader = world.context.graphics3DModels;
+        if (loader == null) return;
+        await Future.wait([for (final m in models) loader.load(m).then<void>((_) {}, onError: (_) {})]);
+      },
+    ),
+  );
   add(
     DefaultSystem.audio,
     () => AudioSystem(engine: engine.audio, camera: engine.camera.mainCamera),

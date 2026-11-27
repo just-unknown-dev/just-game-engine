@@ -79,8 +79,8 @@ extension Graphics3DSceneHlod on Graphics3DSceneRenderer {
     if (e.hasComponent<Hlod3DComponent>()) return false;
     final lod = e.getComponent<Lod3DComponent>();
     if (lod != null && !lod.hlod) return false;
-    final body = e.getComponent<RigidBody3DComponent>();
-    if (body != null && body.bodyType != Body3DType.static) return false;
+    // a body that moves (3-D physics says which)
+    if (e.world?.context.movingBodies3D?.moves(e) ?? false) return false;
     return true;
   }
 
@@ -122,6 +122,15 @@ extension Graphics3DSceneHlod on Graphics3DSceneRenderer {
       }
     }
     final model = c == null || !c.enabled || c.model.isEmpty ? null : models.get(c.model);
+    // A streamed level: cells not all loaded count as baked.
+    WorldStreamingComponent? streaming;
+    for (final archetype in world.queryArchetypes(const [WorldStreamingComponent])) {
+      if (archetype.length > 0) {
+        streaming = archetype.getColumn(WorldStreamingComponent)![0] as WorldStreamingComponent;
+        break;
+      }
+    }
+    final streamed = streaming?.state;
     final key = (
       identityHashCode(c),
       c?.enabled,
@@ -129,6 +138,7 @@ extension Graphics3DSceneHlod on Graphics3DSceneRenderer {
       identityHashCode(model),
       _structureVersion,
       _batches.version,
+      streamed?.version,
     );
     var dirty = key != _hlodKey;
     if (!dirty) {
@@ -153,6 +163,13 @@ extension Graphics3DSceneHlod on Graphics3DSceneRenderer {
     }
     final members = hlodMembers(cellSize: c.cellSize);
     final cells = cellHashes(members);
+    if (streamed != null) {
+      for (final (x, z, hash) in c.cellHashes) {
+        if (!streamed.settledAt((x + 0.5) * c.cellSize, (z + 0.5) * c.cellSize, streaming!.layers)) {
+          cells[(x, z)] = hash;
+        }
+      }
+    }
     final byCell = <(int, int), List<HlodMember>>{};
     for (final m in members) {
       (byCell[(m.cx, m.cz)] ??= []).add(m);

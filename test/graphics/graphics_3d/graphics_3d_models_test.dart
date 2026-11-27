@@ -68,6 +68,32 @@ void main() {
     );
   }
 
+  test('over its budget, the models nothing draws go, unused longest first', () async {
+    final paths = ['assets/a.glb', 'assets/b.glb', 'assets/c.glb', 'assets/d.glb'];
+    models = modelsOn(_LoggingBundle({for (final p in paths) p: cubeGlb()}));
+    for (final p in paths) {
+      await models.load(p);
+    }
+    final each = models.get(paths.first)!.memoryBytes;
+    expect(each, greaterThan(0));
+    expect(models.memoryBytes, each * 4);
+    expect(models.trim({paths[0]}, keepMs: 0), 0, reason: 'no budget: all stay');
+    // b and c drawn later than d: d goes first, then b
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    models.trim({paths[1]}, keepMs: 0);
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    models.trim({paths[2]}, keepMs: 0);
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    models.budgetBytes = each * 2;
+    expect(models.trim({paths[0]}, keepMs: 0), 2);
+    expect(models.paths.toSet(), {paths[0], paths[2]}, reason: 'a is drawn; c drawn last of the rest');
+    expect(models.evicted, 2);
+    expect(models.trim({paths[0]}, keepMs: 0), 0, reason: 'it fits now');
+    // one just drawn or loaded stays, over budget or not
+    models.budgetBytes = 0;
+    expect(models.trim({paths[0]}), 0, reason: 'c was drawn a moment ago');
+  });
+
   test('a cooked copy the manifest lists wins', () async {
     final bundle = _LoggingBundle({
       'AssetManifest.bin': _manifest([cubePath, cookedPath]),

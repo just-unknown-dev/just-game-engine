@@ -102,6 +102,22 @@ Future<void> loadFirstLevel(Engine engine) async {
 - `SceneLoader.loadString` and `SceneLoader.load` take JSON text or a decoded map.
 - Going to the next level: `engine.world.destroyAllEntities()`, load it, then `engine.releaseUnused()`, which lets go of the maps, tilesets, materials and 3-D models only the old level used.
 
+## Streaming a big level
+
+A level too big to load whole is built for streaming in the editor (Build Streaming, just_streaming_kit): an always-loaded part, `assets/streaming/<name>.world.json`, and cells. Load the part; `WorldStreamingSystem` (a default system) loads the cells around the player as the game runs, a few milliseconds a frame:
+
+```dart
+await SceneLoader.loadAsset(engine.world, StreamingBuild.worldPathFor('level_01'));
+engine.start();
+// behind a loading screen
+await WorldStreamingSystem.of(engine.world)!.store.loadAround(playerStart, fast: true);
+```
+
+- Cells load around `StreamingSourceComponent`s — the player, a vehicle — or the camera when there are none; small things within 160 m, big ones within 640 m (`WorldStreamingComponent.layers`). With HLOD built, the cells not loaded are drawn by their proxies.
+- `StreamingComponent.persist` keeps what the game did to an entity while its cell is unloaded; `store.toJson()` keeps it in a saved game.
+- `StreamingVolumeComponent` loads a scene of its own (an inside, a cave) while the player is in its box.
+- `Graphics3DModels.budgetBytes` lets go of models nothing draws past a budget; `Renderer3D.textureStreaming` reads textures' big mip levels only when they are seen up close. `StreamingKit.tune(engine)` sets both for the platform.
+
 ## Default systems
 
 `EngineConfig.defaultSystems` is empty unless you set it, so a world starts with no systems. Each `DefaultSystem` adds:

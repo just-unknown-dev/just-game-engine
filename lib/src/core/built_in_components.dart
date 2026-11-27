@@ -25,6 +25,7 @@ import '../rendering/rendering_definitions.dart';
 import '../graphics/graphics_2d/shapes/shape_2d_definitions.dart';
 import '../sprites/sprite_definitions.dart';
 import '../timeline/timeline_definitions.dart';
+import '../streaming/streaming_definitions.dart';
 
 /// Every component the engine's features define: sprites, shapes, 2-D
 /// physics, cameras, timelines, level maps, materials, lights, audio and
@@ -180,6 +181,7 @@ abstract final class BuiltInComponents {
     ...Lighting2DDefinitions.all,
     ...AnimationDefinitions.all,
     ...AudioDefinitions.all,
+    ...StreamingDefinitions.all,
   ];
 
   static List<ComponentCodec> get _ordered => [

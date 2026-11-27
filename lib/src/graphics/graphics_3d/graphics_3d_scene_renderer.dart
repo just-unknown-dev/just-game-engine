@@ -31,9 +31,8 @@ import 'particles/particles_3d.dart';
 import 'render_providers.dart';
 import 'hlod_3d_component.dart';
 import 'hlod_members.dart';
-import 'package:just_physics_engine/physics_3d.dart' show Body3DType;
 
-import '../../physics/physics_3d/physics_3d_components.dart' show RigidBody3DComponent;
+import '../../streaming/streaming_components.dart' show WorldStreamingComponent;
 import 'shapes/primitive_3d_component.dart';
 
 part 'graphics_3d_scene_hlod.dart';
@@ -486,6 +485,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
       _batches.update(this);
       _followProviders();
       _syncHlod(world);
+      _trimModels(world);
       _extractLights(world);
       // Decals cut onto (and kept on) the surfaces as they now stand.
       decals?.writeScene(scene, surfacesIn);
@@ -754,22 +754,36 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
   (int models, int materials) releaseUnused() {
     final world = this.world();
     _refresh(world);
-    final modelPaths = <String>{};
     final materialPaths = <String>{};
-    for (final archetype in world.queryArchetypes(const [ModelComponent])) {
-      final column = archetype.getColumn(ModelComponent)!;
-      for (var row = 0; row < archetype.length; row++) {
-        final model = column[row] as ModelComponent;
-        modelPaths.add(model.model);
-        materialPaths.addAll(model.materials.values);
-      }
-    }
+    final modelPaths = _usedModels(world, materials: materialPaths);
     for (final archetype in world.queryArchetypes(const [
       Primitive3DComponent,
     ])) {
       final column = archetype.getColumn(Primitive3DComponent)!;
       for (var row = 0; row < archetype.length; row++) {
         materialPaths.add((column[row] as Primitive3DComponent).material);
+      }
+    }
+    final gone = (
+      models.retainOnly(modelPaths),
+      materials.retainOnly(materialPaths),
+    );
+    shapes.releaseUnused();
+    return gone;
+  }
+
+  /// The models the world's entities draw with — the switched-off ones'
+  /// too — what the kits asked for, and the scene's HLOD proxies; their
+  /// material files into [materials].
+  Set<String> _usedModels(World world, {Set<String>? materials}) {
+    final modelPaths = <String>{};
+    final materialPaths = materials ?? <String>{};
+    for (final archetype in world.queryArchetypes(const [ModelComponent])) {
+      final column = archetype.getColumn(ModelComponent)!;
+      for (var row = 0; row < archetype.length; row++) {
+        final model = column[row] as ModelComponent;
+        modelPaths.add(model.model);
+        materialPaths.addAll(model.materials.values);
       }
     }
     // What the kits asked for as they built.
@@ -785,12 +799,17 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
         if (c.model.isNotEmpty) modelPaths.add(c.model);
       }
     }
-    final gone = (
-      models.retainOnly(modelPaths),
-      materials.retainOnly(materialPaths),
-    );
-    shapes.releaseUnused();
-    return gone;
+    return modelPaths;
+  }
+
+  int _trimTick = 0;
+
+  /// About once a second: the models' memory budget kept
+  /// ([Graphics3DModels.budgetBytes]).
+  void _trimModels(World world) {
+    if (++_trimTick < 60) return;
+    _trimTick = 0;
+    models.trim(_usedModels(world));
   }
 
   /// What [provider] draws for [component] on [entity], placed when next

@@ -97,7 +97,9 @@ final class HlodClusterInfo {
 /// A cluster is used only while it stands for what the scene holds: when
 /// what is in a cell changes (moved, added, removed, restyled), its
 /// cluster (and its region) is left out until the next bake, and its
-/// things are drawn as they are.
+/// things are drawn as they are. In a streamed level a cell whose things
+/// are not all loaded counts as baked ([cellHashes]): its proxy stands in
+/// for what is not there.
 class Hlod3DComponent extends Component {
   /// HLOD from [model] for [clusters].
   Hlod3DComponent({
@@ -107,7 +109,9 @@ class Hlod3DComponent extends Component {
     this.regionCells = 4,
     this.fadeSeconds = 0.3,
     List<HlodClusterInfo>? clusters,
-  }) : clusters = clusters ?? [];
+    List<(int, int, int)>? cellHashes,
+  }) : clusters = clusters ?? [],
+       cellHashes = cellHashes ?? [];
 
   /// The proxies (a cooked model, `.jmodel`), project-relative.
   String model;
@@ -126,6 +130,11 @@ class Hlod3DComponent extends Component {
 
   /// The baked clusters.
   List<HlodClusterInfo> clusters;
+
+  /// Every cell's hash as baked (x, z, hash), those with no cluster of
+  /// their own too: a region's hash is made of them where a streamed
+  /// level has not loaded what the cell holds.
+  List<(int, int, int)> cellHashes;
 
   // ── Runtime ──
 
