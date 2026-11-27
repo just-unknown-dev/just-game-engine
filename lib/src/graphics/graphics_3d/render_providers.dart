@@ -44,6 +44,7 @@ final class RenderProviderContext {
 final class RenderProviderOutput {
   final List<(GpuPrimitive, GpuMaterial, Matrix4, bool)> _meshes = [];
   final List<ProvidedLod?> _meshLods = [];
+  final List<OccluderMesh?> _meshOccluders = [];
   final List<(GpuPrimitive, GpuMaterial, List<Matrix4>, double, bool)>
   _batches = [];
   final List<BatchLod?> _batchLods = [];
@@ -54,15 +55,20 @@ final class RenderProviderOutput {
   /// size on screen picks (its primitive's `lods`), on its own: a piece of
   /// ground near the camera fine, one far off coarse. The entity's
   /// `Lod3DComponent` (a bias, a level forced, distances) applies to it too.
+  /// With [occluder], it hides what lies behind it from the camera (in its
+  /// own space, as the mesh; it must not stick out of what is drawn: a
+  /// terrain's coarse ground lowered by its error).
   void addMesh(
     GpuPrimitive primitive,
     GpuMaterial material, {
     Matrix4? local,
     bool castShadows = true,
     ProvidedLod? lod,
+    OccluderMesh? occluder,
   }) {
     _meshes.add((primitive, material, local ?? Matrix4.identity(), castShadows));
     _meshLods.add(lod);
+    _meshOccluders.add(occluder);
   }
 
   /// Draws [primitive] in [material] once at each of [locals] (entity from
@@ -93,6 +99,9 @@ final class RenderProviderOutput {
 
   /// Each mesh's levels of detail ([meshes]' order), null where it has none.
   List<ProvidedLod?> get meshLods => _meshLods;
+
+  /// Each mesh's occluder ([meshes]' order), null where it blocks nothing.
+  List<OccluderMesh?> get meshOccluders => _meshOccluders;
 
   /// The batches added: primitive, material, placements, reach, shadows.
   List<(GpuPrimitive, GpuMaterial, List<Matrix4>, double, bool)> get batches =>

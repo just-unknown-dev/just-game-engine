@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/painting.dart';
-import 'package:just_dart/just_dart.dart' show Aabb3;
+import 'package:just_dart/just_dart.dart' show Aabb3, Vector3;
 
 import '../../ecs/ecs.dart';
 import '../../foundation/dimensions.dart';
 import 'lod_3d_component.dart';
 import 'model_components.dart';
+import 'occluder_3d_component.dart';
 
 /// How the 3-D model components (models, animation players, sockets) are
 /// saved and shown in an editor. Lights, materials and shapes have their own
@@ -324,8 +325,86 @@ abstract final class Graphics3DDefinitions {
         ],
       );
 
+  /// What an entity hides from the camera with ([Occluder3DComponent]).
+  static ComponentDefinition<Occluder3DComponent> get occluder =>
+      ComponentDefinition<Occluder3DComponent>(
+        type: 'Occluder3DComponent',
+        id: 'occluder_3d_7d41b0c3',
+        create: Occluder3DComponent.new,
+        hints: ComponentHints(
+          dimensions: Dimensions.threeD,
+          name: 'Occluder',
+          group: '3D',
+          description:
+              'What this entity hides from the camera with, for occlusion '
+              'culling: opaque shapes block on their own, a model only with '
+              'this — a box inside it, or its own triangles at a level of '
+              'detail. Whether it may be hidden itself.',
+          icon: Icons.visibility_off_outlined,
+          accentColor: const Color(0xFF8D6E63),
+          fields: {
+            'mode': const FieldHint(
+              label: 'Blocks with',
+              description:
+                  'Auto: an opaque shape its own triangles, a model nothing. '
+                  'A box or a mesh must not stick out of what is drawn.',
+            ),
+            'center': FieldHint(
+              label: 'Box middle',
+              visibleWhen: (c) => (c as Occluder3DComponent).mode == OccluderMode.box,
+            ),
+            'size': FieldHint(
+              label: 'Box size',
+              visibleWhen: (c) => (c as Occluder3DComponent).mode == OccluderMode.box,
+            ),
+            'level': FieldHint(
+              label: 'Level of detail',
+              description: "The model's level it blocks with; -1 its coarsest.",
+              visibleWhen: (c) => (c as Occluder3DComponent).mode == OccluderMode.mesh,
+            ),
+            'occludable': const FieldHint(
+              label: 'May be hidden',
+              description: 'Off: never hidden by occlusion culling.',
+            ),
+          },
+        ),
+        fields: [
+          FieldDefinition(
+            name: 'mode',
+            kind: const EnumFieldType(OccluderMode.values, fallback: OccluderMode.box, id: 'graphics.occluderMode'),
+            read: (c) => (c as Occluder3DComponent).mode,
+            write: (c, v) => (c as Occluder3DComponent).mode = v as OccluderMode,
+          ),
+          FieldDefinition(
+            name: 'center',
+            kind: FieldTypes.vector3,
+            read: (c) => Vector3.copy((c as Occluder3DComponent).center),
+            write: (c, v) => (c as Occluder3DComponent).center.setFrom(v as Vector3),
+          ),
+          FieldDefinition(
+            name: 'size',
+            kind: FieldTypes.vector3,
+            read: (c) => Vector3.copy((c as Occluder3DComponent).size),
+            write: (c, v) => (c as Occluder3DComponent).size.setFrom(v as Vector3),
+          ),
+          FieldDefinition(
+            name: 'level',
+            kind: FieldTypes.integer,
+            read: (c) => (c as Occluder3DComponent).level,
+            write: (c, v) => (c as Occluder3DComponent).level = (v as num).toInt(),
+            min: -1,
+          ),
+          FieldDefinition(
+            name: 'occludable',
+            kind: FieldTypes.boolean,
+            read: (c) => (c as Occluder3DComponent).occludable,
+            write: (c, v) => (c as Occluder3DComponent).occludable = v as bool,
+          ),
+        ],
+      );
+
   /// Every model component.
-  static List<ComponentDefinition> get all => [model, animationPlayer, socket, lod];
+  static List<ComponentDefinition> get all => [model, animationPlayer, socket, lod, occluder];
 
   static FieldDefinition _decimal(
     String name,

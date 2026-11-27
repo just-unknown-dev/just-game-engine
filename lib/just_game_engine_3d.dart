@@ -95,6 +95,10 @@ export 'package:just_graphics_engine/just_graphics_engine.dart'
         ModelFetch,
         ModelImportSettings,
         ModelUploader,
+        OccluderMesh,
+        OcclusionCuller,
+        OcclusionSettings3D,
+        AabbTree,
         Plane,
         Pose,
         PrimitiveData,
@@ -206,6 +210,8 @@ export 'package:just_graphics_engine/assets.dart'
 export 'src/graphics/graphics_3d/animation_3d_system.dart';
 export 'src/graphics/graphics_3d/graphics_3d.dart';
 export 'src/graphics/graphics_3d/lod_3d_component.dart';
+export 'src/graphics/graphics_3d/occluder_3d_component.dart';
+export 'src/graphics/graphics_3d/spatial/aabb_tree_spatial_index.dart';
 export 'src/graphics/graphics_3d/model_components.dart';
 export 'src/graphics/graphics_3d/root_motion.dart' show RootBone, rootSpeedOf;
 export 'src/graphics/graphics_3d/root_motion_system.dart';

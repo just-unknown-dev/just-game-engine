@@ -77,6 +77,7 @@ abstract final class BuiltInComponents {
     'AnimationPlayerComponent',
     'Socket3DComponent',
     'Lod3DComponent',
+    'Occluder3DComponent',
     'TwoBoneIK3DComponent',
     'ChainIK3DComponent',
     'LookAt3DComponent',

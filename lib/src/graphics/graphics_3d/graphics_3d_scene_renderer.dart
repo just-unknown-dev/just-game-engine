@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart'
     show compute, debugPrint, visibleForTesting;
 import 'package:flutter/painting.dart';
 import 'package:just_dart/just_dart.dart'
-    show Aabb3, Matrix4, Matrix4Transforms, Vector3;
+    show Aabb3, Matrix4, Matrix4Transforms, Ray3D, Vector3;
 import 'package:just_graphics_engine/assets.dart';
 import 'package:just_graphics_engine/gpu.dart';
 import 'package:just_graphics_engine/renderer.dart';
@@ -18,6 +18,8 @@ import '../../rendering/rendering.dart';
 import 'animation_3d_system.dart';
 import 'lod_3d_component.dart';
 import 'model_components.dart';
+import 'occluder_3d_component.dart';
+import 'spatial/aabb_tree_spatial_index.dart';
 import 'lighting/environment_component.dart';
 import 'lighting/light_3d_component.dart';
 import 'graphics_3d_models.dart';
@@ -803,7 +805,8 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
       final (primitive, material, local, shadows) = out.meshes[k];
       final lod = out.meshLods[k];
       final instance = MeshInstance(primitive, material, Matrix4.zero())
-        ..castShadows = shadows;
+        ..castShadows = shadows
+        ..occluder = out.meshOccluders[k];
       // A mesh with levels of its own (a piece of ground): a group of its
       // own, its level picked by its own size on screen.
       if (lod != null) {
@@ -1057,8 +1060,10 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
       }
       instance
         ..visible = shape.visible && proxy.mesh != null
-        ..castShadows = shape.castShadows;
+        ..castShadows = shape.castShadows
+        ..occludesWhileHidden = false;
       _syncLod(proxy);
+      _syncShapeOccluder(proxy, instance);
       _poseOf(proxy, _scratch);
       if (!_same(_scratch, instance.world)) {
         instance.world.setFrom(_scratch);
@@ -1094,6 +1099,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
       final shadowOnly = proxy.component.shadowOnly;
       final posed = proxy.posed;
       final lod = _syncLod(proxy);
+      _syncModelOccluder(proxy);
       if (posed != null) {
         // Sampled and skinned only when its pose changed (an idle or held
         // model does not), placed only when it or its entity moved. Where
@@ -1209,6 +1215,63 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
         ..shadowLevelOffset = c != null
             ? c.shadowLevelOffset
             : provided.shadowLevelOffset;
+    }
+  }
+
+  /// Gives a shape's [instance] what it blocks the view with: its own
+  /// triangles when it is opaque (as its entity's [Occluder3DComponent]
+  /// says otherwise: none, a box), and whether it may be hidden.
+  void _syncShapeOccluder(_ShapeProxy proxy, MeshInstance instance) {
+    final c = proxy.entity?.getComponent<Occluder3DComponent>();
+    final data = instance.material.data;
+    instance
+      ..occludable = c?.occludable ?? true
+      ..occluderWorld = null;
+    switch (c?.mode ?? OccluderMode.auto) {
+      case OccluderMode.none:
+        instance.occluder = null;
+      case OccluderMode.box:
+        instance
+          ..occluder = proxy.boxOf(c!)
+          ..occluderCullBack = true;
+      case OccluderMode.auto || OccluderMode.mesh:
+        instance
+          ..occluder = data.alphaMode == AlphaMode.opaque ? OccluderMesh.ofPrimitive(instance.primitive) : null
+          ..occluderCullBack = !data.doubleSided;
+    }
+  }
+
+  /// Gives a model's instances what they block the view with, as its
+  /// entity's [Occluder3DComponent] says (without one: nothing), and
+  /// whether they may be hidden.
+  void _syncModelOccluder(_Proxy proxy) {
+    final c = proxy.entity?.getComponent<Occluder3DComponent>();
+    final mode = c?.mode ?? OccluderMode.auto;
+    var first = true;
+    for (final instance in proxy.instances) {
+      instance
+        ..occludable = c?.occludable ?? true
+        ..occluderWorld = null
+        ..occluderCullBack = true;
+      switch (mode) {
+        case OccluderMode.none || OccluderMode.auto:
+          instance.occluder = null;
+        case OccluderMode.box:
+          // the box, once, where the entity is
+          instance
+            ..occluder = first ? proxy.boxOf(c!) : null
+            ..occluderWorld = first ? proxy.world : null;
+        case OccluderMode.mesh:
+          // a skinned part's triangles are where its pose puts them, not its
+          // mesh: it blocks nothing
+          final opaque = instance.material.data.alphaMode == AlphaMode.opaque;
+          instance
+            ..occluder = instance.primitive.skin == null && opaque
+                ? OccluderMesh.ofPrimitive(instance.primitive, level: c!.level < 0 ? 1 << 20 : c.level)
+                : null
+            ..occluderCullBack = !instance.material.data.doubleSided;
+      }
+      first = false;
     }
   }
 
@@ -1617,6 +1680,180 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
     for (final p in _shapeProxies) p.instance,
   ];
 
+  // What is drawn where, by entity; each entity's followers; the frame it
+  // was last brought up to date in.
+  final AabbTreeSpatialIndex _spatial = AabbTreeSpatialIndex();
+  final Map<Entity, List<_Follower>> _byEntity = Map.identity();
+  int _spatialTick = -1;
+
+  /// What is drawn where, by entity: every entity's drawn bounds — its
+  /// model (posed), its shape (batched or not), what kits draw for it (a
+  /// terrain, a scatter) — in a 3-D spatial index, brought up to date when
+  /// asked (at most once a frame). What is near a point, in a box, a sphere
+  /// or the view, the nearest: without asking physics.
+  AabbTreeSpatialIndex get spatial {
+    if (_spatialTick != _lodTick) {
+      _spatialTick = _lodTick;
+      for (final list in _byEntity.values) {
+        list.clear();
+      }
+      void add(_Follower f) {
+        final e = f.entity;
+        if (e != null) (_byEntity[e] ??= []).add(f);
+      }
+
+      _proxies.forEach(add);
+      _shapeProxies.forEach(add);
+      _providerProxies.forEach(add);
+      _byEntity.removeWhere((_, list) => list.isEmpty);
+      _spatial.sync(_byEntity.keys, _drawnBounds);
+    }
+    return _spatial;
+  }
+
+  /// [f]'s instances that are drawn (a shape a static batch draws counts).
+  Iterable<MeshInstance> _drawnOf(_Follower f) sync* {
+    switch (f) {
+      case _Proxy():
+        for (final i in f.instances) {
+          if (i.visible) yield i;
+        }
+      case _ShapeProxy():
+        final i = f.instance;
+        if (i != null && (i.visible || f.batch != null)) yield i;
+      case _ProviderProxy():
+        for (final i in f.instances) {
+          if (i.visible) yield i;
+        }
+      default:
+    }
+  }
+
+  void _drawnBounds(Entity e, Aabb3 out) {
+    out.setEmpty();
+    for (final f in _byEntity[e] ?? const <_Follower>[]) {
+      for (final i in _drawnOf(f)) {
+        out.addBox(i.bounds);
+      }
+      if (f is _ProviderProxy) {
+        for (final b in f.batches) {
+          if (b.count > 0) out.addBox(b.bounds);
+        }
+      }
+    }
+  }
+
+  /// The first entity [ray] meets within [maxDistance], how far, and where:
+  /// by its drawn triangles when [precise] (a mesh kept on the CPU; a
+  /// skinned model's and what kits draw in batches by their bounds), else
+  /// by its bounds. [where] skips entities it says no to.
+  ({Entity entity, double distance, Vector3 point})? raycast(
+    Ray3D ray, {
+    double maxDistance = double.infinity,
+    bool precise = true,
+    bool Function(Entity entity)? where,
+  }) {
+    final index = spatial;
+    final found = index.raycast(
+      ray,
+      maxDistance: maxDistance,
+      where: where,
+      hit: precise ? (e, enter) => _triangleHit(e, ray, enter) : null,
+    );
+    if (found == null) return null;
+    final (entity, t) = found;
+    return (
+      entity: entity,
+      distance: t,
+      point: Vector3(
+        ray.origin.x + ray.direction.x * t,
+        ray.origin.y + ray.direction.y * t,
+        ray.origin.z + ray.direction.z * t,
+      ),
+    );
+  }
+
+  /// How far along [ray] it first meets [e]'s triangles, or null.
+  double? _triangleHit(Entity e, Ray3D ray, double enter) {
+    double? best;
+    var any = false;
+    final inverse = Matrix4.zero();
+    final followers = _byEntity[e] ?? const <_Follower>[];
+    for (final instance in [for (final f in followers) ..._drawnOf(f)]) {
+      final data = instance.primitive.data;
+      if (data == null || instance.skin != null) {
+        // no triangles to test: its bounds
+        final t = _boxEnter(instance.bounds, ray);
+        if (t != null && (best == null || t < best)) best = t;
+        any = true;
+        continue;
+      }
+      if (_boxEnter(instance.bounds, ray) == null) continue;
+      any = true;
+      // the ray in the instance's own space (t is the same: the direction
+      // is carried, not normalized)
+      inverse.setFrom(instance.world);
+      if (inverse.invert() == 0) continue;
+      final m = inverse.storage;
+      final o = ray.origin, d = ray.direction;
+      final ox = m[0] * o.x + m[4] * o.y + m[8] * o.z + m[12];
+      final oy = m[1] * o.x + m[5] * o.y + m[9] * o.z + m[13];
+      final oz = m[2] * o.x + m[6] * o.y + m[10] * o.z + m[14];
+      final dx = m[0] * d.x + m[4] * d.y + m[8] * d.z;
+      final dy = m[1] * d.x + m[5] * d.y + m[9] * d.z;
+      final dz = m[2] * d.x + m[6] * d.y + m[10] * d.z;
+      final v = data.vertices, idx = data.indices;
+      for (var k = 0; k + 2 < idx.length; k += 3) {
+        final a = idx[k] * kVertexFloats, b = idx[k + 1] * kVertexFloats, c = idx[k + 2] * kVertexFloats;
+        // Möller–Trumbore, both faces
+        final e1x = v[b] - v[a], e1y = v[b + 1] - v[a + 1], e1z = v[b + 2] - v[a + 2];
+        final e2x = v[c] - v[a], e2y = v[c + 1] - v[a + 1], e2z = v[c + 2] - v[a + 2];
+        final px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x;
+        final det = e1x * px + e1y * py + e1z * pz;
+        if (det.abs() < 1e-12) continue;
+        final inv = 1 / det;
+        final tx = ox - v[a], ty = oy - v[a + 1], tz = oz - v[a + 2];
+        final u = (tx * px + ty * py + tz * pz) * inv;
+        if (u < 0 || u > 1) continue;
+        final qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
+        final w = (dx * qx + dy * qy + dz * qz) * inv;
+        if (w < 0 || u + w > 1) continue;
+        final t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+        if (t >= 0 && (best == null || t < best)) best = t;
+      }
+    }
+    // what kits draw in batches: their bounds
+    for (final p in followers.whereType<_ProviderProxy>()) {
+      for (final b in p.batches) {
+        if (b.count == 0) continue;
+        final t = _boxEnter(b.bounds, ray);
+        if (t != null && (best == null || t < best)) best = t;
+        any = true;
+      }
+    }
+    return any ? best : enter;
+  }
+
+  static double? _boxEnter(Aabb3 b, Ray3D ray) {
+    var t0 = 0.0, t1 = double.infinity;
+    for (var k = 0; k < 3; k++) {
+      final o = k == 0 ? ray.origin.x : (k == 1 ? ray.origin.y : ray.origin.z);
+      final d = k == 0 ? ray.direction.x : (k == 1 ? ray.direction.y : ray.direction.z);
+      final lo = k == 0 ? b.min.x : (k == 1 ? b.min.y : b.min.z);
+      final hi = k == 0 ? b.max.x : (k == 1 ? b.max.y : b.max.z);
+      if (d.abs() < 1e-12) {
+        if (o < lo || o > hi) return null;
+        continue;
+      }
+      var a = (lo - o) / d, c = (hi - o) / d;
+      if (a > c) (a, c) = (c, a);
+      if (a > t0) t0 = a;
+      if (c < t1) t1 = c;
+      if (t0 > t1) return null;
+    }
+    return t0;
+  }
+
   /// The GPU models in use.
   Iterable<GpuModel> get modelsInUse sync* {
     for (final p in _proxies) {
@@ -1646,6 +1883,19 @@ abstract class _Follower {
   /// Whether its previous pose was captured in the last update, so it is
   /// drawn between that pose and its pose.
   bool fresh = false;
+
+  OccluderMesh? _box;
+  final Vector3 _boxCenter = Vector3.zero(), _boxSize = Vector3.zero();
+
+  /// [c]'s box as an occluder, made again only when its numbers change.
+  OccluderMesh boxOf(Occluder3DComponent c) {
+    final known = _box;
+    if (known != null && _boxCenter == c.center && _boxSize == c.size) return known;
+    _boxCenter.setFrom(c.center);
+    _boxSize.setFrom(c.size);
+    final half = Vector3(c.size.x.abs() / 2, c.size.y.abs() / 2, c.size.z.abs() / 2);
+    return _box = OccluderMesh.box(c.center - half, c.center + half);
+  }
 
   /// Learns from [other], an earlier follower of the same transform.
   void carryFrom(_Follower? other) {
@@ -1879,7 +2129,9 @@ final class _StaticBatcher {
           !i.shadowOnly &&
           i.layer == MeshLayer.world &&
           i.primitive.data != null &&
-          i.material.data.alphaMode != AlphaMode.blend) {
+          i.material.data.alphaMode != AlphaMode.blend &&
+          // a shape told how to block (or not to) keeps its own occluder
+          (p.entity?.getComponent<Occluder3DComponent>()?.mode ?? OccluderMode.auto) == OccluderMode.auto) {
         i.bounds.centerInto(centre);
         key = (_shared(i.material, r), i.castShadows, (centre.x / size).floor(), (centre.z / size).floor());
       }
@@ -1907,9 +2159,12 @@ final class _StaticBatcher {
       }
       if (cell.dirty) _make(cell, r);
       members += cell.shapes.length;
-      // the batch draws them
+      // the batch draws them; each still blocks with its own shape (a
+      // wall's twelve triangles, not the batch's many)
       for (final p in cell.shapes) {
-        p.instance?.visible = false;
+        p.instance
+          ?..visible = false
+          ..occludesWhileHidden = true;
       }
     }
     for (final key in empty) {
@@ -2027,8 +2282,10 @@ final class _StaticBatcher {
     } else {
       instance.primitive = primitive;
     }
+    // its shapes block each with its own: none here
     instance
       ..castShadows = shadows
+      ..occluder = null
       ..markMoved();
   }
 
