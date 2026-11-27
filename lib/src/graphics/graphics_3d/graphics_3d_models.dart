@@ -139,6 +139,10 @@ final class Graphics3DModels {
   }
 
   Future<GpuModel> _load(String path) async {
+    // A cooked model itself (an HLOD's proxies).
+    if (path.toLowerCase().endsWith(ModelImportSettings.cookedExtension)) {
+      return uploader.upload(CookedModel.read(await _read(path), name: path));
+    }
     // A cooked copy beside the file wins: nothing to parse or decode.
     final cooked = await _readCooked(path);
     if (cooked != null) {

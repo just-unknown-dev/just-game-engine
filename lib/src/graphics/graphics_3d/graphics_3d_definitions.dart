@@ -6,6 +6,7 @@ import '../../ecs/ecs.dart';
 import '../../foundation/dimensions.dart';
 import 'lod_3d_component.dart';
 import 'model_components.dart';
+import 'hlod_3d_component.dart';
 import 'occluder_3d_component.dart';
 
 /// How the 3-D model components (models, animation players, sockets) are
@@ -246,6 +247,10 @@ abstract final class Graphics3DDefinitions {
               scrub: ScrubHint(step: 0.01, fractionDigits: 2),
             ),
             'animateOffscreen': FieldHint(label: 'Animate off screen'),
+            'hlod': FieldHint(
+              label: 'In HLOD',
+              description: "May be merged into its cell's HLOD proxy (still shapes and models).",
+            ),
           },
         ),
         fields: [
@@ -321,6 +326,12 @@ abstract final class Graphics3DDefinitions {
             kind: FieldTypes.boolean,
             read: (c) => (c as Lod3DComponent).animateOffscreen,
             write: (c, v) => (c as Lod3DComponent).animateOffscreen = v as bool,
+          ),
+          FieldDefinition(
+            name: 'hlod',
+            kind: FieldTypes.boolean,
+            read: (c) => (c as Lod3DComponent).hlod,
+            write: (c, v) => (c as Lod3DComponent).hlod = v as bool,
           ),
         ],
       );
@@ -403,8 +414,81 @@ abstract final class Graphics3DDefinitions {
         ],
       );
 
+  /// A scene's baked HLOD ([Hlod3DComponent]).
+  static ComponentDefinition<Hlod3DComponent> get hlod => ComponentDefinition<Hlod3DComponent>(
+    type: 'Hlod3DComponent',
+    id: 'hlod_3d_5e9a2c71',
+    create: Hlod3DComponent.new,
+    hints: const ComponentHints(
+      dimensions: Dimensions.threeD,
+      name: 'HLOD',
+      group: '3D',
+      description:
+          "The scene's hierarchical levels of detail: its still shapes and "
+          'models grouped into cells and regions, each drawn from far away as '
+          'one merged, simplified mesh with its materials baked into an atlas. '
+          'Build HLOD makes them; a cell that changed since is drawn as it is '
+          'until the next build.',
+      icon: Icons.grid_view_rounded,
+      accentColor: Color(0xFF7E57C2),
+      fields: {
+        'model': FieldHint(
+          label: 'Proxies',
+          description: 'The baked proxies (a cooked model); Build HLOD writes it.',
+          fileExtensions: ['jmodel'],
+        ),
+        'enabled': FieldHint(label: 'On'),
+        'cellSize': FieldHint(
+          label: 'Cell',
+          description: 'Metres a side of a cell, as built.',
+          editable: false,
+        ),
+        'regionCells': FieldHint(
+          label: 'Region',
+          description: 'Cells a side of a region, as built.',
+          editable: false,
+        ),
+        'fadeSeconds': FieldHint(
+          label: 'Fade',
+          scrub: ScrubHint(step: 0.05, fractionDigits: 2, suffix: 's'),
+        ),
+        'clusters': FieldHint(label: 'Clusters', editable: false),
+      },
+    ),
+    fields: [
+      FieldDefinition(
+        name: 'model',
+        kind: FieldTypes.assetRef,
+        read: (c) => (c as Hlod3DComponent).model,
+        write: (c, v) => (c as Hlod3DComponent).model = v as String? ?? '',
+      ),
+      FieldDefinition(
+        name: 'enabled',
+        kind: FieldTypes.boolean,
+        read: (c) => (c as Hlod3DComponent).enabled,
+        write: (c, v) => (c as Hlod3DComponent).enabled = v as bool,
+      ),
+      _decimal('cellSize', (c) => (c as Hlod3DComponent).cellSize, (c, v) => (c as Hlod3DComponent).cellSize = v, min: 1),
+      FieldDefinition(
+        name: 'regionCells',
+        kind: FieldTypes.integer,
+        read: (c) => (c as Hlod3DComponent).regionCells,
+        write: (c, v) => (c as Hlod3DComponent).regionCells = (v as num).toInt().clamp(1, 64),
+      ),
+      _decimal('fadeSeconds', (c) => (c as Hlod3DComponent).fadeSeconds, (c, v) => (c as Hlod3DComponent).fadeSeconds = v, min: 0),
+      FieldDefinition(
+        name: 'clusters',
+        kind: FieldTypes.list,
+        read: (c) => [for (final i in (c as Hlod3DComponent).clusters) i.toJson()],
+        write: (c, v) => (c as Hlod3DComponent).clusters = [
+          for (final m in (v as List? ?? const [])) HlodClusterInfo.fromJson((m as Map).cast<String, dynamic>()),
+        ],
+      ),
+    ],
+  );
+
   /// Every model component.
-  static List<ComponentDefinition> get all => [model, animationPlayer, socket, lod, occluder];
+  static List<ComponentDefinition> get all => [model, animationPlayer, socket, lod, occluder, hlod];
 
   static FieldDefinition _decimal(
     String name,

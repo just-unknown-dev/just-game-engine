@@ -92,6 +92,7 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
     Graphics3DDefinitions.socket,
     Graphics3DDefinitions.lod,
     Graphics3DDefinitions.occluder,
+    Graphics3DDefinitions.hlod,
     ...Skeleton3DDefinitions.all,
     ...Shape3DDefinitions.all,
     ...Particles3DDefinitions.all,

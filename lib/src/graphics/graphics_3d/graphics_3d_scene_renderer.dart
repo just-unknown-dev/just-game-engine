@@ -29,7 +29,14 @@ import 'materials/material_overrides_3d_component.dart';
 import 'decals/decals_3d.dart';
 import 'particles/particles_3d.dart';
 import 'render_providers.dart';
+import 'hlod_3d_component.dart';
+import 'hlod_members.dart';
+import 'package:just_physics_engine/physics_3d.dart' show Body3DType;
+
+import '../../physics/physics_3d/physics_3d_components.dart' show RigidBody3DComponent;
 import 'shapes/primitive_3d_component.dart';
+
+part 'graphics_3d_scene_hlod.dart';
 
 /// What an editor shows in its views of the scene beyond what the game
 /// draws: what it hides, the selection's outline, a view mode and a slice.
@@ -240,6 +247,12 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
   int get staticBatchedShapes => _batches.members;
 
   final _StaticBatcher _batches = _StaticBatcher();
+
+  // HLOD: what its clusters were made for, the proxies in the scene, and
+  // each member with the bounds revision it had then.
+  Object? _hlodKey;
+  final List<MeshInstance> _hlodProxies = [];
+  final List<(MeshInstance, int)> _hlodWatched = [];
   bool _rebuilt = false;
 
   final Stopwatch _clock = Stopwatch();
@@ -472,6 +485,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
       }
       _batches.update(this);
       _followProviders();
+      _syncHlod(world);
       _extractLights(world);
       // Decals cut onto (and kept on) the surfaces as they now stand.
       decals?.writeScene(scene, surfacesIn);
@@ -762,6 +776,14 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
     for (final proxy in _providerProxies) {
       modelPaths.addAll(proxy.modelsAsked);
       materialPaths.addAll(proxy.materialsAsked);
+    }
+    // the scene's HLOD proxies
+    for (final archetype in world.queryArchetypes(const [Hlod3DComponent])) {
+      final column = archetype.getColumn(Hlod3DComponent)!;
+      for (var row = 0; row < archetype.length; row++) {
+        final c = column[row] as Hlod3DComponent;
+        if (c.model.isNotEmpty) modelPaths.add(c.model);
+      }
     }
     final gone = (
       models.retainOnly(modelPaths),
@@ -2067,6 +2089,9 @@ final class _BatchCell {
 /// shapes in a batch are hidden (the batch draws them).
 final class _StaticBatcher {
   final Map<_CellKey, _BatchCell> cells = {};
+
+  /// Bumped whenever a batch is made, changed or let go: what HLOD watches.
+  int version = 0;
   int members = 0;
 
   /// White materials, one for each kind of untextured surface: shapes that
@@ -2169,6 +2194,7 @@ final class _StaticBatcher {
     }
     for (final key in empty) {
       final cell = cells.remove(key)!;
+      version++;
       final i = cell.instance;
       if (i != null) r.scene.instances.remove(i);
     }
@@ -2179,6 +2205,7 @@ final class _StaticBatcher {
   /// turned round), its texture coordinates and colours as they were.
   void _make(_BatchCell cell, Graphics3DSceneRenderer r) {
     cell.dirty = false;
+    version++;
     var vertexCount = 0, indexCount = 0;
     var tangents = true;
     for (final p in cell.shapes) {

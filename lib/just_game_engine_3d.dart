@@ -96,6 +96,11 @@ export 'package:just_graphics_engine/just_graphics_engine.dart'
         ModelImportSettings,
         ModelUploader,
         OccluderMesh,
+        HlodCluster,
+        RgbaImage,
+        ImageData,
+        NodeData,
+        CookedModel,
         OcclusionCuller,
         OcclusionSettings3D,
         AabbTree,
@@ -127,6 +132,7 @@ export 'package:just_graphics_engine/just_graphics_engine.dart'
         kSkinFloats,
         kVertexFloats,
         loadModelData,
+        decodeImage,
         modelClipNamesOf,
         writeAnimationGlb;
 export 'package:just_physics_engine/physics_3d.dart'
@@ -211,6 +217,8 @@ export 'src/graphics/graphics_3d/animation_3d_system.dart';
 export 'src/graphics/graphics_3d/graphics_3d.dart';
 export 'src/graphics/graphics_3d/lod_3d_component.dart';
 export 'src/graphics/graphics_3d/occluder_3d_component.dart';
+export 'src/graphics/graphics_3d/hlod_3d_component.dart';
+export 'src/graphics/graphics_3d/hlod_members.dart';
 export 'src/graphics/graphics_3d/spatial/aabb_tree_spatial_index.dart';
 export 'src/graphics/graphics_3d/model_components.dart';
 export 'src/graphics/graphics_3d/root_motion.dart' show RootBone, rootSpeedOf;

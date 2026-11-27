@@ -39,6 +39,7 @@ class Lod3DComponent extends Component {
     this.halfRateScreenSize = 0.08,
     this.modifierScreenSize = 0.06,
     this.animateOffscreen = false,
+    this.hlod = true,
   });
 
   /// Multiplies how big the model looks before its level is picked: 2 keeps
@@ -53,6 +54,10 @@ class Lod3DComponent extends Component {
 
   /// Below this screen size it is not drawn; -1 as its model says, 0 never.
   double cullScreenSize;
+
+  /// Whether HLOD may merge it into its cell's proxy (a still shape or
+  /// model): off keeps it drawn as it is from any distance.
+  bool hlod;
 
   /// Beyond this many metres from the camera it is not drawn; 0 for no
   /// limit.
