@@ -40,6 +40,7 @@ Requires just_physics_engine 2.2.0 (wheeled vehicles, on just_jolt 0.4.0) and ju
 
 ### Fixed
 
+- **The FPS badge and the developer terminal draw plain text** wherever a `GameWidget` is placed. With no `Material` above it (straight under `MaterialApp`), their text took Flutter's fallback style, underlined twice in yellow; they now set their own base style.
 - **Textures look right on Windows.** Colour maps (models', materials', shapes'), emissive maps, layered materials, decals and particle textures were drawn washed out in the Windows app: its GPU backend does not decode sRGB textures as it samples. just_graphics_engine now finds that out at start and decodes them in its shaders (see its changelog).
 
 - A limp figure's ragdoll leaves the physics world with it: destroying a `Ragdoll3DComponent`'s entity while it lay as a ragdoll, or taking the component off, left the ragdoll's parts and joints in the 3-D physics world until the scene changed. `PoseModifiers3DSystem` destroys it when the model's modifier stack goes or loses its ragdoll, and on dispose.

@@ -608,6 +608,24 @@ class _GameWidgetState extends State<GameWidget>
     );
   }
 
+  /// The base the engine's own overlays draw their text on: plain white
+  /// monospace, in place of whatever the app has above the GameWidget. With
+  /// no `Material` above it (a GameWidget straight under `MaterialApp`),
+  /// that is Flutter's fallback, which underlines text twice in yellow.
+  static const TextStyle _overlayText = TextStyle(
+    color: Colors.white,
+    fontSize: 14,
+    fontFamily: 'monospace',
+    fontWeight: FontWeight.normal,
+    fontStyle: FontStyle.normal,
+    decoration: TextDecoration.none,
+    letterSpacing: 0,
+    height: 1.2,
+  );
+
+  static Widget _plainText(Widget child) =>
+      DefaultTextStyle(style: _overlayText, child: child);
+
   /// The FPS badge — its own RepaintBoundary, driven by a Signal, so it
   /// rebuilds about once a second and nothing else does.
   Widget _fpsCounter() => Positioned(
@@ -617,18 +635,20 @@ class _GameWidgetState extends State<GameWidget>
     child: RepaintBoundary(
       child: SignalBuilder<int>(
         signal: _fpsSignal,
-        builder: (_, fps, _) => Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.7),
-            borderRadius: BorderRadius.circular(4),
-          ),
-          child: Text(
-            'FPS: $fps',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              fontFamily: 'monospace',
+        builder: (_, fps, _) => _plainText(
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Text(
+              'FPS: $fps',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+                fontFamily: 'monospace',
+              ),
             ),
           ),
         ),
@@ -643,7 +663,7 @@ class _GameWidgetState extends State<GameWidget>
       listenable: widget.engine.terminal,
       builder: (context, _) {
         if (!widget.engine.terminal.isVisible) return const SizedBox.shrink();
-        return _TerminalOverlay(terminal: widget.engine.terminal);
+        return _plainText(_TerminalOverlay(terminal: widget.engine.terminal));
       },
     ),
   );
