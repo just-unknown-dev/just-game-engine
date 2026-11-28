@@ -35,7 +35,7 @@ Object? _decodeJson(String text) => jsonDecode(text);
 /// their cell goes and put back as it comes.
 ///
 /// The engine adds it with its default systems (`DefaultSystem.streaming`).
-class WorldStreamingSystem extends System {
+class WorldStreamingSystem extends System implements OriginShiftListener {
   /// A system reading files through [read] (the app's asset bundle by
   /// default).
   WorldStreamingSystem({
@@ -74,6 +74,25 @@ class WorldStreamingSystem extends System {
   List<Type> get requiredComponents => const [WorldStreamingComponent];
 
   @override
+  void onAddedToWorld() => world.floatingOrigin.addListener(this);
+
+  @override
+  void onRemovedFromWorld() => world.floatingOrigin.removeListener(this);
+
+  /// The world moved back by [by]: the places waited on with it. Cells and
+  /// their files keep true coordinates; what is in the world moved itself.
+  @override
+  void onOriginShift(Vector3 by) {
+    for (final pin in store.pins) {
+      pin.position.sub(by);
+    }
+    // a sub-level placed by its volume, still being made: where it goes
+    for (final e in world.query(const [StreamingVolumeComponent])) {
+      if (e.getComponent<StreamingVolumeComponent>()!.state?.place case (final at, _, _)) at.sub(by);
+    }
+  }
+
+  @override
   void update(double deltaTime) {
     _deltaTime = deltaTime;
     final clock = Stopwatch()..start();
@@ -94,6 +113,11 @@ class WorldStreamingSystem extends System {
       sources.add((pin.position, pin.rangeScale));
       if (pin.fast && pin.waiting) fast = true;
     }
+    // Cells are where the build put them, in true coordinates.
+    final origin = world.floatingOrigin.offset;
+    final trueSources = [
+      for (final (p, scale) in sources) (Vector3(p.x + origin.x, p.y + origin.y, p.z + origin.z), scale),
+    ];
 
     final toLoad = <StreamingCellState>[];
     final work = <StreamingCellState>[];
@@ -113,7 +137,7 @@ class WorldStreamingSystem extends System {
       for (final cell in state.cells) {
         final layer = c.layers[cell.info.layer.clamp(0, c.layers.length - 1)];
         var nearest = double.infinity;
-        for (final (p, scale) in sources) {
+        for (final (p, scale) in trueSources) {
           nearest = math.min(nearest, _distance(cell.info.bounds, p) / math.max(layer.loadRange * scale, 1e-6));
         }
         cell.nearness = nearest;
@@ -232,9 +256,10 @@ class WorldStreamingSystem extends System {
         return pin.linger <= 0;
       }
       if (level != null && c != null && c.enabled && c.layers.isNotEmpty) {
+        final at = world.floatingOrigin.toTrue(pin.position);
         for (final cell in level.cells) {
           final layer = c.layers[cell.info.layer.clamp(0, c.layers.length - 1)];
-          if (_distance(cell.info.bounds, pin.position) <= layer.loadRange * pin.rangeScale &&
+          if (_distance(cell.info.bounds, at) <= layer.loadRange * pin.rangeScale &&
               cell.status != StreamingCellStatus.loaded &&
               !_failed.contains(cell)) {
             return false;
@@ -345,7 +370,13 @@ class WorldStreamingSystem extends System {
     final index = cell.built++;
     List<Entity> made;
     try {
-      made = SceneLoader.load(world, {'version': cell.version, 'entities': pending[index]});
+      // a cell's (or a sub-level's) file in true coordinates, brought into
+      // the world's; a sub-level placed by its volume is placed below
+      made = SceneLoader.load(
+        world,
+        {'version': cell.version, 'entities': pending[index]},
+        trueCoordinates: cell.place == null,
+      );
     } on Object catch (error) {
       debugPrint('WorldStreaming: an entity of ${cell.info.path} could not be made: $error');
       made = const [];
@@ -410,9 +441,19 @@ class WorldStreamingSystem extends System {
     }
     final codecs = world.context.definitions;
     final kept = <Type>{};
+    // saved at another origin: put back where it truly was
+    final then = saved['origin'];
+    final now = world.floatingOrigin.offset;
+    final moved = then is List && then.length == 3
+        ? Vector3((then[0] as num) - now.x, (then[1] as num) - now.y, (then[2] as num) - now.z)
+        : null;
     for (final json in (saved['components'] as List? ?? const [])) {
       final c = codecs.decode((json as Map).cast<String, dynamic>());
       if (c == null) continue;
+      if (c is TransformComponent && moved != null) {
+        c.position.add(moved);
+        c.prevPosition.setFrom(c.position);
+      }
       e.addComponent(c);
       kept.add(c.componentType);
     }
@@ -434,12 +475,15 @@ class WorldStreamingSystem extends System {
         store.saved[key] = null;
         continue;
       }
+      final origin = world.floatingOrigin.offset;
       store.saved[key] = {
         'components': [
           for (final c in e.components)
             if (c is! ParentComponent && c is! ChildrenComponent) ?codecs.encode(c),
         ],
         'enabled': e.isActive,
+        // the world's origin then: its place is kept true
+        'origin': [origin.x, origin.y, origin.z],
       };
     }
     cell

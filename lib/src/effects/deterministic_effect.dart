@@ -1,6 +1,7 @@
 library;
 
 import 'package:flutter/foundation.dart';
+import 'package:just_dart/just_dart.dart' show Vector3;
 
 import 'effect_context.dart';
 
@@ -86,6 +87,11 @@ abstract class DeterministicEffect {
   /// Subclasses that capture a runtime baseline must clear it here.
   @mustCallSuper
   void reset() {}
+
+  /// The world moved back by [by] (its floating origin shifted): world
+  /// positions the effect keeps (a target, waypoints) move with it.
+  /// Nothing by default.
+  void shiftOrigin(Vector3 by) {}
 
   // ── Helpers for subclasses ────────────────────────────────────────────
 

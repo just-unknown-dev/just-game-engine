@@ -195,6 +195,39 @@ final class Decals3D {
   /// Decals sharing a mesh (a draw call) on what stays put.
   static const int chunkSize = 48;
 
+  /// The world moved back by [by] (its floating origin shifted): decals on
+  /// what stays put — cut in world space — moved with it and their meshes
+  /// made again; projected ones' boxes moved; those still waiting to be
+  /// laid, their spot. Decals on moving things ride them.
+  void shiftOrigin(Vector3 by) {
+    for (final d in [..._decals, ..._pending]) {
+      d._at.sub(by);
+      final projected = d._projected;
+      if (projected != null) {
+        final box = Matrix4.copy(projected.box);
+        final m = box.storage;
+        m[12] -= by.x;
+        m[13] -= by.y;
+        m[14] -= by.z;
+        projected.setBox(box);
+      }
+    }
+    for (final group in _groups.values) {
+      if (group.source != null) continue;
+      for (final chunk in group.chunks) {
+        for (final part in chunk.parts) {
+          final v = part.vertices;
+          for (var o = _position; o + 2 < v.length; o += kVertexFloats) {
+            v[o] -= by.x;
+            v[o + 1] -= by.y;
+            v[o + 2] -= by.z;
+          }
+        }
+        chunk.dirty = true;
+      }
+    }
+  }
+
   /// Seconds an evicted decal takes to fade.
   static const double evictFade = 0.35;
 

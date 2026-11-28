@@ -8,6 +8,7 @@ import '../physics_layers.dart';
 import 'collider_3d_shapes.dart';
 import 'physics_3d_bodies.dart';
 import 'physics_3d_characters.dart';
+import 'physics_3d_ragdolls.dart';
 import 'physics_3d_components.dart';
 import 'physics_3d_contacts.dart';
 import 'physics_3d_events.dart';
@@ -46,7 +47,7 @@ import 'vehicle_3d_components.dart';
 /// plays (`EngineContext.physicsLayers` set to a new one) reaches the
 /// running world at the next update ([Physics3DWorld.setLayerMasks]). A
 /// body's own layer can change at any time.
-class Physics3DSystem extends System {
+class Physics3DSystem extends System implements OriginShiftListener {
   /// A system stepping [physics]; mesh and hull colliders take their
   /// triangles from [geometry].
   Physics3DSystem(Physics3DWorld physics, {Collider3DGeometry? geometry})
@@ -178,7 +179,25 @@ class Physics3DSystem extends System {
   }
 
   @override
-  void onRemovedFromWorld() => _removeAll();
+  void onAddedToWorld() => world.floatingOrigin.addListener(this);
+
+  @override
+  void onRemovedFromWorld() {
+    world.floatingOrigin.removeListener(this);
+    _removeAll();
+  }
+
+  /// The world moved back by [by] (its floating origin shifted): every
+  /// body, character and ragdoll moved with it, nothing woken.
+  @override
+  void onOriginShift(Vector3 by) {
+    if (!hasWorld) return;
+    _bodies.shiftOrigin(by);
+    _characters.shiftOrigin(by);
+    _joints.shiftOrigin(by);
+    final ragdolls = world.context.ragdolls3D;
+    if (ragdolls is Physics3DRagdolls) ragdolls.shiftOrigin(by);
+  }
 
   @override
   void dispose() => _removeAll();

@@ -118,6 +118,21 @@ await WorldStreamingSystem.of(engine.world)!.store.loadAround(playerStart, fast:
 - `StreamingVolumeComponent` loads a scene of its own (an inside, a cave) while the player is in its box.
 - `Graphics3DModels.budgetBytes` lets go of models nothing draws past a budget; `Renderer3D.textureStreaming` reads textures' big mip levels only when they are seen up close. `StreamingKit.tune(engine)` sets both for the platform.
 
+## Far from the origin
+
+Positions are 64-bit in Dart, but the GPU, physics and the navmesh work in 32-bit floats, which lose precision kilometres from (0, 0, 0). The engine keeps a world near its origin: once the player (a `StreamingSourceComponent`, or the camera) is 2 km out, everything moves back by the player's position, snapped to 256 m (`FloatingOriginSystem`, a default system).
+
+```dart
+final origin = engine.world.floatingOrigin;
+final truePosition = origin.toTrue(transform.position); // for a save, a server
+engine.world.events.on<OriginShiftedEvent>((e) => myWaypoint.sub(e.by));
+origin.threshold = 5000; // or origin.automatic = false and origin.shift(by) yourself
+```
+
+Transforms, physics bodies, particles, decals, cameras, streaming and the kits' state follow a shift on their own. A world position your game keeps elsewhere — a field of a component of your own, a list in a system — moves by `-e.by` on `OriginShiftedEvent` (or is kept as an entity, whose transform moves); a true position (a save, a network message) is `toTrue`'s.
+
+Scene files hold true coordinates: `SceneLoader` brings what it loads into the shifted world (`trueCoordinates: false` for positions the world already has). A 2-D world never shifts on its own, the editor never shifts, and a texture laid by world position (terrain layers, world-space UVs) looks the same across a shift when it repeats every 256 m or a divisor of that (`snap`).
+
 ## Default systems
 
 `EngineConfig.defaultSystems` is empty unless you set it, so a world starts with no systems. Each `DefaultSystem` adds:

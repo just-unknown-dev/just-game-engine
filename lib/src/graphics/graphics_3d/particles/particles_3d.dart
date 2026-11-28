@@ -159,6 +159,41 @@ final class ParticleEffectInstance3D {
   /// Seconds it has run.
   double get time => _time;
 
+  /// The world moved back by [by]: where it is and was, the planes its
+  /// particles bounce off, and particles (and trails) kept in the world's
+  /// space, all moved with it.
+  void _shiftOrigin(Vector3 by) {
+    for (final pose in [_cur, _prev, _last]) {
+      pose
+        ..x -= by.x
+        ..y -= by.y
+        ..z -= by.z;
+    }
+    void plane(List<double> p, int at) => p[at + 3] -= p[at] * by.x + p[at + 1] * by.y + p[at + 2] * by.z;
+    plane(_surface, 0);
+    if (_groundKnown) plane(_ground, 0);
+    for (final r in _runs) {
+      if (r.data.spec.space != ParticleSpace.world) continue;
+      final p = r.p;
+      for (var i = 0; i < r.count; i++) {
+        final o = i * _stride;
+        p[o + _px] -= by.x;
+        p[o + _py] -= by.y;
+        p[o + _pz] -= by.z;
+        p[o + _qx] -= by.x;
+        p[o + _qy] -= by.y;
+        p[o + _qz] -= by.z;
+      }
+      final planes = r._planes;
+      if (planes != null) {
+        for (var i = 0; i < r.count; i++) {
+          plane(planes, i * 4);
+        }
+      }
+      r._trail?.shiftOrigin(by);
+    }
+  }
+
   /// Whether it has ended: stopped and its last particle gone, or a
   /// one-shot played out. An ended effect does nothing more.
   bool get isFinished => _finished;
@@ -489,6 +524,14 @@ final class Particles3D {
 
   /// The most ended one-shot effects kept per file for the next [play].
   static const int poolPerEffect = 24;
+
+  /// The world moved back by [by] (its floating origin shifted): every
+  /// effect playing moved with it, its particles in the world's space too.
+  void shiftOrigin(Vector3 by) {
+    for (final i in _live) {
+      i._shiftOrigin(by);
+    }
+  }
 
   /// Effects playing now.
   int get liveEffects => _live.length;

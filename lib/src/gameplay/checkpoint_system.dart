@@ -35,7 +35,7 @@ import 'checkpoint_component.dart';
 ///   velocity.setVelocityXY(0, 0);
 /// });
 /// ```
-class CheckpointSystem extends System {
+class CheckpointSystem extends System implements OriginShiftListener {
   /// Tag string used to identify player entities.
   final String playerTag;
 
@@ -56,6 +56,16 @@ class CheckpointSystem extends System {
   /// checkpoint's respawn position, or the one given to [setRespawnPoint];
   /// zero until either. The stored vector itself, not a copy.
   Vector3 get currentRespawnPoint => _currentRespawnPoint;
+
+  @override
+  void onAddedToWorld() => world.floatingOrigin.addListener(this);
+
+  @override
+  void onRemovedFromWorld() => world.floatingOrigin.removeListener(this);
+
+  /// The world moved back by [by]: the respawn point with it.
+  @override
+  void onOriginShift(Vector3 by) => _currentRespawnPoint.sub(by);
 
   /// Creates a [CheckpointSystem] that looks for player entities tagged with
   /// [playerTag].

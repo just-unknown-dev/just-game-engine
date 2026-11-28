@@ -203,6 +203,23 @@ void main() {
       expect(has('Lid'), isFalse, reason: 'destroyed, it stays destroyed');
     });
 
+    test('across a shift of the origin: cells by their true place, kept state where it truly was', () async {
+      eye.setValues(301, 0, 20);
+      await run(20);
+      world.findEntityByName('Barrel')!.getComponent<TransformComponent>()!.position.y = -7;
+      eye.setValues(-2000, 0, 0);
+      await run(30);
+      expect(has('Barrel'), isFalse);
+      // the world moves back 1,024 m; the same true place is 1,024 m nearer
+      world.floatingOrigin.shift(Vector3(1024, 0, 0));
+      eye.setValues(301 - 1024, 0, 20);
+      await run(30);
+      final barrel = world.findEntityByName('Barrel')!.getComponent<TransformComponent>()!.position;
+      expect([barrel.x, barrel.y], [301 - 1024, -7], reason: 'where it truly was, as left');
+      expect(world.findEntityByName('Prop 6')!.getComponent<TransformComponent>()!.position.x, 301 - 1024);
+      expect(world.findEntityByName('Lid')!.getComponent<TransformComponent>()!.position.x, closeTo(301 - 1024, 1e-9));
+    });
+
     test('loadAround completes once a far place has loaded', () async {
       await run(5);
       var done = false;

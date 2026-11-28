@@ -4,7 +4,7 @@
 /// Use these constants when constructing or registering systems so the
 /// update order is explicit and discoverable in one place.
 ///
-/// The order per frame, from the constants below: streaming (112), level maps (110), map
+/// The order per frame, from the constants below: the floating origin (120), streaming (112), level maps (110), map
 /// collision (108), parallax (105), input (100), player control (95),
 /// moving platforms (92), physics (90), movement (80), animation (70),
 /// effects (65), gameplay (60, then genre rules 59, dialogue 59 and
@@ -16,6 +16,10 @@ library;
 
 /// Named priority constants for [System.priority].
 abstract final class SystemPriorities {
+  /// The floating origin — the world shifted back near (0, 0, 0) first, so
+  /// the whole frame sees it there.
+  static const int floatingOrigin = 120;
+
   /// Streaming — a streamed level's cells made and removed around its
   /// sources, before anything simulates what they hold.
   static const int streaming = 112;

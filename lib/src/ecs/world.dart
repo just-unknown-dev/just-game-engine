@@ -20,6 +20,7 @@ import 'package:flutter/foundation.dart'
 import 'package:meta/meta.dart' show internal;
 
 import 'engine_context.dart';
+import 'floating_origin.dart';
 import 'system_priorities.dart';
 import 'transform/children_component.dart';
 import 'transform/parent_component.dart';
@@ -142,6 +143,10 @@ class World {
   /// [TransformHierarchy.enabled] to false for a world whose parent links
   /// are only organisational.
   late final TransformHierarchy transformHierarchy = TransformHierarchy(this);
+
+  /// Where this world's (0, 0, 0) is in true coordinates, and what moves
+  /// everything back near it: see [FloatingOrigin].
+  late final FloatingOrigin floatingOrigin = FloatingOrigin(this);
 
   /// Event bus for decoupled inter-system communication.
   final EventBus events = EventBus();

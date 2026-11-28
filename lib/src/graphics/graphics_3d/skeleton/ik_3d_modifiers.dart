@@ -31,6 +31,10 @@ abstract class IKModifier3D implements PoseModifier3D {
 
   /// Whether it has what it needs (bones found, a goal).
   bool get isReady;
+
+  /// The world moved back by [by] (its floating origin shifted): the
+  /// world points it keeps between steps move with it. Nothing by default.
+  void shiftOrigin(Vector3 by) {}
 }
 
 /// A world point at the previous fixed step and now, for drawing between.
@@ -53,6 +57,12 @@ final class IKPoint3D {
     }
     current.setFrom(at);
     known = true;
+  }
+
+  /// Moved by −[by], both ends.
+  void shift(Vector3 by) {
+    previous.sub(by);
+    current.sub(by);
   }
 
   /// [alpha] of the way from [previous] to [current].
@@ -246,6 +256,12 @@ final class TwoBoneIK3DModifier extends IKModifier3D {
   /// Where it reaches, and its pole, in the world.
   final IKPoint3D goal = IKPoint3D(), pole = IKPoint3D();
 
+  @override
+  void shiftOrigin(Vector3 by) {
+    goal.shift(by);
+    pole.shift(by);
+  }
+
   /// Whether there is a pole.
   bool hasPole = false;
 
@@ -320,6 +336,9 @@ final class ChainIK3DModifier extends IKModifier3D {
 
   /// Where its tip reaches, in the world.
   final IKPoint3D goal = IKPoint3D();
+
+  @override
+  void shiftOrigin(Vector3 by) => goal.shift(by);
 
   /// FABRIK when true, else CCD.
   bool fabrik = true;
@@ -413,6 +432,9 @@ final class LookAt3DModifier extends IKModifier3D {
   /// What it looks at, in the world.
   final IKPoint3D goal = IKPoint3D();
 
+  @override
+  void shiftOrigin(Vector3 by) => goal.shift(by);
+
   /// The most it turns, radians.
   double clamp = 70 * math.pi / 180;
 
@@ -467,6 +489,13 @@ final class FootPlacement3DModifier extends IKModifier3D {
   /// Where each foot was drawn last, before this moved it: the world
   /// point the ground is looked for under.
   final List<Vector3?> lastFoot = [null, null];
+
+  @override
+  void shiftOrigin(Vector3 by) {
+    for (final f in lastFoot) {
+      f?.sub(by);
+    }
+  }
 
   /// How far each foot moves along up (model metres), smoothed — and what
   /// it is moving to.

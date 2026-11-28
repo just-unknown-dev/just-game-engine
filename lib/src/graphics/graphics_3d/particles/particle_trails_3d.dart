@@ -40,6 +40,15 @@ final class _Trails {
   static const int _free = -2, _orphan = -1;
 
   late final Float32List _points;
+
+  /// The world moved back by [by]: every point with it.
+  void shiftOrigin(Vector3 by) {
+    for (var o = 0; o + 2 < _points.length; o += _pointFloats) {
+      _points[o] -= by.x;
+      _points[o + 1] -= by.y;
+      _points[o + 2] -= by.z;
+    }
+  }
   late final Int32List _start, _length, _owner;
   late final Float32List _look;
   late final Int32List _freeRings;

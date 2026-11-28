@@ -75,12 +75,18 @@ abstract final class SceneLoader {
   /// are renamed at any version; [onMigrated] hears what that found
   /// ([SceneMigrationResult.migrated]: it is not called for a file nothing
   /// changed in).
+  ///
+  /// A scene's positions are true coordinates: in a world whose floating
+  /// origin has shifted (`World.floatingOrigin`), what it holds is moved
+  /// back by the origin as it is made — unless [trueCoordinates] is false
+  /// (positions already the world's, or about to be placed by the caller).
   static List<Entity> load(
     World world,
     Map<String, dynamic> json, {
     ComponentDefinitionRegistry? codecs,
     MigrationHooks? hooks,
     void Function(SceneMigrationResult result)? onMigrated,
+    bool trueCoordinates = true,
   }) {
     final registry = codecs ?? world.context.definitions;
     // Older files are brought to the current format in memory first.
@@ -197,6 +203,19 @@ abstract final class SceneLoader {
       if (ref['home'] case final Map home) {
         final at = registry.decode(home.cast<String, dynamic>());
         if (at is TransformComponent) placeFromHome(world, created[i], at);
+      }
+    }
+    // A scene is saved in true coordinates: in a world whose origin has
+    // shifted, it is brought into the world's.
+    final origin = world.floatingOrigin.offset;
+    if (trueCoordinates && (origin.x != 0 || origin.y != 0 || origin.z != 0)) {
+      for (final e in created) {
+        if (e.getComponent<ParentComponent>()?.parentId != null) continue;
+        final t = e.getComponent<TransformComponent>();
+        if (t == null) continue;
+        t.position.sub(origin);
+        t.prevPosition.setFrom(t.position);
+        world.transformHierarchy.propagateFrom(e);
       }
     }
     return created;
@@ -351,12 +370,14 @@ abstract final class SceneLoader {
     ComponentDefinitionRegistry? codecs,
     MigrationHooks? hooks,
     void Function(SceneMigrationResult result)? onMigrated,
+    bool trueCoordinates = true,
   }) => load(
     world,
     jsonDecode(source) as Map<String, dynamic>,
     codecs: codecs,
     hooks: hooks,
     onMigrated: onMigrated,
+    trueCoordinates: trueCoordinates,
   );
 
   /// Loads the scene asset at [assetPath]; see [load].
@@ -371,6 +392,7 @@ abstract final class SceneLoader {
     ComponentDefinitionRegistry? codecs,
     MigrationHooks? hooks,
     void Function(SceneMigrationResult result)? onMigrated,
+    bool trueCoordinates = true,
   }) async {
     final source = await (bundle ?? world.context.bundle).loadString(
       assetPath,
@@ -385,6 +407,7 @@ abstract final class SceneLoader {
       codecs: codecs,
       hooks: hooks,
       onMigrated: onMigrated,
+      trueCoordinates: trueCoordinates,
     );
   }
 

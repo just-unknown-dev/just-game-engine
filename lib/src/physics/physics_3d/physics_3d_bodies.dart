@@ -387,6 +387,21 @@ final class Physics3DBodies {
     }
   }
 
+  /// The world moved back by [by]: each body teleported to its entity's
+  /// shifted place without waking it, and the poses remembered of it moved
+  /// too, so the next step sees nothing moved (a kinematic body is not
+  /// given the shift as speed).
+  void shiftOrigin(Vector3 by) {
+    final physics = _physics();
+    for (final link in _bodies.values) {
+      if (link.body == 0) continue;
+      link.shiftRemembered(by);
+      final t = link.transform;
+      t.rotationInto(_q);
+      physics.setBodyPose(link.body, t.position, _q, wake: false);
+    }
+  }
+
   /// Destroys every body — unless the world is gone already ([worldGone]),
   /// when there is nothing left to destroy — and forgets every entity.
   void removeAll({required bool worldGone}) {
@@ -526,6 +541,16 @@ final class _BodyLink {
       identical(_heights, c.heights) &&
       _heightCount == c.heights.length &&
       _fieldSize == c.heightFieldSize;
+
+  /// The poses remembered of it, moved by −[by].
+  void shiftRemembered(Vector3 by) {
+    _x -= by.x;
+    _y -= by.y;
+    _z -= by.z;
+    _px -= by.x;
+    _py -= by.y;
+    _pz -= by.z;
+  }
 
   void savePrevious() {
     _px = _x;

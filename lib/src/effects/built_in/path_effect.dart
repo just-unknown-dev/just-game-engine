@@ -52,6 +52,18 @@ class PathEffect extends DeterministicEffect {
   // Runtime.
   Vector3? _capturedStart;
 
+  /// The world moved back by [by]: waypoints in the world (not relative to
+  /// where it started) move with it, and where it started.
+  @override
+  void shiftOrigin(Vector3 by) {
+    _capturedStart?.sub(by);
+    if (relativeToStart) return;
+    final d = Offset(by.x, by.y);
+    for (var i = 0; i < waypoints.length; i++) {
+      waypoints[i] -= d;
+    }
+  }
+
   /// Follows [waypoints] (at least 2, and exactly 4 when [cubicBezier];
   /// asserted) over [durationTicks] ticks (60 by default), along [easing]
   /// (linear by default), offset from the entity's start position unless

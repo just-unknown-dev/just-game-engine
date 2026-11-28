@@ -41,7 +41,7 @@ import 'spring_bones_3d_modifier.dart';
 /// feet and swings the springs from the pose the rest made; the modifiers
 /// work whenever the pose is sampled, drawn between steps as everything
 /// is. Added with [Animation3DSystem] by `Graphics3D`.
-final class PoseModifiers3DSystem extends System {
+final class PoseModifiers3DSystem extends System implements OriginShiftListener {
   /// The IK of the models [animations] plays.
   PoseModifiers3DSystem(this.animations) {
     priority = SystemPriorities.poseModifiers;
@@ -64,6 +64,22 @@ final class PoseModifiers3DSystem extends System {
   ];
 
   final Map<Entity, _Owner> _owners = {};
+
+  @override
+  void onAddedToWorld() => world.floatingOrigin.addListener(this);
+
+  @override
+  void onRemovedFromWorld() => world.floatingOrigin.removeListener(this);
+
+  /// The world moved back by [by]: every modifier's world points with it.
+  @override
+  void onOriginShift(Vector3 by) {
+    for (final o in _owners.values) {
+      for (final m in o.stack.modifiers) {
+        if (m is IKModifier3D) m.shiftOrigin(by);
+      }
+    }
+  }
   final Expando<IKModifier3D> _modifiers = Expando('ik3d');
   int _structure = -1;
   final Matrix4 _matrix = Matrix4.identity();

@@ -12,9 +12,16 @@ extension Graphics3DSceneHlod on Graphics3DSceneRenderer {
   /// loading is left out, and so is anything wider or deeper than two
   /// cells (a ground plane, a terrain): it is near wherever the camera is,
   /// and in a proxy it would make the whole region's simplification coarse.
+  ///
+  /// Everything about them — their bounds, their parts' places, their cells
+  /// and hashes — is in true coordinates (the world's floating origin
+  /// added), so a bake and a shifted world agree.
   List<HlodMember> hlodMembers({double cellSize = 32}) {
     final out = <HlodMember>[];
     final centre = Vector3.zero();
+    final origin = world().floatingOrigin.offset;
+    final toTrue = Matrix4.translationValues(origin.x, origin.y, origin.z);
+    final shifted = origin.x != 0 || origin.y != 0 || origin.z != 0;
     HlodMember? member(Entity e, List<MeshInstance> instances, void Function(HlodHash h) what, String? modelPath, GpuModel? model) {
       if (instances.isEmpty) return null;
       final box = Aabb3()..setEmpty();
@@ -28,10 +35,11 @@ extension Graphics3DSceneHlod on Graphics3DSceneRenderer {
         if (look.alphaMode == AlphaMode.blend) return null;
         box.addBox(i.bounds);
         final index = model == null ? -1 : model.materials.indexOf(i.material);
+        final place = shifted ? toTrue.multiplied(i.world) : Matrix4.copy(i.world);
         parts.add(
           HlodPart(
             data: data,
-            world: Matrix4.copy(i.world),
+            world: place,
             material: look,
             gpuMaterial: i.material,
             modelPath: modelPath,
@@ -40,9 +48,14 @@ extension Graphics3DSceneHlod on Graphics3DSceneRenderer {
         );
         h
           ..material(look)
-          ..matrix(i.world);
+          ..matrix(place);
       }
       if (box.max.x - box.min.x > 2 * cellSize || box.max.z - box.min.z > 2 * cellSize) return null;
+      if (shifted) {
+        box
+          ..min.add(origin)
+          ..max.add(origin);
+      }
       box.centerInto(centre);
       return HlodMember(
         entity: e,
@@ -139,6 +152,10 @@ extension Graphics3DSceneHlod on Graphics3DSceneRenderer {
       _structureVersion,
       _batches.version,
       streamed?.version,
+      // shifted: its proxies and bounds move back with the world
+      world.floatingOrigin.offset.x,
+      world.floatingOrigin.offset.y,
+      world.floatingOrigin.offset.z,
     );
     var dirty = key != _hlodKey;
     if (!dirty) {
@@ -196,7 +213,13 @@ extension Graphics3DSceneHlod on Graphics3DSceneRenderer {
     }
     // the proxies, a node each
     final proxiesOf = <int, List<MeshInstance>>{};
-    for (final i in scene.addModel(model, Matrix4.identity())) {
+    final origin = world.floatingOrigin.offset;
+    final back = Vector3(-origin.x, -origin.y, -origin.z);
+    // a cluster's bounds, baked in true coordinates, in the world's
+    Aabb3 local(Aabb3 baked) => Aabb3.copy(baked)
+      ..min.add(back)
+      ..max.add(back);
+    for (final i in scene.addModel(model, Matrix4.translationValues(back.x, back.y, back.z))) {
       i
         ..castShadows = true
         ..occludable = true;
@@ -222,7 +245,7 @@ extension Graphics3DSceneHlod on Graphics3DSceneRenderer {
       regions[(info.cx, info.cz)] = HlodCluster(
         proxy: proxy,
         members: inside,
-        bounds: Aabb3.copy(info.bounds),
+        bounds: local(info.bounds),
         screenSize: info.screenSize,
         level: 2,
         fadeSeconds: c.fadeSeconds,
@@ -245,7 +268,7 @@ extension Graphics3DSceneHlod on Graphics3DSceneRenderer {
             for (final m in byCell[(info.cx, info.cz)] ?? const <HlodMember>[]) ...m.instances,
             ...?batchesOf[(info.cx, info.cz)],
           ],
-          bounds: Aabb3.copy(info.bounds),
+          bounds: local(info.bounds),
           screenSize: info.screenSize,
           parent: regions[(rx, rz)],
           fadeSeconds: c.fadeSeconds,

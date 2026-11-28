@@ -1,5 +1,7 @@
 library;
 
+import 'package:just_dart/just_dart.dart' show Vector3;
+
 import 'effect_context.dart';
 import 'effect_handle.dart';
 import 'deterministic_effect.dart';
@@ -50,6 +52,13 @@ class _EffectEntry {
 /// the result is identical.
 class EffectPlayer {
   final List<_EffectEntry> _entries = [];
+
+  /// The world moved back by [by]: every effect's world positions with it.
+  void shiftOrigin(Vector3 by) {
+    for (final e in _entries) {
+      e.effect.shiftOrigin(by);
+    }
+  }
 
   /// Whether [advanceTo] is walking [_entries]: an effect's callback that
   /// cancels then only marks handles, and the walk drops them.

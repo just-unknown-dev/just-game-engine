@@ -92,7 +92,7 @@ final class SceneEditorAids {
 /// What it draws from stays loaded — models, material files, maps — until
 /// [releaseUnused] lets go of what the world no longer draws (after a level
 /// changes, say).
-final class Graphics3DSceneRenderer extends SceneRenderer {
+final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShiftListener {
   /// Draws the world [world] gives with [renderer], models from [models].
   Graphics3DSceneRenderer({
     required this.world,
@@ -461,6 +461,11 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
   /// [view]. [render] calls it; tests may call it alone.
   void update(FrameView view) {
     final world = this.world();
+    if (!identical(_shiftingWith, world)) {
+      _shiftingWith?.floatingOrigin.removeListener(this);
+      world.floatingOrigin.addListener(this);
+      _shiftingWith = world;
+    }
     _showHidden();
     final alpha = view.interpolation.clamp(0.0, 1.0);
     final frame = this.frame?.call();
@@ -803,6 +808,33 @@ final class Graphics3DSceneRenderer extends SceneRenderer {
   }
 
   int _trimTick = 0;
+
+  /// The world whose origin it follows.
+  World? _shiftingWith;
+
+  /// The world moved back by [by]: each shape's instance moved with its
+  /// entity before it is next followed (so it stays still and in its
+  /// static batch), and the batches moved and filed under their new squares
+  /// — nothing made again. Models and what kits draw are placed again as
+  /// they are followed.
+  @override
+  void onOriginShift(Vector3 by) {
+    void move(MeshInstance i) {
+      final m = i.world.storage;
+      m[12] -= by.x;
+      m[13] -= by.y;
+      m[14] -= by.z;
+      i.markMoved();
+    }
+
+    for (final p in _shapeProxies) {
+      final i = p.instance;
+      if (i != null) move(i);
+    }
+    _batches.shiftOrigin(by, staticBatchCell <= 0 ? 16.0 : staticBatchCell, move);
+    particles?.shiftOrigin(by);
+    decals?.shiftOrigin(by);
+  }
 
   /// About once a second: the models' memory budget kept
   /// ([Graphics3DModels.budgetBytes]).
@@ -2155,6 +2187,36 @@ final class _StaticBatcher {
         uvMode: d.uvMode,
       ),
     );
+  }
+
+  /// The world moved back by [by]: each batch's instance with it, filed
+  /// under its square ([size] metres) now — when [by] is whole squares;
+  /// otherwise each is made again as its shapes are filed anew.
+  void shiftOrigin(Vector3 by, double size, void Function(MeshInstance) move) {
+    final dx = by.x / size, dz = by.z / size;
+    final whole = dx == dx.roundToDouble() && dz == dz.roundToDouble();
+    final moved = <_CellKey, _BatchCell>{};
+    for (final cell in cells.values) {
+      final i = cell.instance;
+      if (i != null) move(i);
+      if (!whole) {
+        cell.dirty = true;
+        moved[cell.key] = cell;
+        continue;
+      }
+      final (material, shadows, cx, cz) = cell.key;
+      final next = _BatchCell((material, shadows, cx - dx.round(), cz - dz.round()))
+        ..dirty = cell.dirty
+        ..instance = cell.instance;
+      for (final p in cell.shapes) {
+        next.shapes.add(p);
+        p.batch = next;
+      }
+      moved[next.key] = next;
+    }
+    cells
+      ..clear()
+      ..addAll(moved);
   }
 
   void update(Graphics3DSceneRenderer r) {

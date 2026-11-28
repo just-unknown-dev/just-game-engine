@@ -11,10 +11,36 @@ import 'physics_3d.dart';
 /// its world: one made before a scene changed reads as dead after.
 final class Physics3DRagdolls implements Ragdolls3D {
   /// Ragdolls in [physics]'s world.
-  const Physics3DRagdolls(this.physics);
+  Physics3DRagdolls(this.physics);
 
   /// The physics they live in.
   final Physics3D physics;
+
+  /// The ragdolls made, while they live: moved when the world's origin
+  /// shifts.
+  final Set<int> _made = {};
+
+  final Body3DPoses _poses = Body3DPoses();
+
+  /// The world moved back by [by]: every part of every ragdoll with it,
+  /// moving as it was.
+  void shiftOrigin(Vector3 by) {
+    final w = _world;
+    if (w == null) return;
+    _made.removeWhere((r) => !w.isRagdoll(r));
+    final position = Vector3.zero();
+    final rotation = Quaternion.identity();
+    for (final r in _made) {
+      final parts = [for (var i = 0; i < w.ragdollPartCount(r); i++) w.ragdollBody(r, i)];
+      w.readBodies(parts, _poses);
+      for (var i = 0; i < parts.length; i++) {
+        _poses
+          ..positionInto(i, position)
+          ..rotationInto(i, rotation);
+        w.setBodyPose(parts[i], position..sub(by), rotation, wake: false);
+      }
+    }
+  }
 
   Physics3DWorld? get _world =>
       physics.isStarted && physics.hasWorld ? physics.world : null;
@@ -46,6 +72,7 @@ final class Physics3DRagdolls implements Ragdolls3D {
           twistMax: p.twistMax,
         ),
     ], Ragdoll3DSettings(layer: layer, friction: friction, userData: owner.id));
+    if (ragdoll != 0) _made.add(ragdoll);
     if (ragdoll == 0 || velocities == null) return ragdoll;
     // Moving as the character was.
     final pose = Float32List(parts.length * 7);
@@ -56,7 +83,10 @@ final class Physics3DRagdolls implements Ragdolls3D {
   }
 
   @override
-  void destroy(int ragdoll) => _world?.destroyRagdoll(ragdoll);
+  void destroy(int ragdoll) {
+    _made.remove(ragdoll);
+    _world?.destroyRagdoll(ragdoll);
+  }
 
   @override
   bool isAlive(int ragdoll) => _world?.isRagdoll(ragdoll) ?? false;

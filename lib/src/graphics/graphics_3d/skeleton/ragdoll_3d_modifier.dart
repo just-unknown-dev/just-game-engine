@@ -305,6 +305,19 @@ final class Ragdoll3DModifier extends IKModifier3D {
     _now.setAll(0, pose);
   }
 
+  /// The world moved back by [by]: each part's place, at the last step and
+  /// now, with it (the physics' ragdoll moved too).
+  @override
+  void shiftOrigin(Vector3 by) {
+    for (final pose in [_before, _now]) {
+      for (var o = 0; o + 2 < pose.length; o += 7) {
+        pose[o] -= by.x;
+        pose[o + 1] -= by.y;
+        pose[o + 2] -= by.z;
+      }
+    }
+  }
+
   /// Holds the ragdoll's last place, to blend from as it gets up.
   void freeze() => _before.setAll(0, _now);
 

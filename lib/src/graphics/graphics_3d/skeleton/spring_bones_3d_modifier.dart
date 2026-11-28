@@ -5,7 +5,7 @@ library;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:just_dart/just_dart.dart' show Matrix4;
+import 'package:just_dart/just_dart.dart' show Matrix4, Vector3;
 import 'package:just_game_engine_formats/just_game_engine_formats.dart';
 import 'package:just_graphics_engine/assets.dart';
 
@@ -39,6 +39,23 @@ final class SpringBones3DModifier extends IKModifier3D {
 
   /// How many springs it runs.
   int get springCount => _springs.length;
+
+  /// The world moved back by [by]: every bone tip, now and a step ago,
+  /// with it — no spring swings from it.
+  @override
+  void shiftOrigin(Vector3 by) {
+    for (final s in _springs) {
+      for (final tips in [s.before, s.now]) {
+        for (var o = 0; o + 2 < tips.length; o += 3) {
+          tips[o] -= by.x;
+          tips[o + 1] -= by.y;
+          tips[o + 2] -= by.z;
+        }
+      }
+      final (hx, hy, hz) = s.lastHead;
+      s.lastHead = (hx - by.x, hy - by.y, hz - by.z);
+    }
+  }
 
   @override
   int get rank => 10;

@@ -14,7 +14,7 @@ import 'decals_3d.dart';
 ///
 /// Bullet holes and other marks of the moment are better laid from game
 /// code: `world.context.decals3D?.place(path, at: hit.point, normal: …)`.
-class Decal3DComponent extends Component {
+class Decal3DComponent extends Component implements ShiftsWithOrigin {
   /// Lays [decal].
   Decal3DComponent({
     this.decal = '',
@@ -40,6 +40,16 @@ class Decal3DComponent extends Component {
   Decal3D? get laid => _laid;
   Decal3D? _laid;
   final Matrix4 _laidAt = Matrix4.zero();
+
+  /// The world moved back by [by]: where it was laid moved with it (its
+  /// decal did too), so it is not cut again.
+  @override
+  void shiftOrigin(Vector3 by) {
+    final m = _laidAt.storage;
+    m[12] -= by.x;
+    m[13] -= by.y;
+    m[14] -= by.z;
+  }
   String _laidPath = '';
   double _laidScale = -1;
   double _laidReach = -1;

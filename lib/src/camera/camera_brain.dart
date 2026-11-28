@@ -183,6 +183,39 @@ class CameraBrain {
   /// switched off or destroyed — which is why the cut happened.
   void Function(Entity? from, Entity to)? onCameraActivated;
 
+  /// The world moved back by [by] (its floating origin shifted):
+  /// everything it keeps in world positions with it — targets' places,
+  /// each camera's last shot, the live one, a blend's start, the rigs'
+  /// damped points ([CameraRigMemory]) — so nothing swoops after it.
+  void shiftOrigin(Vector3 by) {
+    final d = Offset(by.x, by.y);
+    CameraState moved(CameraState s) => s.copyWith(position: s.position - d, z: s.z - by.z);
+    for (final p in _poses.values) {
+      p.previous.sub(by);
+      p.current.sub(by);
+    }
+    _states.updateAll((_, s) => moved(s));
+    final live = _liveState;
+    if (live != null) _liveState = moved(live);
+    final blend = _blend;
+    if (blend != null) blend._fromSnapshot = moved(blend._fromSnapshot);
+    for (final m in _memory.values) {
+      m.position -= d;
+      final previous = m.previousTargetPosition;
+      if (previous != null) m.previousTargetPosition = previous - d;
+      // world points the stages keep: an orbit's pivot and last target, an
+      // eye; a manager's blend between its children
+      for (final v in m.extra.values) {
+        if (v is Vector3) {
+          v.sub(by);
+        } else if (v is CameraChildBlender) {
+          v.shiftOrigin(by);
+        }
+      }
+    }
+    _targetAt.sub(by);
+  }
+
   final Map<EntityId, CameraRigMemory> _memory = {};
   final Map<EntityId, _TargetPose> _poses = {};
   int _sample = 0;

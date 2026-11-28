@@ -2,6 +2,7 @@
 /// player, a few milliseconds a frame.
 library;
 
+export 'floating_origin_system.dart';
 export 'streaming_build.dart';
 export 'streaming_components.dart';
 export 'streaming_definitions.dart';

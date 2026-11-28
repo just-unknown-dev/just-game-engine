@@ -6,6 +6,7 @@
 library;
 
 import 'package:flutter/painting.dart' show Offset;
+import 'package:just_dart/just_dart.dart' show Vector3;
 
 import '../ecs/ecs.dart';
 
@@ -122,7 +123,7 @@ class CameraMixerComponent extends Component {
 }
 
 /// Body: a camera that rides a path.
-class CameraDollyComponent extends Component {
+class CameraDollyComponent extends Component implements ShiftsWithOrigin {
   /// An open track through [waypoints] (none when null) that follows the
   /// target, easing over 0.4 seconds. Fewer than two points, or a track of
   /// no length, leaves the camera where it is.
@@ -136,6 +137,13 @@ class CameraDollyComponent extends Component {
 
   /// The track, in world space.
   List<Offset> waypoints;
+
+  /// The world moved back by [by]: the track with it.
+  @override
+  void shiftOrigin(Vector3 by) {
+    final d = Offset(by.x, by.y);
+    waypoints = [for (final w in waypoints) w - d];
+  }
 
   /// Whether the last point joins the first.
   bool closed;

@@ -1,6 +1,8 @@
 /// The engine's standard systems, added in one call.
 library;
 
+import 'dart:ui' show Offset;
+
 import 'package:just_dart/just_dart.dart' show Vector3;
 
 import 'engine.dart';
@@ -19,6 +21,7 @@ import '../physics/physics_2d/physics_2d_system.dart';
 import '../parallax/parallax_render_system.dart';
 import '../graphics/graphics_2d/render_system.dart';
 import '../graphics/graphics_3d/graphics_3d_models.dart' show ContextGraphics3DModels;
+import '../streaming/floating_origin_system.dart';
 import '../streaming/world_streaming_system.dart';
 
 /// One of the engine's standard sets of systems; see [registerDefaultSystems].
@@ -68,6 +71,10 @@ enum DefaultSystem {
   /// `WorldStreamingSystem`: a streamed level's cells loaded and unloaded
   /// around the player (or the camera), their models read first.
   streaming,
+
+  /// `FloatingOriginSystem`: the world shifted back near (0, 0, 0) once the
+  /// player (or the camera) is far from it; the engine's camera with it.
+  floatingOrigin,
 }
 
 /// Sets of [DefaultSystem]s.
@@ -87,6 +94,7 @@ abstract final class DefaultSystems {
     DefaultSystem.mapCollision,
     DefaultSystem.cameras,
     DefaultSystem.streaming,
+    DefaultSystem.floatingOrigin,
   };
 
   /// [all] but what draws and plays: a server, a simulation, a test.
@@ -102,6 +110,7 @@ abstract final class DefaultSystems {
     DefaultSystem.mapCollision,
     DefaultSystem.cameras,
     DefaultSystem.streaming,
+    DefaultSystem.floatingOrigin,
   };
 }
 
@@ -133,6 +142,21 @@ void registerDefaultSystems(
   add(DefaultSystem.input, () => InputSystem(engine.input, maps: inputMaps));
   add(DefaultSystem.physics, () => Physics2DSystem(engine.physics));
   add(DefaultSystem.movement, MovementSystem.new);
+  if (include.contains(DefaultSystem.floatingOrigin) && !world.hasSystem<FloatingOriginSystem>()) {
+    world.addSystem(
+      FloatingOriginSystem(
+        // a 3-D game's camera: 2-D positions are pixels, never far enough
+        // for floats to fail
+        camera: () {
+          if (engine.world.context.graphics3DModels == null) return null;
+          final c = engine.rendering.camera;
+          return Vector3(c.position.dx, c.position.dy, c.z);
+        },
+      ),
+    );
+    // the engine's camera moves with the world
+    world.floatingOrigin.addListener(_CameraFollowsOrigin(engine));
+  }
   add(
     DefaultSystem.streaming,
     () => WorldStreamingSystem(
@@ -177,5 +201,20 @@ void registerDefaultSystems(
   if (include.contains(DefaultSystem.cameras) &&
       !world.hasSystem<CameraBrainSystem>()) {
     registerCameraSystems(world, engine.camera);
+  }
+}
+
+/// Moves the engine's camera with its world's origin.
+final class _CameraFollowsOrigin implements OriginShiftListener {
+  _CameraFollowsOrigin(this.engine);
+
+  final Engine engine;
+
+  @override
+  void onOriginShift(Vector3 by) {
+    final c = engine.rendering.camera;
+    c
+      ..position = c.position - Offset(by.x, by.y)
+      ..z -= by.z;
   }
 }
