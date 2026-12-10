@@ -13,6 +13,9 @@ import 'package:just_game_engine/just_game_engine.dart';
 const _grey = 'assets/fx/grey.material2d.json';
 const _vignette = 'assets/fx/vignette.material2d.json';
 const _crt = 'assets/fx/crt.material2d.json';
+const _bloom = 'assets/fx/bloom.material2d.json';
+const _aberration = 'assets/fx/aberration.material2d.json';
+const _grain = 'assets/fx/grain.material2d.json';
 
 final _files = {
   _grey: jsonEncode({
@@ -26,6 +29,18 @@ final _files = {
   _crt: jsonEncode({
     'kind': 'screen',
     'crt': {'curvature': 1, 'aberration': 0},
+  }),
+  _bloom: jsonEncode({
+    'kind': 'screen',
+    'bloom': {'amount': 2, 'threshold': 0.5, 'radius': 8},
+  }),
+  _aberration: jsonEncode({
+    'kind': 'screen',
+    'aberration': {'amount': 3},
+  }),
+  _grain: jsonEncode({
+    'kind': 'screen',
+    'grain': {'amount': 0.4, 'size': 1},
   }),
 };
 
@@ -150,6 +165,75 @@ void main() {
       reason: 'a corner, curved off',
     );
     expect(at(d, 20, 15), const Color(0xFFFF0000), reason: 'the middle');
+  });
+
+  /// Draws [rect] in [color] under the screen passes, on black.
+  void under(Rect rect, Color color) {
+    engine.rendering
+      ..backgroundColor = const Color(0xFF000000)
+      ..overlayHooks.add(
+        (canvas, size) => canvas.drawRect(rect, Paint()..color = color),
+        order: 0,
+      );
+  }
+
+  test('bloom: light spills around what is bright, and no further', () async {
+    under(const Rect.fromLTWH(18, 13, 4, 4), const Color(0xFFFFFFFF));
+    var d = await frame();
+    expect(at(d, 25, 15).r, 0, reason: 'beside the square, black');
+    engine.world.createEntityWithComponents([
+      ScreenMaterialComponent(material: _bloom),
+    ]);
+    d = await frame();
+    expect(at(d, 20, 15), const Color(0xFFFFFFFF), reason: 'the square');
+    final beside = at(d, 25, 15);
+    expect(beside.r, greaterThan(0.08), reason: 'its glow, 3 px away');
+    expect(beside.r, closeTo(beside.b, 0.02), reason: 'white light');
+    expect(at(d, 1, 1).r, 0, reason: 'past the spread, black');
+  });
+
+  test('bloom: a dim thing under the threshold does not glow', () async {
+    under(const Rect.fromLTWH(18, 13, 4, 4), const Color(0xFF404040));
+    engine.world.createEntityWithComponents([
+      ScreenMaterialComponent(material: _bloom),
+    ]);
+    final d = await frame();
+    expect(at(d, 25, 15).r, 0);
+  });
+
+  test('chromatic aberration: red and blue apart towards the edges', () async {
+    // A white stripe near the right edge: its red drawn to the left of it,
+    // its blue to the right.
+    under(const Rect.fromLTWH(34, 0, 3, 30), const Color(0xFFFFFFFF));
+    var d = await frame();
+    expect(at(d, 33, 15), const Color(0xFF000000));
+    engine.world.createEntityWithComponents([
+      ScreenMaterialComponent(material: _aberration),
+    ]);
+    d = await frame();
+    final left = at(d, 33, 15), right = at(d, 37, 15);
+    expect(left.r, greaterThan(0.5), reason: 'red, moved out of the stripe');
+    expect(left.b, lessThan(0.2));
+    expect(right.b, greaterThan(0.5), reason: 'blue, moved the other way');
+    expect(right.r, lessThan(0.2));
+    expect(at(d, 20, 15), const Color(0xFF000000), reason: 'the middle');
+  });
+
+  test('grain: fine noise over a flat frame, the frame still under it', () async {
+    engine.rendering.backgroundColor = const Color(0xFF808080);
+    engine.world.createEntityWithComponents([
+      ScreenMaterialComponent(material: _grain),
+    ]);
+    final d = await frame();
+    final values = [
+      for (var y = 0; y < 30; y++)
+        for (var x = 0; x < 40; x++) at(d, x, y).r,
+    ];
+    final mean = values.reduce((a, b) => a + b) / values.length;
+    final spread = values.map((v) => (v - mean).abs()).reduce((a, b) => a + b) / values.length;
+    expect(mean, closeTo(0.5, 0.04), reason: 'grey under it');
+    expect(spread, greaterThan(0.03), reason: 'noise');
+    expect(values.toSet().length, greaterThan(20));
   });
 
   test('a ScreenMaterialComponent is saved with its entity', () {

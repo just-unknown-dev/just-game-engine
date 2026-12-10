@@ -25,7 +25,7 @@ The engine's library imports `dart:io` in one place only, behind a conditional i
 |---|---|
 | Physics | The pure-Dart engine instead of Box2D, with the same API. |
 | Audio | Starts at the first key or pointer press, because browsers keep audio silent until the player interacts. `EngineConfig.deferAudioUntilInput` changes this; null means on the web only. |
-| Shaders | Post-process passes and `ShaderComponent` effects are skipped and the content is drawn unshaded, as on native platforms still drawing with Skia. The 2-D materials added in 2.0.0-dev.2 draw the same everywhere, the web included. |
+| Shaders | Post-process passes and `ShaderComponent` effects are skipped and the content is drawn unshaded, as on native platforms still drawing with Skia. The 2-D materials added in 2.0.0-dev.2 draw the same everywhere, the web included — screen materials too: for a whole-frame look on the web (bloom, chromatic aberration, a vignette, a colour grade, scanlines, grain), use a `ScreenMaterialComponent` rather than a post-process pass. |
 | Storage | `engine.cache` keeps its data in the browser's local storage, under a `just_game_engine/` namespace. |
 | Gamepads | Work in JavaScript and WebAssembly builds once a button is pressed; browsers hide pads until then. |
 | 3-D graphics | Scenes and models load, but nothing is drawn: Flutter GPU is not on the web, and the 3-D view shows a short note instead. |
