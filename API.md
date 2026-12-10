@@ -149,7 +149,7 @@ Also: `SceneAssets` (scenes live in `assets/scenes`, listed in `assets/scenes/sc
   - `Material2DComponent({String material = '', Map<String, Object>? overrides})`
   - `void set(String key, Object value)`, `remove(String key)` — the entity's own values, by key (`flash.amount`)
   - the files are read by `context.material2DLibrary` (`Material2DLibrary`: `fileOf`, `preview`, `reload`, and `List<String> retainOnly(Iterable<String> keep)` between levels)
-- **`ScreenMaterialComponent`** — draws the whole view through a `screen` material (vignette, colour grade, scanlines, …); the enabled one with the highest `order` wins.
+- **`ScreenMaterialComponent`** — draws the whole view through a `screen` material (bloom, chromatic aberration, vignette, colour grade, scanlines, film grain, …); the enabled one with the highest `order` wins. Drawn on every renderer, the web included.
   - `ScreenMaterialComponent({String material = '', bool enabled = true, int order = 0, Map<String, Object>? overrides})`
 - **`Lighting2DComponent`** — turns 2-D lighting on for its scene, over an ambient light.
   - `Lighting2DComponent({bool enabled = true, Color ambient, double ambientIntensity = 1, double shadowSoftness = 0.3})`
@@ -161,7 +161,7 @@ Also: `SceneAssets` (scenes live in `assets/scenes`, listed in `assets/scenes/sc
   - `bool paintNormals(Canvas canvas, RenderContext context, Entity owner, {required bool flat})`, `bool paintSilhouette(Canvas canvas, RenderContext context, Entity owner)`
   - `static const int flatNormal`, `static int casterColor(double depth)` — the colours the lighting buffers read
 
-Also: shapes `Circle2DComponent`, `Polygon2DComponent`, `Line2DComponent`, `Capsule2DComponent`, `ShapePaintStyle`; `LevelLayers`, `ParallaxBackground`, `ParallaxLayer`, `ParallaxRenderSystem`; post-processing `ShaderComponent`, `PostProcessPass`, `PostProcessSystem`; `RenderHookChain`, `RenderStatsSink`, `Sprite`, `SpriteBatch`, `TextRenderable`, `CustomRenderable`; culling `ViewCullingSystem`, `CullStateComponent`; 3-D seam `SceneRenderer`, `FrameView`.
+Also: shapes `Circle2DComponent`, `Polygon2DComponent`, `Line2DComponent`, `Capsule2DComponent`, `ShapePaintStyle`; text in the world `Text2DComponent` (`Text2DAlign`); `LevelLayers`, `ParallaxBackground`, `ParallaxLayer`, `ParallaxRenderSystem`; post-processing `ShaderComponent`, `PostProcessPass`, `PostProcessSystem`; `RenderHookChain`, `RenderStatsSink`, `Sprite`, `SpriteBatch`, `TextRenderable`, `CustomRenderable`; culling `ViewCullingSystem`, `CullStateComponent`; 3-D seam `SceneRenderer`, `FrameView`.
 
 ## Sprites and animation
 
@@ -222,6 +222,7 @@ A virtual camera is an entity with a `VirtualCameraComponent` and optional stage
 - **`OutputCamera`** — the output camera.
   - `Offset screenToWorld(Offset screenPos)`
   - `Offset worldToScreen(Offset worldPos)`
+  - `double pixelArtUnit` — world units an art pixel is; above 0, drawn at `drawnZoom` from `drawnPosition`, on whole device pixels
 - **`VirtualCameraComponent`** — makes an entity a camera.
   - `int priority`
   - `EntityTarget follow`
@@ -394,6 +395,10 @@ A `ParticleEmitter` goes on an entity through `ParticleEmitterComponent`; `Parti
   - `static ParticleEmitter explosion({required Vector3 position, …})`
 - **`ParticleEmitterComponent`** — an emitter on an entity.
   - `ParticleEmitterComponent({required ParticleEmitter emitter, …})`
+  - `ParticleEmitterComponent.built({…})` — for a subclass making its emitter in `buildEmitter` (`rebuildEmitter`, `advance`)
+- **`Particles2DComponent`** — 2-D particles a scene saves, made from settings (`Particle2DShape`).
+  - `Particles2DComponent({double rate = 30, int burst = 0, double prewarm = 0, …})`
+  - `void play()` · `void emit(int count)`
 - **`EffectSystem`** — runs `EffectComponent` queues; snapshots.
   - `EffectHandle scheduleEffect({required Entity entity, required DeterministicEffect effect, int? startTick})`
 

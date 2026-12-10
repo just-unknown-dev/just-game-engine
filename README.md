@@ -11,7 +11,7 @@ A game engine for Flutter: 2D, with 3D graphics and physics to opt into. A game 
 
 ![3D shapes with PBR materials: gold, chrome, glass, emissive, copper, jade, ruby and a faceted gem](assets/screenshots/jge_3d_materials.png)
 
-The levels in these pictures are scenes the editor saves, loaded and run by the engine. They are in the templates: `showcase_2d`, `showcase_2d_night` (platformer), `showcase_3d` and, for the material garden, `showcase_3d_old` (third person). The night level's particles are added in code, since particle emitters are not saved in scenes.
+The levels in these pictures are scenes the editor saves, loaded and run by the engine. They are in the templates: `showcase_2d`, `showcase_2d_night` (platformer), `showcase_3d` and, for the material garden, `showcase_3d_old` (third person). The night level's particles are added in code; a scene can now hold its own (`Particles2DComponent`).
 
 ## Install
 
@@ -190,6 +190,7 @@ Add these yourself when you use them: `ParticleSystem`, `EffectSystem`, `PostPro
 - A shot is an entity with a `VirtualCameraComponent`. The camera brain shows the enabled one with the highest priority and blends between shots.
 - Components on the same entity shape the shot: framing with dead and soft zones (`CameraFramingComponent`), confining to bounds, noise, impulses, target groups, trigger areas, a dolly path, and state-driven, blend-list and mixer cameras.
 - With no virtual camera in the world, `engine.camera.mainCamera` is yours to move.
+- Pixel art kept crisp: `pixelArtUnit` on the camera or a shot holds the drawn zoom to whole screen pixels per art pixel and the view on whole pixels.
 
 ```dart
 import 'package:flutter/painting.dart' show Offset;
@@ -268,15 +269,16 @@ Future<Engine> start3D() async {
 
 ### Particles, effects and post-processing
 
-- `ParticleEmitter` with forces, sub-emitters and renderers; `ParticleEffects` has presets (explosion, fire, smoke, rain, snow, …). Put one on an entity with `ParticleEmitterComponent` and add `ParticleSystem`.
+- `ParticleEmitter` with forces, sub-emitters and renderers; `ParticleEffects` has presets (explosion, fire, smoke, rain, snow, …). Put one on an entity with `ParticleEmitterComponent` and add `ParticleSystem`. `Particles2DComponent` makes one from settings a scene saves and the editor places.
 - Deterministic, tick-based effects (`MoveEffect`, `ScaleEffect`, `FadeEffect`, `ShakeEffect`, `SequenceEffect`, …) that serialize for networking and rollback; run by `EffectSystem`.
-- Fragment-shader passes over the frame (`PostProcessPass`) and per entity (`ShaderComponent`). They need Impeller; on the web and on Skia they are skipped and the content draws unshaded.
+- Fragment-shader passes over the frame (`PostProcessPass`) and per entity (`ShaderComponent`). They need Impeller; on the web and on Skia they are skipped and the content draws unshaded (a screen material draws everywhere).
 - Parallax backgrounds: `ParallaxComponent`, drawn by `ParallaxRenderSystem`.
 
 ### 2-D materials and lights
 
 - `Material2DComponent` draws a sprite or shape through a 2-D material file (`*.material2d.json`): an outline, a flash, a dissolve, a wave — the effects the file switches on. Sprites that share a material are drawn together, and a level-map layer can name a material for its tiles.
-- `ScreenMaterialComponent` draws the whole view through a `screen` material: a vignette, a colour grade, scanlines, a CRT bulge, big pixels.
+- `ScreenMaterialComponent` draws the whole view through a `screen` material: bloom, chromatic aberration, a vignette, a colour grade, scanlines, film grain, a CRT bulge, big pixels. Unlike a post-process pass it is drawn on the web too.
+- `Text2DComponent` puts text in the world, saved with the scene: a size in world units, colour, weight, font, alignment, a wrap width and an outline.
 - 2-D lighting: `Lighting2DComponent` turns it on for a scene (with its ambient light), `Light2DComponent` adds point and spot lights that shade sprites, shapes and tiles by their materials' normal maps, and `ShadowCaster2DComponent` makes a sprite or shape cast shadows. A scene without lighting pays nothing for it.
 - Their shaders ship with the package and are compiled into every game.
 

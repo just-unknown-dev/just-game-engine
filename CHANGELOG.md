@@ -2,6 +2,18 @@
 
 All notable changes to the Just Game Engine will be documented in this file.
 
+## [2.2.0] - 2026-12-11
+
+The 2-D look on every renderer, text and particles a scene saves, and crisp pixel art. Requires just_game_engine_formats ^0.4.1, whose screen effects the new glow draws.
+
+### Added
+
+- Screen materials glow: three new effects of the `screen` kind (just_game_engine_formats), drawn by `ScreenMaterialPass` and `shaders/material_2d_screen.frag` — **bloom** (`bloom.amount`, `threshold`, `radius`: what is brighter than the threshold, by its brightest channel so saturated colours glow too, spills over what is around it), **chromatic aberration** (`aberration.amount`: red and blue drawn apart towards the edges) and **film grain** (`grain.amount`, `size`: noise fresh 24 times a second). A screen material is the 2-D look that is drawn on the web too, where post-process passes are skipped.
+- `Particles2DComponent`: 2-D particles a scene saves and the editor places (`Particles2DDefinitions`, under Effects): an emitter made from settings — rate, burst, duration, prewarm, most alive; lifetime, shape (`Particle2DShape`: circle, square, triangle, star, streak), sizes and colours; direction and spread (radians, shown in degrees), speed, spin, gravity, drag; the area particles are born in; follow the entity, remove it when done — and made again when one changes (but `rate`, taken live). `play()` sets it off again, `emit(count)` sends particles at once. It is filed as a `ParticleEmitterComponent`, so `ParticleSystem` runs it and `RenderSystem` draws it.
+- `ParticleEmitterComponent.built`, `buildEmitter`, `rebuildEmitter` and `advance`: a subclass can make (and remake) its own emitter. `ParticleEmitterComponent` is filed under its own type whatever the subclass (`componentType`), so a subclass is run and drawn; `syncPositionFromTransform` and `removeEntityWhenComplete` can be changed after it is made. `ParticleSystem` advances emitters through `advance`.
+- `OutputCamera.pixelArtUnit`: pixel art kept crisp. Above 0 (world units an art pixel is), the camera draws with its zoom brought down to whole device pixels an art pixel, from a position on whole device pixels (`drawnZoom`, `drawnPosition`; `devicePixelRatio`, set by the rendering engine each frame); its own `zoom` and `position` are kept, so easing by a fraction of a pixel still arrives. Conversions, bounds and matrices use what is drawn. A 2-D camera with no roll only. `VirtualCameraComponent.pixelArtUnit` sets it while the shot is live.
+- `Text2DComponent`: text in a 2-D world, saved with its scene (`Text2DDefinitions`): `text`, `size` (world units), `color`, `weight` (100–900), `font` (a family the game declares; empty for the default), `align` (`Text2DAlign`) inside a wrap `width`, and an outline (`outlineColor`, `outlineWidth`). Drawn centred on its entity, turned, scaled, faded and sorted like a shape; an editor's box scales its letters.
+
 ## [2.1.1] - 2026-12-11
 
 ### Fixed
