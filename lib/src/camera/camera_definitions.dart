@@ -134,6 +134,7 @@ abstract final class CameraDefinitions {
           'fieldOfView',
           'nearClip',
           'farClip',
+          'pixelArtUnit',
         ],
       },
       fields: {
@@ -150,6 +151,15 @@ abstract final class CameraDefinitions {
         'zoom': FieldHint(
           label: 'Zoom',
           scrub: ScrubHint(step: 0.05, fractionDigits: 2),
+        ),
+        'pixelArtUnit': FieldHint(
+          label: 'Pixel art',
+          description:
+              'World units one art pixel is, to keep pixel art crisp: the '
+              'zoom held to whole screen pixels per art pixel and the view '
+              'on whole pixels. 0 for off.',
+          scrub: ScrubHint(step: 0.5, fractionDigits: 1),
+          dimensions: Dimensions.twoD,
         ),
         'dutch': FieldHint(
           label: 'Dutch',
@@ -218,6 +228,12 @@ abstract final class CameraDefinitions {
         'dutch',
         (c) => c.dutch,
         (c, v) => c.dutch = v,
+      ),
+      _d<VirtualCameraComponent>(
+        'pixelArtUnit',
+        (c) => c.pixelArtUnit,
+        (c, v) => c.pixelArtUnit = v,
+        min: 0,
       ),
       FieldDefinition(
         name: 'projection',

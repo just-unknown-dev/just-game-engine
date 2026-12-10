@@ -465,7 +465,12 @@ class CameraBrain {
       }
     }
     _liveState = state;
-    if (driveOutput) output.apply(state);
+    if (driveOutput) {
+      output
+        ..apply(state)
+        ..pixelArtUnit =
+            next.getComponent<VirtualCameraComponent>()?.pixelArtUnit ?? 0;
+    }
   }
 
   Entity _pick(List<Entity> cameras) {

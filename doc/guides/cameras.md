@@ -35,6 +35,7 @@ A shot is an entity with a `VirtualCameraComponent`:
 - `priority`: 10 by default. Higher wins; between equals, the one activated most recently (`brain.activate(entity)`).
 - `follow`: an `EntityTarget` by tag or name, looked up every frame, so a camera authored in a level finds a player spawned later.
 - `zoom`, `dutch` (extra roll, in radians) and `enabled`.
+- `pixelArtUnit`: keeps pixel art crisp while the shot is live (see [Pixel art](#pixel-art)).
 - `standbyUpdate`: `CameraStandbyUpdate.always` keeps a shot settled on its target while it isn't live, instead of snapping when it goes live.
 
 Other components on the same entity shape the shot, as the rest of this page shows. `DefaultSystem.cameras` adds the systems: `CameraTargetGroupSystem` (priority 47), `CameraTriggerSystem` (46) and `CameraBrainSystem` (45), which runs after everything has moved and before rendering, so a shot frames where its target is. Without the default set, call `registerCameraSystems(world, engine.camera)` once. When you replace a level's entities, call `engine.camera.brain.reset()` to forget the old cameras.
@@ -108,6 +109,23 @@ void thud(Engine engine, Offset where) {
 - `dampingX`, `dampingY` (0.5): seconds for the camera to close 99% of the gap; 0 is rigid.
 - `lookaheadTime`: looks this many seconds ahead along the target's velocity (0, off), with `lookaheadSmoothing` (0.3 s) calming changes of direction.
 - `followX`, `followY`: turn one off to hold that axis at the camera entity's own position, for a room that scrolls only sideways.
+
+## Pixel art
+
+Scaled-up pixel art looks right only when every art pixel covers the same whole number of screen pixels. Set `pixelArtUnit` on the camera (or on a shot) to how many world units one art pixel is: 1 for sprites drawn at their image's size, 4 for sprites scaled up four times. The camera then draws with its zoom brought down to the nearest at which an art pixel is a whole number of device pixels, and from a position on whole device pixels, so nothing shimmers as it moves:
+
+```dart lib/pixel_camera.dart
+import 'package:just_game_engine/just_game_engine.dart';
+
+/// Art drawn 4 world units a pixel, crisp at any window size.
+void crispPixels(Engine engine) {
+  engine.camera.mainCamera
+    ..pixelArtUnit = 4
+    ..zoom = 1.3; // drawn at 1.25 on a 1x screen: 5 pixels an art pixel
+}
+```
+
+Only the drawing is snapped: `zoom` and `position` keep what they were set to, so a camera easing towards its target by a fraction of a pixel a frame still gets there. `drawnZoom` and `drawnPosition` are what is drawn, and `screenToWorld`, `worldToScreen` and `visibleBounds` use them. The rendering engine tells the camera the device pixel ratio each frame (`devicePixelRatio`). It applies to a 2-D camera with no roll; below one device pixel an art pixel, the zoom is left as set. Draw the sprites without smoothing too (`SpriteComponent.pixelArt`).
 
 ## Keeping the view inside the level
 

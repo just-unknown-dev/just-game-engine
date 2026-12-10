@@ -127,6 +127,67 @@ class OutputCamera implements GameCamera {
   /// still sees space, not a flat level. Set by whoever points it so.
   bool inSpace = false;
 
+  // ── Pixel art ─────────────────────────────────────────────────────────
+
+  /// Keeps pixel art crisp: above 0, how many world units one of the art's
+  /// pixels is — 1 for sprites drawn at their image's size, 4 for sprites
+  /// scaled up four times.
+  ///
+  /// The camera then draws with its zoom brought down to the nearest at
+  /// which each art pixel covers a whole number of device pixels (when it
+  /// covers one at least), and with the view placed on whole device
+  /// pixels: art pixels
+  /// are all the same size on screen, and nothing shimmers as the camera
+  /// moves. Only the drawing is snapped — [zoom] and [position] keep what
+  /// they were set to, so a camera easing towards a target by a fraction of
+  /// a pixel a frame still gets there; [drawnZoom] and [drawnPosition] are
+  /// what is drawn, and [screenToWorld], [worldToScreen] and
+  /// [visibleBounds] use them.
+  ///
+  /// Applies to a plain 2-D camera ([isPlanar]) with no [rotation]. 0, the
+  /// default, draws the camera as it is set. Pair it with sprites drawn
+  /// without smoothing (`SpriteComponent.pixelArt`). A virtual camera
+  /// sets it on the output camera while it is live
+  /// (`VirtualCameraComponent.pixelArtUnit`).
+  double pixelArtUnit = 0;
+
+  /// Device pixels per logical pixel, for [pixelArtUnit]: the rendering
+  /// engine sets it every frame it draws.
+  double devicePixelRatio = 1;
+
+  bool get _snaps =>
+      pixelArtUnit > 0 &&
+      devicePixelRatio > 0 &&
+      rotation == 0 &&
+      isPlanar;
+
+  /// The zoom the camera draws with: [zoom], or with [pixelArtUnit] set, the
+  /// nearest below it at which an art pixel is a whole number of device
+  /// pixels.
+  double get drawnZoom {
+    if (!_snaps) return _zoom;
+    final unit = pixelArtUnit * devicePixelRatio;
+    // Device pixels an art pixel covers; a hair added so 3.9999999 is 4.
+    // Under one, art pixels share device pixels, crisp or not: as set.
+    final covers = _zoom * unit + 1e-6;
+    if (covers < 1) return _zoom;
+    return covers.floorToDouble() / unit;
+  }
+
+  /// Where the camera draws from: [position], or with [pixelArtUnit] set,
+  /// moved by less than a device pixel so the world's origin falls on a
+  /// whole device pixel.
+  Offset get drawnPosition {
+    if (!_snaps) return position;
+    final ratio = devicePixelRatio;
+    final k = drawnZoom * ratio; // device pixels a world unit
+    final cx = viewportSize.width / 2 * ratio;
+    final cy = viewportSize.height / 2 * ratio;
+    final ox = (cx - position.dx * k).roundToDouble();
+    final oy = (cy - position.dy * k).roundToDouble();
+    return Offset((cx - ox) / k, (cy - oy) / k);
+  }
+
   /// Attach [CameraEffect] instances here (fade, letterbox, motion blur…).
   final CameraEffectManager effectManager = CameraEffectManager();
 
@@ -193,10 +254,11 @@ class OutputCamera implements GameCamera {
 
   @override
   void applyTransform(Canvas canvas, Size size) {
+    final z = drawnZoom, p = drawnPosition;
     canvas.translate(size.width / 2, size.height / 2);
-    canvas.scale(zoom, zoom);
+    canvas.scale(z, z);
     canvas.rotate(rotation);
-    canvas.translate(-position.dx, -position.dy);
+    canvas.translate(-p.dx, -p.dy);
   }
 
   // ── Matrices ──────────────────────────────────────────────────────────
@@ -222,7 +284,8 @@ class OutputCamera implements GameCamera {
     orientationInto(_q);
     _q.conjugate();
     out.setFromTrs(_zero, _q, _one);
-    _v.setValues(-position.dx, -position.dy, -z);
+    final p = drawnPosition;
+    _v.setValues(-p.dx, -p.dy, -z);
     _q.rotateInto(_v, _v);
     final m = out.storage;
     m[12] = _v.x;
@@ -241,7 +304,8 @@ class OutputCamera implements GameCamera {
     final w = viewportSize.width > 0 ? viewportSize.width : 1.0;
     final h = viewportSize.height > 0 ? viewportSize.height : 1.0;
     if (lens.isOrthographic) {
-      final hw = w / (2 * zoom), hh = h / (2 * zoom);
+      final drawn = drawnZoom;
+      final hw = w / (2 * drawn), hh = h / (2 * drawn);
       out.setOrthographicYDown(-hw, hw, -hh, hh, lens.safeNear, lens.safeFar);
     } else {
       out.setPerspectiveYDown(
@@ -275,6 +339,7 @@ class OutputCamera implements GameCamera {
   double _madeRoll = 0, _madeZoom = 0, _madeWidth = 0, _madeHeight = 0;
   bool _madeInSpace = false;
   CameraLens? _madeLens;
+  double _madeArtUnit = 0, _madeRatio = 1;
 
   /// The canvas matrix for the camera as it is now.
   Matrix4 _canvasNow() {
@@ -289,6 +354,8 @@ class OutputCamera implements GameCamera {
         viewportSize.width == _madeWidth &&
         viewportSize.height == _madeHeight &&
         inSpace == _madeInSpace &&
+        pixelArtUnit == _madeArtUnit &&
+        devicePixelRatio == _madeRatio &&
         (identical(lens, _madeLens) || lens == _madeLens)) {
       return _canvas;
     }
@@ -305,20 +372,23 @@ class OutputCamera implements GameCamera {
     _madeHeight = viewportSize.height;
     _madeInSpace = inSpace;
     _madeLens = lens;
+    _madeArtUnit = pixelArtUnit;
+    _madeRatio = devicePixelRatio;
     return _canvas;
   }
 
   void _makeCanvasMatrix(Matrix4 out) {
     if (isPlanar) {
       final c = math.cos(rotation), s = math.sin(rotation);
-      final px = -position.dx, py = -position.dy;
+      final z = drawnZoom, p = drawnPosition;
+      final px = -p.dx, py = -p.dy;
       out.setFromPlanarTrs(
-        viewportSize.width / 2 + zoom * (c * px - s * py),
-        viewportSize.height / 2 + zoom * (s * px + c * py),
+        viewportSize.width / 2 + z * (c * px - s * py),
+        viewportSize.height / 2 + z * (s * px + c * py),
         0,
         rotation,
-        zoom,
-        zoom,
+        z,
+        z,
         1,
       );
       return;
@@ -406,14 +476,14 @@ class OutputCamera implements GameCamera {
     if (!isPlanar) return _onWorldPlane(screenPos) ?? position;
     final centered =
         screenPos - Offset(viewportSize.width / 2, viewportSize.height / 2);
-    final scaled = centered / zoom;
+    final scaled = centered / drawnZoom;
     final c = math.cos(-rotation);
     final s = math.sin(-rotation);
     return Offset(
           scaled.dx * c - scaled.dy * s,
           scaled.dx * s + scaled.dy * c,
         ) +
-        position;
+        drawnPosition;
   }
 
   /// Where the world point [worldPos] (at z = 0) is on screen.
@@ -423,11 +493,11 @@ class OutputCamera implements GameCamera {
       worldToScreen3(_w, _w);
       return Offset(_w.x, _w.y);
     }
-    final rel = worldPos - position;
+    final rel = worldPos - drawnPosition;
     final c = math.cos(rotation);
     final s = math.sin(rotation);
     final rotated = Offset(rel.dx * c - rel.dy * s, rel.dx * s + rel.dy * c);
-    return rotated * zoom +
+    return rotated * drawnZoom +
         Offset(viewportSize.width / 2, viewportSize.height / 2);
   }
 
@@ -439,9 +509,10 @@ class OutputCamera implements GameCamera {
   @override
   Rect get visibleBounds {
     if (!isPlanar) return _visibleOnPlane();
-    final w = viewportSize.width / zoom, h = viewportSize.height / zoom;
+    final z = drawnZoom;
+    final w = viewportSize.width / z, h = viewportSize.height / z;
     if (rotation == 0.0) {
-      return Rect.fromCenter(center: position, width: w, height: h);
+      return Rect.fromCenter(center: drawnPosition, width: w, height: h);
     }
     final c = math.cos(rotation).abs(), s = math.sin(rotation).abs();
     return Rect.fromCenter(

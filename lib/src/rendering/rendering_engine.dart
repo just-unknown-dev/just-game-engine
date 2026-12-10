@@ -319,7 +319,9 @@ class RenderingEngine implements RenderStatsSink {
     _reportedBatchedSprites = 0;
 
     // Update camera viewport
-    camera.viewportSize = size;
+    camera
+      ..viewportSize = size
+      ..devicePixelRatio = _pixelRatio;
 
     // ── Post-process: push offscreen layers (outermost first) ─────────────
     // Each active pass wraps the whole frame — background and parallax
