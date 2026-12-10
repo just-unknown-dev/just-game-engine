@@ -191,7 +191,14 @@ final class Lighting2DPass implements ScreenPass {
     int height,
   ) {
     final recorder = ui.PictureRecorder();
-    final drew = draw(ui.Canvas(recorder));
+    // Bounded by the image, so what lies outside it is left out (see
+    // `RenderSystem.cullOffscreen`).
+    final drew = draw(
+      ui.Canvas(
+        recorder,
+        Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+      ),
+    );
     final picture = recorder.endRecording();
     if (!drew) {
       picture.dispose();

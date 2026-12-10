@@ -523,6 +523,46 @@ void main() {
     });
   });
 
+  // A level many screens long, lit: what is off screen costs nothing.
+  group('with cullOffscreen', () {
+    RenderSystem render() => engine.world.getSystem<RenderSystem>()!;
+
+    test('the lit frame leaves out what is off screen', () async {
+      lighting();
+      render().cullOffscreen = true;
+      sprite(const Offset(20, 15), material: _bumpy);
+      sprite(const Offset(500, 15), material: _bumpy);
+      sprite(const Offset(-300, 15));
+      await frame();
+      expect(
+        render().stats['culledObjects'],
+        2,
+        reason: 'drawn into an image of the view, which bounds it',
+      );
+      expect(render().stats['renderedObjects'], 1);
+    });
+
+    test('and so do its normals', () async {
+      lighting();
+      sprite(const Offset(20, 15), material: _bumpy);
+      // Another material: a batch of its own, if drawn.
+      sprite(const Offset(500, 15), material: _up);
+      await frame();
+      int batches() {
+        final canvas = _Clipped(const Rect.fromLTWH(0, 0, 40, 30));
+        expect(render().renderNormals(canvas, const Size(40, 30)), isTrue);
+        return canvas.invocations
+            .where((i) => i.invocation.memberName == #drawVertices)
+            .length;
+      }
+
+      expect(batches(), 2, reason: 'without culling, both');
+      render().cullOffscreen = true;
+      await frame();
+      expect(batches(), 1, reason: 'the one off screen left out');
+    });
+  });
+
   test(
     'Light2DComponent and Lighting2DComponent are saved with their entities',
     () {
@@ -559,4 +599,13 @@ void main() {
       );
     },
   );
+}
+
+/// A recording canvas that shows [clip].
+class _Clipped extends TestRecordingCanvas {
+  _Clipped(this.clip);
+  final Rect clip;
+
+  @override
+  Rect getLocalClipBounds() => clip;
 }

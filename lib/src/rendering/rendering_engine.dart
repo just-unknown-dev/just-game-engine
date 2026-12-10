@@ -363,7 +363,18 @@ class RenderingEngine implements RenderStatsSink {
     plan?.begin(output, size);
     final recorder = (plan?.needsImage ?? false) ? ui.PictureRecorder() : null;
     final ratio = recorder == null ? 1.0 : _pixelRatio;
-    final canvas = recorder == null ? output : (Canvas(recorder)..scale(ratio));
+    final width = (size.width * ratio).ceil().clamp(1, 16384);
+    final height = (size.height * ratio).ceil().clamp(1, 16384);
+    // Bounded by the image it is drawn into, as the view's canvas is by the
+    // view: what lies outside is left out of the picture, and a render
+    // system culling off-screen things finds the view in the canvas's clip
+    // (unbounded, it culled nothing under 2-D lighting).
+    final canvas = recorder == null
+        ? output
+        : (Canvas(
+            recorder,
+            Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+          )..scale(ratio));
 
     // ── Camera effect pre-render (inside post-process context) ───────────
     // Called AFTER post-process layers are pushed so the motion-blur
@@ -403,8 +414,6 @@ class RenderingEngine implements RenderStatsSink {
     camera.effectManager.postRender(canvas, size);
 
     if (recorder != null) {
-      final width = (size.width * ratio).ceil().clamp(1, 16384);
-      final height = (size.height * ratio).ceil().clamp(1, 16384);
       final picture = recorder.endRecording();
       final frame = picture.toImageSync(width, height);
       picture.dispose();

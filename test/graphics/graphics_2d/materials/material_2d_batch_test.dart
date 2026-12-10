@@ -252,6 +252,54 @@ void main() {
     });
   });
 
+  test(
+    'flushes share one shader, and each keeps the values it drew with',
+    () async {
+      final green = await _green(8);
+      void flush(Canvas canvas, String material, double x) {
+        batch.begin(
+          material,
+          library.fileOf(material)!,
+          green,
+          FilterQuality.none,
+        );
+        final sprite = Sprite(image: green)..position.setValues(x, 16, 0);
+        expect(batch.addSprite(sprite, seed: 1, overrides: const {}), isTrue);
+        batch.flush(canvas, 0);
+      }
+
+      for (var i = 0; i < 3; i++) {
+        final d = await frame((canvas) {
+          // Flashed red on the left, then outlined on the right: the shader
+          // set up again for the second must not change the first.
+          flush(canvas, _flash, 10);
+          flush(canvas, _outline, 36);
+        });
+        expect(
+          at(d, 10, 16),
+          const Color(0xFFFF0000),
+          reason: 'frame $i: the first flush, flashed',
+        );
+        expect(
+          at(d, 36, 16),
+          const Color(0xFF00FF00),
+          reason: 'frame $i: the second, green inside',
+        );
+        expect(
+          at(d, 31, 16),
+          const Color(0xFF0000FF),
+          reason: 'frame $i: and outlined',
+        );
+      }
+      expect(
+        batch.debugShadersMade,
+        1,
+        reason: 'one shader for six flushes in three frames',
+      );
+      green.dispose();
+    },
+  );
+
   group("a component's overrides", () {
     test('are one map until they change, which never changes', () {
       final m = Material2DComponent(overrides: {'flash.amount': 0.5});

@@ -2,6 +2,17 @@
 
 All notable changes to the Just Game Engine will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- `GameWidget` passes cancelled pointers to `engine.input`: a touch the system took away (a notification, a system gesture) stayed down for good.
+- `RenderSystem.cullOffscreen` culls under 2-D lighting: the lit frame was drawn into a picture with no bounds, so nothing was ever off screen. The frame's picture and the lighting pass's images are bounded by the view, and the frame's normals leave out what the frame culled.
+
+### Performance
+
+- A 2-D material batch draws every flush through one shader a program instead of a new one each: `FragmentProgram.fragmentShader` goes through every shader the program has made that is not yet garbage collected, so with a few dozen flushes a frame each call got slower the longer a game ran. It was most of the drawing time of a lit, material-drawn 2-D level: a long street with normal-mapped house fronts went from about 7 ms to 1 ms a frame to draw on Windows (profiled). With this and culling under 2-D lighting (above), a lit 2-D story game on a Pixel 8 builds 90% of its frames within 6.4 ms instead of 11.7, and its frames over 8.3 ms (120 Hz) went from 24% to 2.6%.
+
 ## [2.1.0] - 2026-11-29
 
 The animator grows to Unity's Animator and the best of Unreal's: layers, sub-state machines, conduits and aliases, interruption, state events and behaviours, actions (montages) on slot layers, and root motion — run by a world-free runtime an editor can step. Everything is additive: a graph that uses none of it runs as before. 3-D worlds get levels of detail, HLOD, streaming and a floating origin, occlusion culling, static batching, decals and particle effects.

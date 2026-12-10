@@ -18,6 +18,7 @@ import 'materials/materials_2d_context.dart' show ContextMaterials2D;
 import '../../rendering/renderable.dart';
 import '../../rendering/sprite.dart';
 import 'render_batcher.dart';
+import 'render_bounds.dart';
 import 'render_queue.dart';
 import 'lighting/lighting_2d_item.dart';
 
@@ -61,6 +62,9 @@ final class Lighting2DDrawer {
   /// What is drawn over one of those is drawn flat, so it still hides it;
   /// anything else is left out, flat being what nothing drawn means.
   ///
+  /// With [cull], a renderable wholly outside [canvas]'s clip is left out,
+  /// as `RenderSystem.cullOffscreen` leaves it out of the frame.
+  ///
   /// True when anything was drawn through a normal map or glows: when
   /// nothing was, the frame is flat and the normals need no image.
   bool drawNormals(
@@ -72,6 +76,7 @@ final class Lighting2DDrawer {
     required bool Function(Entity)? filter,
     required RenderContext Function() context,
     required double time,
+    bool cull = false,
   }) {
     final library = world.context.material2DLibrary;
     final batch = _normalBatch ??= Material2DBatch(library);
@@ -88,6 +93,7 @@ final class Lighting2DDrawer {
       flatOpen = false;
     }
 
+    final clip = cull ? canvas.getLocalClipBounds() : null;
     RenderContext? itemContext;
     for (final entry in entries) {
       if (!_drawn(entry, filter)) continue;
@@ -107,7 +113,10 @@ final class Lighting2DDrawer {
       }
       if (entry.emitter != null) continue;
       final renderable = entry.renderComp!.renderable;
-      if (!renderable.visible) continue;
+      if (!renderable.visible ||
+          (clip != null && !RenderBounds.mayShow(renderable, clip))) {
+        continue;
+      }
       final material = entry.material;
       final file = material == null || material.material.isEmpty
           ? null

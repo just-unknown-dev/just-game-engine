@@ -713,6 +713,9 @@ class _GameWidgetState extends State<GameWidget>
                   }
                 },
                 onPointerUp: _pointer,
+                // A touch the system takes away (a notification, a system
+                // gesture) ends in a cancel, with no up.
+                onPointerCancel: _pointer,
                 onPointerMove: _pointer,
                 onPointerHover: _pointer,
                 onPointerSignal: _pointer,
