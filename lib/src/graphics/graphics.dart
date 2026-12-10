@@ -29,6 +29,9 @@ export 'graphics_2d/shapes/shape_painting.dart';
 export 'graphics_2d/shapes/shape_2d_definitions.dart';
 export 'graphics_2d/shapes/shape_2d_look.dart';
 
+export 'graphics_2d/text/text_2d_component.dart';
+export 'graphics_2d/text/text_2d_definitions.dart';
+
 export 'graphics_2d/materials/material_2d_library.dart';
 export 'graphics_2d/materials/screen_material_pass.dart';
 export 'graphics_2d/materials/material_2d_shader.dart';

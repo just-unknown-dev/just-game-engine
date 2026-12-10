@@ -8,7 +8,7 @@ Tools for things that burst, move and glow: 2D particle emitters, 3D particle ef
 
 A `ParticleEmitterComponent` puts a `ParticleEmitter` on an entity. `ParticleSystem` (priority 48) updates every emitter, keeps it at its entity (`syncPositionFromTransform`, on by default) and, with `removeEntityWhenComplete`, destroys the entity once the emitter has finished. `RenderSystem` draws emitters in layer order, like any renderable.
 
-`ParticleSystem` is not a default system, so add it once. Emitters are not saved in scenes either: add them in code.
+`ParticleSystem` is not a default system, so add it once. An emitter built in code, as below, is not saved with a scene; for particles a scene saves and the editor places, use `Particles2DComponent` ([below](#particles-in-a-scene)).
 
 `ParticleEffects` has ready-made emitters, each taking the `position` to start at: `explosion`, `fire`, `smoke`, `sparkle`, `rain`, `snow`, `portal`, `magic`, `bloodSplatter`, `dustKick`, `electricSparks`, `waterSplash`, `healAura`, `confetti` and `lavaEmbers`. Some take more, such as `explosion`'s `particleCount` and `color`.
 
@@ -69,6 +69,43 @@ To build your own, a `ParticleEmitter` takes `maxParticles` and:
 - `subEmitters`: `SubEmitterConfig`s that start another emitter where a particle dies (`SubEmitterTrigger.onDeath`) or at a fraction of its life (`onLifetimeFraction`), with at most `maxInstances` alive at once.
 
 While it runs, `burst(count)` emits at once, setting `isEmitting` to false stops new particles, `addForce` and `removeForce` change the forces, and `reset()` clears it. `isComplete` and `particleCount` say where it is.
+
+### Particles in a scene
+
+`Particles2DComponent` makes its emitter from settings a scene saves (as `Particles2DComponent`) and the editor shows under Effects, so particles can be placed in a level like any shape. It is filed as a `ParticleEmitterComponent`, so `ParticleSystem` runs it and `RenderSystem` draws it; read it back with `entity.getComponent<ParticleEmitterComponent>()`.
+
+- Emission: `rate` (a second), `burst` (sent out at once when it starts), `duration` (0 for as long as it is there), `prewarm` (seconds run through before its first frame, so falling snow is already falling) and `maxParticles`.
+- Each particle: `lifetime`, `shape` (`Particle2DShape`: `circle`, `square`, `triangle`, `star`, or `streak` along the way it moves), `startSize` and `endSize`, `startColor` and `endColor`, with `lifetimeVariation` and `sizeVariation`.
+- Motion: `direction` and `spread` (radians, shown in degrees; 0 is right, `pi / 2` down), `speed`, `spin`, with their variations, `gravity` (an `Offset`, +Y down) and `drag` (at 1 a particle keeps about a third of its speed after a second).
+- `areaWidth` and `areaHeight`: born anywhere in that area round the entity; `syncPositionFromTransform` (Follow entity) and `removeEntityWhenComplete` (Remove when done).
+
+A changed setting makes a new emitter, its particles with it, except `rate`, which a running emitter takes as it is (set it to 0 to stop a stream). `play()` sets a one-shot effect off again; `emit(count)` sends particles out at once.
+
+```dart lib/sparks.dart
+import 'dart:math' as math;
+
+import 'package:flutter/painting.dart';
+import 'package:just_game_engine/just_game_engine.dart';
+
+/// Sparks from [at] in [color]; the entity goes once the last has.
+void sparks(World world, Vector3 at, Color color) =>
+    world.createEntityWithComponents([
+      TransformComponent(position: at),
+      Particles2DComponent(
+        rate: 0,
+        burst: 18,
+        lifetime: 0.5,
+        spread: math.pi * 2,
+        speed: 200,
+        startColor: color,
+        endColor: color.withValues(alpha: 0),
+        drag: 4,
+        removeEntityWhenComplete: true,
+      ),
+    ], name: 'Sparks');
+```
+
+A subclass of `ParticleEmitterComponent` can do the same for an emitter of its own: construct with `ParticleEmitterComponent.built`, make the emitter in `buildEmitter`, call `rebuildEmitter` when its settings change, and override `advance` to do something before each step.
 
 ## 3D particle effects
 

@@ -23,6 +23,8 @@ import '../physics/physics_definitions.dart';
 import '../physics/physics_2d/physics_2d_definitions.dart';
 import '../rendering/rendering_definitions.dart';
 import '../graphics/graphics_2d/shapes/shape_2d_definitions.dart';
+import '../graphics/graphics_2d/text/text_2d_definitions.dart';
+import '../particles/particles_2d_definitions.dart';
 import '../sprites/sprite_definitions.dart';
 import '../timeline/timeline_definitions.dart';
 import '../streaming/streaming_definitions.dart';
@@ -166,6 +168,8 @@ abstract final class BuiltInComponents {
   /// Every feature's `all`.
   static List<ComponentCodec> get _features => [
     ...Shape2DDefinitions.all,
+    ...Text2DDefinitions.all,
+    ...Particles2DDefinitions.all,
     ...PhysicsDefinitions.all,
     ...GameplayDefinitions.all,
     ...SpriteDefinitions.all,
@@ -199,6 +203,7 @@ abstract final class BuiltInComponents {
     GameplayDefinitions.spawn,
     InputDefinitions.input,
     EffectDefinitions.effect,
+    Particles2DDefinitions.particles,
     InputDefinitions.simpleMovement,
     RenderingDefinitions.layer,
     Material2DDefinitions.material2D,
@@ -209,6 +214,7 @@ abstract final class BuiltInComponents {
     GameplayDefinitions.checkpoint,
     Shape2DDefinitions.line,
     Shape2DDefinitions.polygon,
+    Text2DDefinitions.text,
     SpriteDefinitions.spriteAnimation,
     AnimationDefinitions.animator,
     AudioDefinitions.audioSource,
