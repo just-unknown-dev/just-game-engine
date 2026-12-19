@@ -11,6 +11,7 @@ All notable changes to the Just Game Engine will be documented in this file.
 ### Added
 
 - `World.sceneMode`: how the scene in a world was authored, from the `mode` of the first scene file loaded into it since it was last cleared (`SceneLoader.load`); null for a world built in code or a file with no mode.
+- `TilesetData.smooth`: a tileset whose tiles are sampled smoothly when drawn bigger or smaller than they are, for painted (HD) tiles; saved as `"smooth": true`. Off (the default), tiles are drawn pixel by pixel as before, which keeps pixel art crisp.
 
 ## [2.2.0] - 2026-12-11
 
