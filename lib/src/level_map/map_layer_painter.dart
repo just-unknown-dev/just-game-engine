@@ -837,6 +837,9 @@ class MapLayerPainter {
           ? runtime.mirroredAt(run.slot)
           : runtime.imageAt(run.slot);
       if (image == null || run.length == 0) continue;
+      _paint.filterQuality = runtime.tilesetAt(run.slot)?.smooth ?? false
+          ? FilterQuality.medium
+          : FilterQuality.none;
       var transforms = run.transforms, rects = run.rects;
       var n = run.length;
       final x0 = draw.spanX0, x1 = draw.spanX1;
@@ -988,7 +991,11 @@ class MapLayerPainter {
       // Normals from the layer's normal map, over the tileset's image (and
       // repeated where it is smaller); a mirrored run's are flat.
       final normalMap = normals && !run.mirrored ? draw.normalImage : null;
-      if (!m.isEmpty && !m.accepts(draw.material, image, FilterQuality.none)) {
+      // Painted tiles are sampled smoothly; pixel art pixel by pixel.
+      final quality = runtime.tilesetAt(run.slot)?.smooth ?? false
+          ? FilterQuality.medium
+          : FilterQuality.none;
+      if (!m.isEmpty && !m.accepts(draw.material, image, quality)) {
         _cut(draw, pass);
       }
       if (m.isEmpty) {
@@ -996,7 +1003,7 @@ class MapLayerPainter {
           draw.material,
           file,
           image,
-          FilterQuality.none,
+          quality,
           normals: normals,
           normalMap: normalMap,
         );
@@ -1040,7 +1047,7 @@ class MapLayerPainter {
             draw.material,
             file,
             image,
-            FilterQuality.none,
+            quality,
             normals: normals,
             normalMap: normalMap,
           );

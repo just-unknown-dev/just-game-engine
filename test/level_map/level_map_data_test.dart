@@ -200,6 +200,16 @@ void main() {
       expect(again.tile(2)!.frameAt(2, 260), 2, reason: 'loops');
     });
 
+    test('a smooth tileset says so, and only then', () {
+      final plain = TilesetData(name: 'pixels');
+      expect(plain.toJson().containsKey('smooth'), isFalse);
+      expect(TilesetData.fromJson(plain.toJson()).smooth, isFalse);
+      final painted = TilesetData(name: 'painted', smooth: true);
+      expect(painted.toJson()['smooth'], isTrue);
+      expect(TilesetData.fromJson(painted.toJson()).smooth, isTrue);
+      expect(painted.copy().smooth, isTrue);
+    });
+
     test('a tile that says nothing is not saved', () {
       final ts = TilesetData()..tileOrNew(4);
       expect((ts.toJson()['tiles'] as Map), isEmpty);

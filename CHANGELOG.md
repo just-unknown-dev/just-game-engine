@@ -2,6 +2,16 @@
 
 All notable changes to the Just Game Engine will be documented in this file.
 
+## Unreleased
+
+### Fixed
+
+- The floating origin no longer moves a 2-D scene in a game with 3-D graphics started: the engine's `FloatingOriginSystem` followed the camera whenever 3-D graphics ran, so a 2-D level loaded alongside them shifted by thousands of pixels once its camera passed x 2000, while its level bounds and parallax stayed where they were. It now follows the camera only outside a scene whose file says `"mode": "2d"`.
+
+### Added
+
+- `World.sceneMode`: how the scene in a world was authored, from the `mode` of the first scene file loaded into it since it was last cleared (`SceneLoader.load`); null for a world built in code or a file with no mode.
+
 ## [2.2.0] - 2026-12-11
 
 The 2-D look on every renderer, text and particles a scene saves, and crisp pixel art. Requires just_game_engine_formats ^0.4.1, whose screen effects the new glow draws.

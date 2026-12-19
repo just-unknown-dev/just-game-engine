@@ -5,7 +5,8 @@ library;
 // static batches (moved and filed under their new squares, not taken apart
 // and made again); particles kept in the world's space move with it; an
 // orbiting camera's damped pivot moves with it (no swoop); a scene loaded
-// after a shift comes in at its true place.
+// after a shift comes in at its true place. With 3-D graphics started, the
+// engine's camera moves the origin in a 3-D scene but not in a 2-D one.
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -127,5 +128,76 @@ void main() {
     });
     final p = made.single.getComponent<TransformComponent>()!.position;
     expect([p.x, p.y, p.z], [4, -10, -2]);
+  });
+
+  group('the engine follows the camera', () {
+    Future<Engine> started() async {
+      final engine = Engine(
+        config: EngineConfig(
+          services: [Graphics3D(device: NullGpuDevice(shaders: rendererNullShaders))],
+          defaultSystems: const {DefaultSystem.floatingOrigin},
+        ),
+      );
+      await engine.initialize();
+      addTearDown(engine.dispose);
+      return engine;
+    }
+
+    // a scene file holding one entity, saved as [mode] (none when null)
+    Map<String, dynamic> scene(String? mode) => {
+      'version': 11,
+      'name': 'far',
+      'mode': ?mode,
+      'entities': [
+        {
+          'name': 'Thing',
+          'components': [
+            {
+              'type': 'TransformComponent',
+              'fields': {
+                'position': {'x': 10.0, 'y': 0.0, 'z': 0.0},
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    // the camera taken 3 km out, and a frame run
+    int shiftsWith(Engine engine) {
+      engine.rendering.camera.position = const Offset(3000, 0);
+      engine.world.update(1 / 60);
+      return engine.world.floatingOrigin.shifts;
+    }
+
+    test('in a 3-D scene: shifts', () async {
+      final engine = await started();
+      SceneLoader.load(engine.world, scene('3d'));
+      expect(engine.world.sceneMode, SceneMode.threeD);
+      expect(shiftsWith(engine), 1);
+    });
+
+    test('in a 2-D scene: never, its positions being pixels', () async {
+      final engine = await started();
+      SceneLoader.load(engine.world, scene('2d'));
+      expect(engine.world.sceneMode, SceneMode.twoD);
+      expect(shiftsWith(engine), 0);
+      expect(engine.world.findEntityByName('Thing')!.getComponent<TransformComponent>()!.position.x, 10);
+    });
+
+    test('a file with no mode shifts as before; a scene after a clear says its own', () async {
+      final engine = await started();
+      SceneLoader.load(engine.world, scene(null));
+      expect(engine.world.sceneMode, isNull);
+      expect(shiftsWith(engine), 1);
+
+      engine.world.destroyAllEntities();
+      expect(engine.world.sceneMode, isNull);
+      SceneLoader.load(engine.world, scene('2d'));
+      // a sub-level loaded after it leaves it as it is
+      SceneLoader.load(engine.world, scene('3d'));
+      expect(engine.world.sceneMode, SceneMode.twoD);
+      expect(shiftsWith(engine), 1, reason: 'no new shift');
+    });
   });
 }

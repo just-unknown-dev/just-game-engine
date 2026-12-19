@@ -131,7 +131,7 @@ origin.threshold = 5000; // or origin.automatic = false and origin.shift(by) you
 
 Transforms, physics bodies, particles, decals, cameras, streaming and the kits' state follow a shift on their own. A world position your game keeps elsewhere — a field of a component of your own, a list in a system — moves by `-e.by` on `OriginShiftedEvent` (or is kept as an entity, whose transform moves); a true position (a save, a network message) is `toTrue`'s.
 
-Scene files hold true coordinates: `SceneLoader` brings what it loads into the shifted world (`trueCoordinates: false` for positions the world already has). A 2-D world never shifts on its own, the editor never shifts, and a texture laid by world position (terrain layers, world-space UVs) looks the same across a shift when it repeats every 256 m or a divisor of that (`snap`).
+Scene files hold true coordinates: `SceneLoader` brings what it loads into the shifted world (`trueCoordinates: false` for positions the world already has). A 2-D world never shifts on its own (no 3-D graphics started, or a scene whose file says `"mode": "2d"`: `World.sceneMode`), the editor never shifts, and a texture laid by world position (terrain layers, world-space UVs) looks the same across a shift when it repeats every 256 m or a divisor of that (`snap`).
 
 ## Default systems
 

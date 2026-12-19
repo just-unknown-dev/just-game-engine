@@ -8,6 +8,7 @@ import 'package:just_dart/just_dart.dart' show Vector3;
 import 'engine.dart';
 import '../interfaces/game_camera.dart';
 import '../ecs/ecs.dart';
+import '../foundation/dimensions.dart' show SceneMode;
 import 'register_sprite_systems.dart';
 import '../audio/audio_system.dart';
 import '../camera/camera_brain_system.dart';
@@ -146,9 +147,14 @@ void registerDefaultSystems(
     world.addSystem(
       FloatingOriginSystem(
         // a 3-D game's camera: 2-D positions are pixels, never far enough
-        // for floats to fail
+        // for floats to fail, and 2-D systems (level bounds, parallax) keep
+        // positions of their own. A game with 3-D graphics started can
+        // still load a 2-D scene: its file's mode says so.
         camera: () {
-          if (engine.world.context.graphics3DModels == null) return null;
+          final world = engine.world;
+          if (world.context.graphics3DModels == null || world.sceneMode == SceneMode.twoD) {
+            return null;
+          }
           final c = engine.rendering.camera;
           return Vector3(c.position.dx, c.position.dy, c.z);
         },

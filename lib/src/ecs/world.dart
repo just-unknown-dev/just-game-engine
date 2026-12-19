@@ -19,6 +19,7 @@ import 'package:flutter/foundation.dart'
     show debugPrint, kDebugMode, kReleaseMode;
 import 'package:meta/meta.dart' show internal;
 
+import '../foundation/dimensions.dart';
 import 'engine_context.dart';
 import 'floating_origin.dart';
 import 'system_priorities.dart';
@@ -147,6 +148,17 @@ class World {
   /// Where this world's (0, 0, 0) is in true coordinates, and what moves
   /// everything back near it: see [FloatingOrigin].
   late final FloatingOrigin floatingOrigin = FloatingOrigin(this);
+
+  /// How the scene in this world was authored: the `mode` of the first
+  /// scene file loaded into it (`SceneLoader.load`) since it was last
+  /// cleared ([destroyAllEntities]) — scenes loaded after it (a sub-level,
+  /// a streamed cell) add to it and leave it. Null when no file said: a
+  /// world built in code, or a file saved before scenes had a mode.
+  ///
+  /// The engine's floating origin follows the camera outside a 2-D scene
+  /// only: a 2-D scene's positions are pixels, and its 2-D systems (level
+  /// bounds, parallax) keep positions of their own.
+  SceneMode? sceneMode;
 
   /// Event bus for decoupled inter-system communication.
   final EventBus events = EventBus();
@@ -811,6 +823,8 @@ class World {
   _Failures _clearEntities() {
     final failures = _Failures();
     _clearCount++;
+    // the next scene loaded says what it is
+    sceneMode = null;
     _structureVersion++;
     commands._dropPending();
     final gone = _entities.toList(growable: false);

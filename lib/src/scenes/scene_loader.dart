@@ -8,6 +8,7 @@ import 'package:just_dart/just_dart.dart' show Quaternion, Vector3;
 import 'package:just_game_engine_formats/just_game_engine_formats.dart';
 
 import '../ecs/ecs.dart';
+import '../foundation/dimensions.dart';
 import 'prefab_library.dart';
 import 'prefab_components.dart';
 import 'prefabs_context.dart';
@@ -80,6 +81,9 @@ abstract final class SceneLoader {
   /// origin has shifted (`World.floatingOrigin`), what it holds is moved
   /// back by the origin as it is made — unless [trueCoordinates] is false
   /// (positions already the world's, or about to be placed by the caller).
+  ///
+  /// The first scene loaded into a world since it was cleared sets its
+  /// [World.sceneMode] from the file's `mode` (`2d`, `3d`).
   static List<Entity> load(
     World world,
     Map<String, dynamic> json, {
@@ -218,6 +222,11 @@ abstract final class SceneLoader {
         world.transformHierarchy.propagateFrom(e);
       }
     }
+    world.sceneMode ??= switch (scene['mode']) {
+      '2d' => SceneMode.twoD,
+      '3d' => SceneMode.threeD,
+      _ => null,
+    };
     return created;
   }
 

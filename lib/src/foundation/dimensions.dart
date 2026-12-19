@@ -4,9 +4,11 @@ library;
 /// How a scene is authored.
 ///
 /// Every entity has a 3-D transform either way; a 2-D scene is a 3-D scene
-/// seen straight on by an orthographic camera. The mode only picks what an
+/// seen straight on by an orthographic camera. The mode picks what an
 /// editor shows and offers: its view, gizmos, tools and which fields and
-/// axes appear. Saved in the scene file as `mode`.
+/// axes appear. Saved in the scene file as `mode`; a loaded scene's is
+/// `World.sceneMode`, and the floating origin follows the camera outside a
+/// 2-D scene only.
 enum SceneMode {
   /// Authored flat: x/y and a turn about Z. The default.
   twoD('2d'),

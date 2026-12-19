@@ -12,6 +12,9 @@ import 'streaming_components.dart';
 /// origin, everything moves back by the player's position (snapped to the
 /// origin's grid), so positions stay where 32-bit floats are exact.
 ///
+/// The engine's [camera] is a 3-D game's: none without 3-D graphics, nor in
+/// a scene whose file says it is 2-D (`World.sceneMode`).
+///
 /// The engine adds it with its default systems (`DefaultSystem.floatingOrigin`).
 class FloatingOriginSystem extends System {
   /// A system following [camera] when nothing streams.
