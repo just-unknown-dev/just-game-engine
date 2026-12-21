@@ -1,0 +1,14 @@
+{
+  "name": "just-game-engine",
+  "displayName": "Just Game Engine",
+  "version": "1.0.0",
+  "description": "Development toolkit for Just Game Engine, Just Game Engine Editor, just_editor_core, and their kits and plugins: game development, module authoring, repo maintenance, architecture reviews, and release verification.",
+  "logo": "assets/logo.png",
+  "homepage": "https://engine.justunknown.com/",
+  "repository": "https://github.com/just-unknown-dev/just-game-engine",
+  "suggestedPrompts": [
+    "Review my changes in just_game_engine_editor or just_editor_core for layer, hot-reload, undo, and web-safety rules",
+    "Scaffold a new EditorModule or gameplay kit on just_editor_core with a dock, inspector editor, and scene checks",
+    "Run release-safety, format, manifest, and test checks for a Just Game Engine package or store plugin"
+  ]
+}
