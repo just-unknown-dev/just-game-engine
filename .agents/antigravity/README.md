@@ -5,7 +5,7 @@ This directory groups [Antigravity](https://antigravity.google/) plugins for the
 ## Layout
 
 ```text
-antigravity/
+.agents/antigravity/
 ├── README.md
 └── plugins/
     └── just-game-engine/
@@ -34,7 +34,7 @@ For automatic workspace discovery when opening a project directly, place or syml
 
 ## Adding Another Plugin
 
-1. Create `antigravity/plugins/<plugin-name>/` with a `plugin.json` manifest (lowercase kebab-case `name`, unique across plugins).
+1. Create `.agents/antigravity/plugins/<plugin-name>/` with a `plugin.json` manifest (lowercase kebab-case `name`, unique across plugins).
 2. Add only the subdirectories it uses: `rules/AGENTS.md`, `skills/<skill>/SKILL.md`, `agents/<agent>.md`, `assets/`, `mcp_config.json`, or `hooks.json`.
 3. Keep files free of machine-specific local paths.
 4. Add a row to the **Available Plugins** table above.

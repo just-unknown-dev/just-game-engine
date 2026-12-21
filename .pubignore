@@ -40,4 +40,4 @@ coverage/
 doc/api/
 
 # AI agent plugins (repo-only, not part of pub.dev package)
-antigravity/
+.agents/
