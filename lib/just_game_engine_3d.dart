@@ -1,5 +1,6 @@
 /// 3-D for just_game_engine: graphics drawn by just_graphics_engine on
-/// Flutter GPU, and physics simulated by Jolt through just_physics_engine.
+/// Flutter GPU (WebGL 2 on the web), and physics simulated by Jolt through
+/// just_physics_engine.
 ///
 /// Give the engine the services a game uses:
 /// `EngineConfig(services: [Graphics3D(), Physics3D()])`. A game without

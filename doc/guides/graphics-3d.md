@@ -77,7 +77,7 @@ The 3D view is drawn as an image beneath the 2D world, so sprites, shapes, parti
 
 ## Switching on Flutter GPU
 
-Flutter GPU needs Impeller and a switch in each platform's runner. The engine is made for Flutter 3.47 (3.47.1 or newer; see "Flutter versions" in [Installation](/docs/installation)): 3.47.1 is the first stable release where Flutter GPU can be switched on in Windows and Linux release builds. From the Getting started of `just_graphics_engine`:
+The web needs no switch: there the engine draws with WebGL 2. Everywhere else it draws with Flutter GPU, which needs Impeller and a switch in each platform's runner. The engine is made for Flutter 3.47 (3.47.1 or newer; see "Flutter versions" in [Installation](/docs/installation)): 3.47.1 is the first stable release where Flutter GPU can be switched on in Windows and Linux release builds. From the Getting started of `just_graphics_engine`:
 
 | Platform | Where | What to set |
 |---|---|---|
@@ -86,7 +86,7 @@ Flutter GPU needs Impeller and a switch in each platform's runner. The engine is
 | Android | `android/app/src/main/AndroidManifest.xml`, inside the application element | `meta-data` entries `io.flutter.embedding.android.EnableImpeller` and `io.flutter.embedding.android.EnableFlutterGPU` set to `true`, and `io.flutter.embedding.android.ImpellerBackend` set to `vulkan` |
 | iOS, macOS | `Info.plist` | `FLTEnableFlutterGPU` set to `true`, and `FLTEnableImpeller` on macOS |
 
-On Windows, `flutter run --enable-flutter-gpu` also works, but only in debug builds. Android devices without Vulkan fall back to OpenGL ES, where 3D is not drawn.
+On Windows, `flutter run --enable-flutter-gpu` also works, but only in debug builds. Android devices without Vulkan fall back to OpenGL ES, and 3D is drawn with that: the same picture, without shadows, soft particles and projected decals on a device that can't draw into float textures. OpenGL ES has been checked on an emulator, not yet on a phone.
 
 ## The camera
 
@@ -204,6 +204,6 @@ The built-in decals are made by the engine, colour, relief (a normal map) and ro
 - `engine.graphics3D!.renderer.stats` says what the last frame did: `drawCalls`, `shadowDrawCalls`, `instances`, `skinnedInstances`, `shadowCasters`, `triangles`, `culled`, `lights` and `joints`.
 - Physics bodies and characters are drawn between their last two poses, so they move smoothly at any frame rate.
 
-## Where Flutter GPU can't draw
+## Where 3D can't draw
 
-On the web, on Android without Vulkan, with Impeller turned off, or in a plain `flutter test`, the game still runs: scenes and models load (models for their bounds), and the 3D view shows a short note instead of the picture. `engine.graphics3D!.unsupportedReason` says why and `isSupported` is false, and `Graphics3D(onUnsupported: ...)` is told once as the engine initializes. See [Platforms](/docs/platforms) for what else differs on each platform.
+In a browser without WebGL 2, on an Android device with neither Vulkan nor OpenGL ES 3, with Impeller turned off, or in a plain `flutter test`, the game still runs: scenes and models load (models for their bounds), and the 3D view shows a short note instead of the picture. `engine.graphics3D!.unsupportedReason` says why and `isSupported` is false, and `Graphics3D(onUnsupported: ...)` is told once as the engine initializes. See [Platforms](/docs/platforms) for what else differs on each platform.

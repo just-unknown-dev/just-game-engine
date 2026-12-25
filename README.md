@@ -251,7 +251,7 @@ Future<Engine> start3D() async {
 - Bodies and characters moved by physics are drawn between their last two poses, so they move smoothly at any frame rate.
 - Flutter GPU must be switched on in each platform's runner: see just_graphics_engine's README (Getting started).
 - `engine.graphics3D` is the one given: its `renderer` (`renderer.stats` tells what the last frame did), `models` and `sceneRenderer` (`dynamicResolution`). `Graphics3D(renderScale: 0.75)` renders fewer pixels.
-- A game without a `Graphics3D` is 2-D only: it makes no GPU device and loads no shaders, and a scene holding 3-D components fails to load, saying how to turn 3-D on. Where Flutter GPU can't draw (the web, Android without Vulkan) the game runs anyway: scenes and models load, the 3-D view shows a short note, `unsupportedReason` says why and `Graphics3D(onUnsupported: ...)` hears it.
+- A game without a `Graphics3D` is 2-D only: it makes no GPU device and loads no shaders, and a scene holding 3-D components fails to load, saying how to turn 3-D on. The web draws with WebGL 2, every other platform with Flutter GPU. Where neither can draw (a browser without WebGL 2, an Android device with neither Vulkan nor OpenGL ES 3) the game runs anyway: scenes and models load, the 3-D view shows a short note, `unsupportedReason` says why and `Graphics3D(onUnsupported: ...)` hears it.
 
 ### 3-D physics
 
@@ -265,7 +265,7 @@ Future<Engine> start3D() async {
         build: true
   ```
 
-- A game without a `Physics3D` is 2-D only: its release build holds no 3-D code and no Jolt. The 3-D world is made with the first 3-D body. Where 3-D cannot run (the web, Jolt not built), `initialize()` fails with an `EngineInitException` whose `cause` is a `Physics3DUnsupportedError`; `Physics3D.isSupported` asks first, so a game for the web and native platforms passes `EngineConfig(services: [if (Physics3D.isSupported) Physics3D()])`.
+- A game without a `Physics3D` is 2-D only: its release build holds no 3-D code and no Jolt. The 3-D world is made with the first 3-D body. It runs on the web too, where the browser downloads Jolt (406 KB gzipped) while the engine initializes. Where 3-D physics cannot run (Jolt not built into a native app, 32-bit Android), `initialize()` fails with an `EngineInitException` whose `cause` is a `Physics3DUnsupportedError`; `Physics3D.isSupported` asks first, so a game that should start all the same passes `EngineConfig(services: [if (Physics3D.isSupported) Physics3D()])`.
 
 ### Particles, effects and post-processing
 
@@ -353,7 +353,7 @@ The engine's foundations do not assume 2-D: transforms have three axes and Euler
 
 ### Web and WebAssembly
 
-The library has no `dart:io` outside one conditional import, so a game builds for the web with JavaScript or WebAssembly. On the web, physics is pure Dart, audio waits for the first input, shaders are skipped (above), gamepads work in JavaScript and WebAssembly builds once a button is pressed (browsers hide pads until then), and 3-D scenes load but are not drawn (Flutter GPU is not on the web; the 3-D view says so).
+The library has no `dart:io` outside one conditional import, so a game builds for the web with JavaScript or WebAssembly. On the web, 2-D physics is pure Dart, audio waits for the first input, shaders are skipped (above), gamepads work in JavaScript and WebAssembly builds once a button is pressed (browsers hide pads until then), and 3-D works as it does natively: scenes are drawn with WebGL 2, and physics is Jolt as WebAssembly, on one thread. Verified in Chrome on Windows.
 
 ## Upgrading from 1.x
 

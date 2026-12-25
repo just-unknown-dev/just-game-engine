@@ -7,9 +7,13 @@ All notable changes to the Just Game Engine will be documented in this file.
 ### Fixed
 
 - The floating origin no longer moves a 2-D scene in a game with 3-D graphics started: the engine's `FloatingOriginSystem` followed the camera whenever 3-D graphics ran, so a 2-D level loaded alongside them shifted by thousands of pixels once its camera passed x 2000, while its level bounds and parallax stayed where they were. It now follows the camera only outside a scene whose file says `"mode": "2d"`.
+- `shaders/material_2d_normals.frag` no longer returns early from `main()`, which Flutter 3.50 warns can fail to compile on Windows.
 
 ### Added
 
+- 3-D graphics on the web, drawn with WebGL 2 (with the next just_graphics_engine): until now `Graphics3D` showed a note there. Nothing to turn on. Verified in Chrome on Windows.
+- 3-D physics on the web (with the next just_physics_engine and just_jolt): `Physics3D` runs Jolt there as WebAssembly, with every component, event and query it has natively. The browser downloads it (406 KB gzipped) while the engine initializes, and only for a game with a `Physics3D`. Until now `initialize()` failed there. `Physics3D.isSupported` is now true on the web, so a game that left 3-D physics out by asking it gets it. Verified in Chrome on Windows.
+- 3-D on Android devices without Vulkan, drawn with OpenGL ES 3 (with the next just_graphics_engine): until now `Graphics3D` turned 3-D off there. Verified on an emulator, not yet on a phone. Devices with only OpenGL ES 2, and MediaTek MT6762 and MT6765 devices on Android 10 or older, still run without the 3-D view.
 - `World.sceneMode`: how the scene in a world was authored, from the `mode` of the first scene file loaded into it since it was last cleared (`SceneLoader.load`); null for a world built in code or a file with no mode.
 - `TilesetData.smooth`: a tileset whose tiles are sampled smoothly when drawn bigger or smaller than they are, for painted (HD) tiles; saved as `"smooth": true`. Off (the default), tiles are drawn pixel by pixel as before, which keeps pixel art crisp.
 

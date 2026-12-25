@@ -47,11 +47,14 @@ import '../physics_context.dart';
 /// only when the first 3-D body or character appears, so a game whose 3-D
 /// scenes come later holds no world, worker threads or tables until then.
 ///
-/// Where 3-D physics cannot run — the web, a 32-bit Android ABI, an app
-/// whose pubspec did not ask for Jolt — initializing the engine fails with an
-/// `EngineInitException` whose stage is `service:Physics3D` and whose
-/// `cause` is a [Physics3DUnsupportedError] naming the reason.
-/// [isSupported] asks first.
+/// On the web Jolt is a WebAssembly file in the app's assets, which the
+/// engine loads as it initializes, only for a game with a [Physics3D].
+///
+/// Where 3-D physics cannot run — a 32-bit Android ABI, an app whose pubspec
+/// did not ask for Jolt, a browser without WebAssembly SIMD — initializing
+/// the engine fails with an `EngineInitException` whose stage is
+/// `service:Physics3D` and whose `cause` is a [Physics3DUnsupportedError]
+/// naming the reason. [isSupported] asks first.
 ///
 /// The collision layers are the project's (`assets/project/physics.json`,
 /// read into `EngineContext.physicsLayers`); mesh and hull colliders take
@@ -198,8 +201,14 @@ final class Physics3D implements RefreshableExtension, EngineService {
 
   @override
   Future<void> start(ServiceContext context) async {
+    final given = _given;
+    if (given == null || given is JoltPhysicsEngine) {
+      // On the web Jolt is a file to load first. If it did not load, the
+      // engine's unavailableReason says why.
+      await PhysicsEngineFactory.load3D(workerThreads: workerThreads);
+    }
     final physics =
-        _given ?? PhysicsEngineFactory.create3D(workerThreads: workerThreads);
+        given ?? PhysicsEngineFactory.create3D(workerThreads: workerThreads);
     final reason = physics.unavailableReason;
     if (reason != null) throw Physics3DUnsupportedError(reason);
     final game = context.engine;

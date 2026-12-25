@@ -6,14 +6,14 @@ The engine is built for Android, iOS, Windows, macOS, Linux and the web, compile
 
 ## Platform support
 
-| Platform | Tested | 2-D physics | 3-D graphics (Flutter GPU) | 3-D physics (Jolt) |
+| Platform | Tested | 2-D physics | 3-D graphics | 3-D physics (Jolt) |
 |---|---|---|---|---|
 | Windows | Verified | Box2D, native | Supported | Supported (x64) |
-| Android | Verified (Vulkan) | Box2D, native | Vulkan devices only | arm64-v8a and x86_64 |
+| Android | Verified (Vulkan) | Box2D, native | Vulkan, or OpenGL ES 3 | arm64-v8a and x86_64 |
 | Linux | Untested | Box2D, native | Expected to work, untested | Should build, untested |
 | macOS | Untested | Box2D, native | Expected to work, untested | Should build, untested |
 | iOS | Untested | Box2D, native | Expected to work, untested | Should build, untested |
-| Web (JS and Wasm) | Verified | Pure Dart | Not drawn | Not available |
+| Web (JS and Wasm) | Verified (Chrome) | Pure Dart | WebGL 2 | WebAssembly, one thread |
 
 The 3-D statuses come from the `just_graphics_engine` and `just_jolt` packages the engine builds on. A game without a `Graphics3D` or `Physics3D` in its config is 2-D only and carries none of that code.
 
@@ -23,15 +23,15 @@ The engine's library imports `dart:io` in one place only, behind a conditional i
 
 | Area | On the web |
 |---|---|
-| Physics | The pure-Dart engine instead of Box2D, with the same API. |
+| 2-D physics | The pure-Dart engine instead of Box2D, with the same API. |
 | Audio | Starts at the first key or pointer press, because browsers keep audio silent until the player interacts. `EngineConfig.deferAudioUntilInput` changes this; null means on the web only. |
 | Shaders | Post-process passes and `ShaderComponent` effects are skipped and the content is drawn unshaded, as on native platforms still drawing with Skia. The 2-D materials added in 2.0.0-dev.2 draw the same everywhere, the web included — screen materials too: for a whole-frame look on the web (bloom, chromatic aberration, a vignette, a colour grade, scanlines, grain), use a `ScreenMaterialComponent` rather than a post-process pass. |
 | Storage | `engine.cache` keeps its data in the browser's local storage, under a `just_game_engine/` namespace. |
 | Gamepads | Work in JavaScript and WebAssembly builds once a button is pressed; browsers hide pads until then. |
-| 3-D graphics | Scenes and models load, but nothing is drawn: Flutter GPU is not on the web, and the 3-D view shows a short note instead. |
-| 3-D physics | Cannot run. `initialize()` fails with an `EngineInitException` whose `cause` is a `Physics3DUnsupportedError`. |
+| 3-D graphics | Drawn with WebGL 2, with the same shaders and nothing to switch on. Verified in Chrome on Windows; Firefox, Safari and phones are untested. A browser without WebGL 2 shows a short note instead. |
+| 3-D physics | Jolt as WebAssembly, with the same API and nothing to switch on. Only a game with a `Physics3D` downloads it (406 KB gzipped), while `initialize()` runs. It uses one thread. Verified in Chrome on Windows; Firefox, Safari and phones are untested. |
 
-A game that targets both the web and native platforms asks before it turns 3-D physics on:
+Where 3-D physics cannot run, `initialize()` fails with an `EngineInitException` whose `cause` is a `Physics3DUnsupportedError`. A game that should start there all the same asks first:
 
 ```dart
 import 'package:just_game_engine/just_game_engine.dart';
@@ -40,7 +40,7 @@ import 'package:just_game_engine/just_game_engine_3d.dart';
 final engine = Engine(
   config: EngineConfig(
     defaultSystems: DefaultSystems.all,
-    // Left out on the web and wherever Jolt was not built into the app.
+    // Left out where Jolt cannot run, or was not built into the app.
     services: [if (Physics3D.isSupported) Physics3D()],
   ),
 );
@@ -50,9 +50,9 @@ final engine = Engine(
 
 ## 3-D graphics and 3-D physics
 
-3-D drawing uses Flutter GPU, which must be switched on in each platform's runner: see the Getting started section of the `just_graphics_engine` README, and [3D graphics](/docs/graphics-3d). On Android it needs the Vulkan backend; on a device without Vulkan the game runs without the 3-D view, which shows a short note instead.
+3-D drawing uses Flutter GPU, which must be switched on in each platform's runner: see the Getting started section of the `just_graphics_engine` README, and [3D graphics](/docs/graphics-3d). On Android it draws with Vulkan, and with OpenGL ES 3 on devices without it (checked on an emulator, not yet on a phone); on a device with neither the game runs without the 3-D view, which shows a short note instead. The same goes for devices with a MediaTek MT6762 or MT6765 on Android 10 or older, where OpenGL ES can't draw it.
 
-3-D physics runs on Jolt, compiled from source by the `just_jolt` build hook, which compiles nothing unless your app's own pubspec asks for it:
+3-D physics runs on Jolt. On the web it comes with `just_jolt`, ready to use. On native platforms it is compiled from source by the `just_jolt` build hook, which compiles nothing unless your app's own pubspec asks for it:
 
 ```yaml pubspec.yaml
 hooks:

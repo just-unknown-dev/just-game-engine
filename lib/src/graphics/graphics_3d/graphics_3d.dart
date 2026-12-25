@@ -55,10 +55,12 @@ import '../../animation/animation_context.dart';
 /// ([AssetType.model]), adds a [Graphics3DSceneRenderer] to the engine's
 /// frame and an [Animation3DSystem] to its world.
 ///
-/// Where Flutter GPU can't draw — the web, Impeller turned off, Android on
-/// OpenGL ES, a plain `flutter test` — the game runs anyway: scenes and
-/// models load (models for their bounds), the 3-D view shows a short note,
-/// [unsupportedReason] says why and [onUnsupported] hears it once.
+/// The web draws with WebGL 2, every other platform with Flutter GPU. Where
+/// neither can — a browser without WebGL 2, Impeller turned off, Android
+/// with neither Vulkan nor OpenGL ES 3, a plain `flutter test` — the game
+/// runs anyway: scenes and models load (models for their bounds), the 3-D
+/// view shows a short note, [unsupportedReason] says why and
+/// [onUnsupported] hears it once.
 final class Graphics3D implements RefreshableExtension, SceneCacheService {
   /// 3-D graphics drawn with [device], or with the platform's GPU when that
   /// is null, at [renderScale] of the physical resolution.
@@ -371,6 +373,6 @@ extension EngineGraphics3D on GameEngine {
   /// The [Graphics3D] given in `EngineConfig.services`, or null for a 2-D
   /// game. Its renderer, models and scene renderer are there once the
   /// engine has initialized; [Graphics3D.unsupportedReason] says why
-  /// nothing is drawn where Flutter GPU can't.
+  /// nothing is drawn where there is no GPU to draw with.
   Graphics3D? get graphics3D => maybeService<Graphics3D>();
 }

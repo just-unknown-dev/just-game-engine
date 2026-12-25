@@ -6,7 +6,7 @@ _Gameplay_ · Opt into Jolt-based 3D physics with Physics3D, then use RigidBody3
 
 ## Turn it on
 
-Import `package:just_game_engine/just_game_engine_3d.dart` and give the engine a `Physics3D`. Jolt is native code, so the app's own `pubspec.yaml` must also ask for it to be built. An app that gets Jolt only through another package builds nothing.
+Import `package:just_game_engine/just_game_engine_3d.dart` and give the engine a `Physics3D`. On native platforms Jolt is compiled with your app, so the app's own `pubspec.yaml` must also ask for it to be built. An app that gets Jolt only through another package builds nothing. The web needs no such line.
 
 ```yaml pubspec.yaml
 hooks:
@@ -24,7 +24,7 @@ Future<Engine> createEngine() async {
   final engine = Engine(
     config: EngineConfig(
       defaultSystems: DefaultSystems.all,
-      // Left out where Jolt cannot run, such as the web.
+      // Left out where Jolt cannot run, so the game starts without it.
       services: [if (Physics3D.isSupported) Physics3D()],
     ),
   );
@@ -36,18 +36,20 @@ Future<Engine> createEngine() async {
 }
 ```
 
-As the engine is made, `Physics3D` registers the 3D components, so scenes holding them load and save, and adds a camera stage that keeps cameras out of walls. As the engine initializes, it starts Jolt and adds `Physics3DSystem` to the world. The physics world itself is made only when the first 3D body or character appears, so a game whose 3D scenes come later pays nothing until then. `engine.physics3D` is the `Physics3D` you passed, or null.
+As the engine is made, `Physics3D` registers the 3D components, so scenes holding them load and save, and adds a camera stage that keeps cameras out of walls. As the engine initializes, it starts Jolt (on the web it downloads it first: 406 KB gzipped) and adds `Physics3DSystem` to the world. The physics world itself is made only when the first 3D body or character appears, so a game whose 3D scenes come later pays nothing until then. `engine.physics3D` is the `Physics3D` you passed, or null.
 
 ## Where it runs
 
-Where 3D physics cannot run, `initialize()` fails with an `EngineInitException` whose `cause` is a `Physics3DUnsupportedError`. That happens on the web, on 32-bit Android ABIs, and in an app whose pubspec did not ask for Jolt. Ask first with `Physics3D.isSupported`, and read why with `Physics3D.unsupportedReason`, as the sample above does.
+Where 3D physics cannot run, `initialize()` fails with an `EngineInitException` whose `cause` is a `Physics3DUnsupportedError`. That happens on 32-bit Android ABIs, in a native app whose pubspec did not ask for Jolt, and on the web when the browser has no WebAssembly SIMD or Jolt could not be downloaded. Ask first with `Physics3D.isSupported`, and read why with `Physics3D.unsupportedReason`, as the sample above does.
 
-| Platform | Jolt (`just_jolt` 0.2.0) |
+| Platform | Jolt |
 |---|---|
 | Windows x64 | built and tested |
 | Android arm64-v8a, x86_64 | built by the hook (NDK r26 or newer) |
 | Linux, macOS, iOS | should build; untested |
-| Web | not available |
+| Web | WebAssembly, one thread; tested in Chrome on Windows |
+
+On the web a step takes about twice as long as natively: 0.2 ms against 0.09 ms for 500 boxes of which about 120 are moving, on one laptop.
 
 The component classes are plain data with no native code. Where Jolt cannot run, `Physics3D.registerDefinitions(engine.context)` registers them without simulating them, which is what a tool that reads and writes 3D scenes uses.
 

@@ -104,7 +104,7 @@ The `just_graphics_engine` README (Getting started) is the reference for these s
 
 ## Opting into 3D physics
 
-3D physics runs on Jolt Physics, which your app's pubspec must build:
+3D physics runs on Jolt Physics, which your app's pubspec must build for native platforms (the web needs no such line):
 
 ```yaml pubspec.yaml
 hooks:
@@ -113,7 +113,7 @@ hooks:
       build: true
 ```
 
-Then give the engine a `Physics3D`, from `package:just_game_engine/just_game_engine_3d.dart`. A game without one is 2D only, and its release build holds no 3D physics code and no Jolt. Where 3D physics cannot run (the web, or Jolt not built), `initialize()` throws an `EngineInitException` whose `cause` is a `Physics3DUnsupportedError`. Ask `Physics3D.isSupported` first in a game that also targets the web:
+Then give the engine a `Physics3D`, from `package:just_game_engine/just_game_engine_3d.dart`. A game without one is 2D only, and its release build holds no 3D physics code and no Jolt. Where 3D physics cannot run (Jolt not built into a native app, 32-bit Android, a browser without WebAssembly SIMD), `initialize()` throws an `EngineInitException` whose `cause` is a `Physics3DUnsupportedError`. Ask `Physics3D.isSupported` first in a game that should start there all the same:
 
 ```dart lib/main.dart
 import 'package:just_game_engine/just_game_engine.dart';
@@ -125,7 +125,7 @@ Future<Engine> start3D() async {
       defaultSystems: DefaultSystems.all,
       services: [
         Graphics3D(),
-        // Jolt does not run on the web: ask before giving the engine 3D physics.
+        // Leave this out where Jolt cannot run, and the game starts without it.
         if (Physics3D.isSupported) Physics3D(),
       ],
     ),
