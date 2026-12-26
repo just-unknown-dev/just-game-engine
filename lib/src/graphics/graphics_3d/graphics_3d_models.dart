@@ -11,6 +11,7 @@ import 'package:meta/meta.dart' show internal;
 
 import '../../assets/assets.dart';
 import '../../ecs/ecs.dart';
+import '../../memory/memory.dart';
 
 /// The models a game's scenes use, each loaded once per asset path: read
 /// from [bundle], parsed, uploaded with [uploader].
@@ -117,28 +118,48 @@ final class Graphics3DModels {
   /// The scene renderer calls it about once a second.
   int trim(Set<String> used, {int keepMs = 3000}) {
     final now = _clock.elapsedMilliseconds;
+    _used = used;
     for (final path in used) {
       _entries[path]?.lastUsedMs = now;
     }
     final budget = budgetBytes;
     if (budget == null) return 0;
-    var total = memoryBytes;
+    final total = memoryBytes;
     if (total <= budget) return 0;
+    final before = evicted;
+    release(total - budget, keepMs: keepMs);
+    return evicted - before;
+  }
+
+  /// What the last [trim] said is drawn.
+  Set<String> _used = const {};
+
+  /// Lets go of models nothing drew when last looked, unused longest first,
+  /// until about [bytes] are free — every one of them when null. One that
+  /// loaded or was drawn within [keepMs] stays. Returns how many bytes
+  /// went.
+  int release(int? bytes, {int keepMs = 3000}) {
+    final now = _clock.elapsedMilliseconds;
     final idle = [
       for (final MapEntry(:key, :value) in _entries.entries)
-        if (!used.contains(key) && value.model != null && now - value.lastUsedMs > keepMs) (key, value),
+        if (!_used.contains(key) && value.model != null && now - value.lastUsedMs > keepMs) (key, value),
     ]..sort((a, b) => a.$2.lastUsedMs.compareTo(b.$2.lastUsedMs));
-    var gone = 0;
+    var freed = 0;
     for (final (path, entry) in idle) {
-      if (total <= budget) break;
-      total -= entry.model!.memoryBytes;
+      if (bytes != null && freed >= bytes) break;
+      freed += entry.model!.memoryBytes;
       _forget(_entries.remove(path));
       _notify(path);
-      gone++;
+      evicted++;
     }
-    evicted += gone;
-    return gone;
+    return freed;
   }
+
+  /// What each loaded model holds ([GpuModel.memoryBytes]).
+  List<MemoryUse> get memoryUse => [
+    for (final MapEntry(:key, :value) in _entries.entries)
+      if (value.model case final model?) MemoryUse(key, model.memoryBytes, used: _used.contains(key)),
+  ];
 
   /// Every path asked for so far.
   Iterable<String> get paths => _entries.keys;
@@ -248,13 +269,19 @@ final class Graphics3DModels {
   static Future<ModelData> _decodeCooked(Uint8List bytes, String name) =>
       bytes.length < 256 * 1024 ? Future.value(CookedModel.read(bytes, name: name)) : compute(_readCookedModel, (bytes, name));
 
-  static ModelData _readCookedModel((Uint8List, String) job) => CookedModel.read(job.$1, name: job.$2);
+  // Its vertices made ready for the GPU there too.
+  static ModelData _readCookedModel((Uint8List, String) job) =>
+      CookedModel.read(job.$1, name: job.$2, toUpload: true);
 
   Future<Uint8List?> _readCooked(String path) async {
     if (path.toLowerCase().endsWith(ModelImportSettings.cookedExtension)) {
       return null;
     }
-    final cookedPath = ModelImportSettings.cookedOf(path);
+    return _cookedBeside(ModelImportSettings.cookedOf(path), CookedModel.isCooked);
+  }
+
+  /// The cooked copy at [cookedPath] when it is there and is one ([isOne]).
+  Future<Uint8List?> _cookedBeside(String cookedPath, bool Function(Uint8List bytes) isOne) async {
     try {
       // The bundle is only asked for a copy its manifest lists: on the web a
       // missing asset is a failed request the browser console reports.
@@ -263,7 +290,7 @@ final class Graphics3DModels {
           (await _bundleMayHave(cookedPath)
               ? await _fromBundle(cookedPath)
               : null);
-      return bytes != null && CookedModel.isCooked(bytes) ? bytes : null;
+      return bytes != null && isOne(bytes) ? bytes : null;
     } on Object {
       return null;
     }
@@ -282,6 +309,29 @@ final class Graphics3DModels {
 
   /// The bytes of the file at [path], through [readOverride] or [bundle].
   Future<Uint8List> read(String path) => _read(path);
+
+  /// The bytes of the picture at [path], a material's map: the copy
+  /// `just game cook` made of it for this platform when the build has one
+  /// ([Ktx2.cookedOf]), else the file itself. Either is
+  /// [ModelUploader.uploadImage]'s to take.
+  Future<Uint8List> readMap(String path) async =>
+      await _cookedBeside(Ktx2.cookedOf(path), Ktx2.isKtx2) ?? await _read(path);
+
+  /// The data of the model file at [path], read afresh: the file as it
+  /// was made, or, in a build that ships only its cooked copy, that.
+  Future<ModelData> readData(String path) async {
+    if (path.toLowerCase().endsWith(ModelImportSettings.cookedExtension)) {
+      return CookedModel.read(await _read(path), name: path);
+    }
+    final folder = path.contains('/') ? path.substring(0, path.lastIndexOf('/') + 1) : '';
+    try {
+      return await loadModelData(await _read(path), name: path, fetch: (uri) => _read('$folder$uri'));
+    } on Object {
+      final cooked = await _readCooked(path);
+      if (cooked == null) rethrow;
+      return CookedModel.read(cooked, name: path);
+    }
+  }
 
   /// The bytes of the file at [path] — through [readOverride], else from
   /// [bundle] when its manifest lists it — or null when there is none: for

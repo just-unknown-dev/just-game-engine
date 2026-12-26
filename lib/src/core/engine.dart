@@ -29,9 +29,11 @@ import '../graphics/graphics_2d/materials/materials_2d_context.dart';
 import '../graphics/graphics_2d/materials/screen_material_component.dart';
 import '../graphics/graphics_2d/materials/screen_material_pass.dart';
 import '../level_map/level_map_runtime.dart';
+import '../memory/memory.dart';
 import '../sprites/sprites_context.dart';
 import '../graphics/graphics_2d/lighting_2d_pass.dart';
 import 'engine_config.dart';
+import 'engine_memory_pools.dart';
 import 'engine_plugin.dart';
 import '../services/engine_service.dart';
 import '../services/game_engine.dart';
@@ -260,6 +262,11 @@ class Engine implements GameEngine {
   @override
   AssetManager get assets => context.assets;
 
+  /// What the engine's things — models, textures, sounds — hold in memory,
+  /// and how much of it may stay ([MemoryBudget]); its context's, so it is
+  /// there before [initialize].
+  MemoryBudget get memory => context.memory;
+
   // ── Frame bookkeeping ───────────────────────────────────────────────────
 
   /// The input clock: real seconds, advanced by each fixed step (before time
@@ -487,11 +494,19 @@ class Engine implements GameEngine {
   /// initialises.
   Future<void> _startAudio() async {
     final audio = _audio = _config.createAudio?.call() ?? AudioEngine();
+    final sounds = SoundMemoryPool(audio);
+    final files = AssetMemoryPool(assets);
+    memory
+      ..add(sounds)
+      ..add(files);
     _music = MusicManager(audio);
     _sfx = SoundEffectManager(audio);
     void Function()? stopWaiting;
     _teardown.add(() {
       stopWaiting?.call();
+      memory
+        ..remove(sounds)
+        ..remove(files);
       _audio = null;
       _music = null;
       _sfx = null;
@@ -760,6 +775,7 @@ class Engine implements GameEngine {
     }
     _cameraEngine?.update(realTime);
     plugins.update(realTime);
+    memory.update(realTime);
   }
 
   /// The per-frame phase: after the frame's fixed updates.

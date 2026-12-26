@@ -11,6 +11,7 @@ import 'package:just_graphics_engine/gpu.dart';
 import 'package:just_graphics_engine/renderer.dart';
 import 'package:meta/meta.dart' show internal;
 
+import '../../../memory/memory.dart';
 import 'linear_color.dart';
 
 /// The material files (`*.material.json`) the scene's shapes and models
@@ -34,13 +35,17 @@ import 'linear_color.dart';
 final class Material3DLibrary {
   /// A library reading files through [read] and making GPU things with
   /// [uploader].
-  Material3DLibrary(this.uploader, this.read);
+  Material3DLibrary(this.uploader, this.read, {Future<Uint8List> Function(String path)? readMap})
+    : readMap = readMap ?? read;
 
   /// Makes the GPU materials and uploads the maps.
   final ModelUploader uploader;
 
   /// Reads a project file's bytes (the editor's own reader while editing).
   final Future<Uint8List> Function(String path) read;
+
+  /// Reads a map's bytes: the picture's, or its cooked copy's.
+  final Future<Uint8List> Function(String path) readMap;
 
   /// The files as read, by path.
   final Map<String, _Source> _sources = {};
@@ -346,7 +351,7 @@ final class Material3DLibrary {
     final (path, srgb) = key;
     final entry = _textures[key] = _Texture()..texture = showing;
     unawaited(
-      read(path)
+      readMap(path)
           .then((bytes) => uploader.uploadImage(bytes, srgb: srgb))
           .then(
             (texture) {
@@ -392,7 +397,7 @@ final class Material3DLibrary {
       required bool srgb,
     }) async {
       if (path.isEmpty) return null;
-      final texture = await uploader.uploadImage(await read(path), srgb: srgb);
+      final texture = await uploader.uploadImage(await readMap(path), srgb: srgb);
       return texture == null ? null : (texture, GpuSampler.linearRepeat);
     }
 
@@ -490,6 +495,12 @@ final class Material3DLibrary {
     _revision++;
     return before - _sources.length;
   }
+
+  /// What each map holds on the GPU.
+  List<MemoryUse> get memoryUse => [
+    for (final MapEntry(:key, :value) in _textures.entries)
+      if (value.texture case final texture?) MemoryUse(key.$1, texture.desc.bytes),
+  ];
 
   /// Lets go of everything, unsaved previews too.
   void clear() {

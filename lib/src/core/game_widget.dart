@@ -158,6 +158,12 @@ class _GameWidgetState extends State<GameWidget>
   /// for — by layer id.
   final Map<String, _LayerView> _controllers = {};
 
+  /// The system is short of memory: what nothing uses goes.
+  @override
+  void didHaveMemoryPressure() {
+    if (widget.engine.isInitialized) widget.engine.memory.relieve();
+  }
+
   /// Whether the app going to the background paused the engine — and so
   /// its coming back may resume it. A game the player paused stays paused.
   bool _pausedByLifecycle = false;

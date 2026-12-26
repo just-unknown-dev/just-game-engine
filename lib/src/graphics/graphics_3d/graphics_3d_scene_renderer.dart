@@ -176,6 +176,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
   late final Material3DLibrary materials = Material3DLibrary(
     renderer.uploader,
     models.read,
+    readMap: models.readMap,
   );
 
   /// The meshes and materials the shapes are drawn with now.

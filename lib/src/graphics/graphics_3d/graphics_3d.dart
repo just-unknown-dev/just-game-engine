@@ -4,6 +4,7 @@ import 'package:just_graphics_engine/gpu.dart';
 import 'package:just_graphics_engine/renderer.dart';
 
 import '../../ecs/ecs.dart';
+import '../../memory/memory.dart';
 import '../../assets/assets.dart';
 import '../../services/services.dart';
 import '../../timeline/timeline.dart';
@@ -14,6 +15,7 @@ import 'graphics_3d_definitions.dart';
 import 'finish/finish_3d_definitions.dart';
 import 'lighting/lighting_3d_definitions.dart';
 import 'materials/material_3d_definitions.dart';
+import 'graphics_3d_memory_pools.dart';
 import 'graphics_3d_models.dart';
 import 'graphics_3d_scene_renderer.dart';
 import 'decals/decal_3d_component.dart';
@@ -139,6 +141,7 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
   Animation3DSystem? _animations;
   Particles3D? _particles;
   Decals3D? _decals;
+  final List<MemoryPool> _pools = [];
   Decals3DSystem? _decalSystem;
   Outdoors3D? _outdoors;
   Outdoors3DSystem? _outdoorSystem;
@@ -282,8 +285,10 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
     if (_unsupportedReason == null) {
       // The built-in sprites made now, not when the first spark is drawn.
       renderer.warmParticles();
+      final textures = ParticleTextures3D(renderer.device, models.read);
+      _pools.add(ParticleMemoryPool(textures));
       particles
-        ..textureOf = ParticleTextures3D(renderer.device, models.read).textureOf
+        ..textureOf = textures.textureOf
         // Mesh particles: the built-in meshes, and the game's models'.
         ..meshOf = ParticleMeshes3D(
           renderer.uploader,
@@ -301,6 +306,13 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
     if (_unsupportedReason == null) renderer.warmDecals();
     scene.decals = decals;
     context.context.decals3D = decals;
+    _pools.addAll([
+      StreamedTextureMemoryPool(renderer.textureStreaming),
+      ModelMemoryPool(models),
+      MaterialMemoryPool(scene.materials),
+      DecalMemoryPool(decals),
+    ]);
+    _pools.forEach(context.context.memory.add);
     // The time of day, the weather and the water.
     final outdoors = _outdoors = Outdoors3D();
     scene.outdoors = outdoors;
@@ -350,6 +362,10 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
   Future<void> stop() async {
     final engine = _engine;
     final scene = _scene;
+    for (final pool in _pools) {
+      engine?.context.memory.remove(pool);
+    }
+    _pools.clear();
     if (scene != null) {
       engine?.rendering.removeSceneRenderer(scene);
       scene.dispose();

@@ -309,6 +309,7 @@ The built-in decals are made by the engine, colour, relief (a normal map) and ro
   ```
 
 - `Graphics3D(renderScale: 0.75)` renders fewer pixels, and `engine.graphics3D!.sceneRenderer.renderScale` changes it later. The scene renderer's `dynamicResolution` lowers the resolution while frames run slow: set `enabled` and `targetFps`, with `minScale` and `maxScale` as limits.
+- Ship models and textures cooked: `just game build <platform> --cook` ([The just CLI](/docs/cli)). On a phone textures then take a quarter to an eighth of the memory. `engine.memory` ([Assets & storage](/docs/assets)) says what they hold and keeps them under a limit.
 - `engine.graphics3D!.renderer.stats` says what the last frame did: `drawCalls`, `shadowDrawCalls`, `instances`, `skinnedInstances`, `shadowCasters`, `triangles`, `culled`, `lights`, `shadowedLights` and `joints`.
 - Physics bodies and characters are drawn between their last two poses, so they move smoothly at any frame rate.
 

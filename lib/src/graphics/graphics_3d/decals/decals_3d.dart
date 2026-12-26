@@ -24,6 +24,7 @@ import 'package:just_graphics_engine/renderer.dart'
         Render3DScene;
 
 import '../../../ecs/ecs.dart';
+import '../../../memory/memory.dart';
 import '../model_components.dart' show AnimationPlayerComponent;
 import 'decal_cutter.dart';
 import 'decal_files_3d.dart';
@@ -636,6 +637,45 @@ final class Decals3D {
     return false;
   }
 
+  /// What the images decals came with hold on the GPU, by material.
+  List<MemoryUse> get memoryUse {
+    final used = _usedMaterials;
+    return [
+      for (final MapEntry(:key, :value) in _materials.entries)
+        if (value != null && !_builtInMaterials.contains(key)) MemoryUse(key, _bytesOf(value), used: used.contains(key)),
+    ];
+  }
+
+  static int _bytesOf(GpuMaterial material) {
+    var n = 0;
+    for (final (texture, _) in material.textures) {
+      final d = texture.desc;
+      if (d.width > 1 || d.height > 1) n += d.bytes;
+    }
+    return n;
+  }
+
+  Set<String> get _usedMaterials => {
+    for (final d in _decals) ?d._data?.materialKey,
+    for (final d in _pending) ?d._data?.materialKey,
+  };
+
+  /// Lets go of images no live decal is drawn with, until about [bytes]
+  /// are free (all of them when null). Returns how much went.
+  int releaseTextures(int? bytes) {
+    var freed = 0;
+    for (final u in memoryUse) {
+      if (bytes != null && freed >= bytes) break;
+      if (u.used) continue;
+      _materials.remove(u.name);
+      freed += u.bytes;
+    }
+    return freed;
+  }
+
+  // Drawn with the renderer's own maps: nothing to let go of.
+  final Set<String> _builtInMaterials = {};
+
   /// The material [data] is drawn with; null while its images load.
   GpuMaterial? _materialFor(DecalData3D data) {
     final key = data.materialKey;
@@ -654,6 +694,7 @@ final class Decals3D {
       normalScale: f.normalStrength,
     );
     if (data.builtIn) {
+      _builtInMaterials.add(key);
       final maps = textures?.call();
       final made = _materials[key] = maps == null
           ? uploader.material(material)

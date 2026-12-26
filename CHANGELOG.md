@@ -24,6 +24,8 @@ All notable changes to the Just Game Engine will be documented in this file.
   - `EnvironmentComponent.atmosphere`, `haze`, `clouds`, `wisps`, `cloudHeight`, `cloudShadows`, `fogHeight`, `fogBase`, `fogSun`, `wind`, `windDirection`, `wetness` and `puddles`, for a scene without a clock or weather.
   - `Light3DComponent.byNight`: a street light; `glowsAtNight` in a material file: a lit window.
   - `Graphics3D.outdoors` and `context.outdoors3D` (`Outdoors3D`): the weather as it is now. `RenderProviderOutput.addBatch(sway:)`.
+- `engine.memory` (and `context.memory`, `MemoryBudget`): what the game's textures, models, sounds, particles, decals and files hold, in one place. Give it `maxBytes` and what is not in use goes, the least missed first; a system that is short of memory asks for the same (`relieve`). A game adds its own with `MemoryPool`.
+- Models, material maps and `Graphics3D` read what `just game cook` packs: a texture in the GPU's own format takes a quarter to an eighth of the memory and loads faster.
 - `PostProcessVolumeComponent`: exposure (which can adapt), colours, focus and lens of a 3-D picture, everywhere or for a camera inside a box, blended by distance, weight and priority.
 - Soft shade where surfaces meet and temporal anti-aliasing, with `renderer.contactShade` and `renderer.temporal`. With the second on, `renderScale` and `dynamicResolution` draw the scene smaller and still give a full-size picture. Both are off by default.
 - Many lights: up to 256 point and spot lights in view light a 3-D scene (64 on a phone), where the 8 brightest did. Give each `Light3DComponent` a `range`; only the 8 brightest without one are used.
@@ -37,6 +39,7 @@ All notable changes to the Just Game Engine will be documented in this file.
 
 ### Performance
 
+- A 3-D model takes half the memory for its shape, and is made ready for the GPU off the main thread.
 - 3-D boxes, planes, spheres, cylinders and cones of every size draw one mesh each, and those that differ only in colour one material: a street of buildings of every size and colour is one draw, not one each. A box or a plane textured by the metre too. `Graphics3DShapes` has `sharedMeshFor`, `tintedFor`, `layoutOf` and `dataFor` beside `meshFor` and `materialFor`, which are as they were. An instance's `primitive` is then a unit mesh, its size in its `world`, and its colour its `tint`.
 - 3-D physics: a static or sleeping body whose entity has a `Static3DComponent` costs a step nothing, and a body that comes or goes no longer has every other one looked over.
 - A change to a 3-D world (something spawned, picked up or destroyed) looks over only the archetypes that changed, not every model and shape.

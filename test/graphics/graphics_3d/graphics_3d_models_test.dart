@@ -14,7 +14,7 @@ import 'package:just_game_engine/just_game_engine.dart';
 import 'package:just_game_engine/just_game_engine_3d.dart';
 import 'package:just_graphics_engine/testing.dart';
 import 'package:just_graphics_engine/just_graphics_engine.dart'
-    show CookedModel, DefaultTextures, NullGpuDevice, rendererNullShaders;
+    show CookedModel, DefaultTextures, Ktx2, Ktx2Texture, NullGpuDevice, RgbaImage, rendererNullShaders;
 
 import 'fixtures.dart';
 
@@ -92,6 +92,55 @@ void main() {
     // one just drawn or loaded stays, over budget or not
     models.budgetBytes = 0;
     expect(models.trim({paths[0]}), 0, reason: 'c was drawn a moment ago');
+  });
+
+  test('released, idle models go, those last drawn stay; each is told by path', () async {
+    final paths = ['assets/a.glb', 'assets/b.glb', 'assets/c.glb'];
+    models = modelsOn(_LoggingBundle({for (final p in paths) p: cubeGlb()}));
+    for (final p in paths) {
+      await models.load(p);
+    }
+    final each = models.get(paths.first)!.memoryBytes;
+    models.trim({paths[0]}, keepMs: 0);
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    expect({for (final u in models.memoryUse) u.name: u.used}, {paths[0]: true, paths[1]: false, paths[2]: false});
+    expect(models.release(1, keepMs: 0), each, reason: 'one is enough');
+    expect(models.release(null, keepMs: 0), each);
+    expect(models.paths, [paths[0]]);
+  });
+
+  test('a map is read from its cooked copy when the build has one', () async {
+    const map = 'assets/textures/wall.png';
+    final picture = Uint8List.fromList([1, 2, 3]);
+    final ktx = Ktx2.write(Ktx2Texture([RgbaImage(4, 4, Uint8List(64))], srgb: true));
+    final bundle = _LoggingBundle({
+      'AssetManifest.bin': _manifest([map, Ktx2.cookedOf(map)]),
+      map: picture,
+      Ktx2.cookedOf(map): ktx,
+    });
+    expect(await modelsOn(bundle).readMap(map), ktx);
+    expect(bundle.asked, isNot(contains(map)));
+    final plain = _LoggingBundle({
+      'AssetManifest.bin': _manifest([map]),
+      map: picture,
+    });
+    expect(await modelsOn(plain).readMap(map), picture);
+    expect(plain.asked, isNot(contains(Ktx2.cookedOf(map))));
+  });
+
+  test('where a build ships a stand-in for the file, its data is the cooked copy\'s', () async {
+    final bundle = _LoggingBundle({
+      'AssetManifest.bin': _manifest([cubePath, cookedPath]),
+      cubePath: Uint8List.fromList('Cooked: the game reads the cooked copy.'.codeUnits),
+      cookedPath: cooked,
+    });
+    expect((await modelsOn(bundle).readData(cubePath)).skins, isNotEmpty);
+    final whole = _LoggingBundle({
+      'AssetManifest.bin': _manifest([cubePath, cookedPath]),
+      cubePath: cubeGlb(),
+      cookedPath: cooked,
+    });
+    expect((await modelsOn(whole).readData(cubePath)).skins, isEmpty, reason: 'the file as it was made');
   });
 
   test('a cooked copy the manifest lists wins', () async {

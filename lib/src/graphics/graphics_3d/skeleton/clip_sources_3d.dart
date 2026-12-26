@@ -35,9 +35,13 @@ import 'skeletons_3d.dart';
 /// A clip it can't find or bind is said once, and plays as nothing.
 final class ClipSources3D {
   /// Clip sources read with [read], rigs through [skeletons].
-  ClipSources3D(this._read, this.skeletons);
+  ///
+  /// [readData] reads a model file's data; without it, the file [read]
+  /// gives.
+  ClipSources3D(this._read, this.skeletons, {Future<ModelData> Function(String path)? readData}) : _readData = readData;
 
   final Future<Uint8List> Function(String path) _read;
+  final Future<ModelData> Function(String path)? _readData;
 
   /// Where rigs are read.
   final Skeletons3D skeletons;
@@ -190,6 +194,7 @@ final class ClipSources3D {
   /// be.
   Future<ModelData?> sourceData(String path) => _sources[path] ??= () async {
     try {
+      if (_readData case final read?) return await read(path);
       final bytes = await _read(path);
       return path.toLowerCase().endsWith('.jmodel')
           ? CookedModel.read(bytes, name: path)

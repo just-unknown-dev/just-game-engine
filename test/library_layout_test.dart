@@ -59,6 +59,7 @@ const _layers = [
     'scenes',
     'camera',
     'streaming',
+    'memory',
   ],
   // Contracts: drawing, and the engine as a service sees it.
   ['rendering', 'services'],

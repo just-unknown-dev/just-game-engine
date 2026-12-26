@@ -512,7 +512,11 @@ final class Animation3DSystem extends System {
 
   /// Where clips a model names from other model files are found, bound
   /// to its skeleton or retargeted.
-  late final ClipSources3D clipSources = ClipSources3D(models.read, skeletons);
+  late final ClipSources3D clipSources = ClipSources3D(
+    models.read,
+    skeletons,
+    readData: models.readData,
+  );
 
   @override
   List<Type> get requiredComponents => const [AnimationPlayerComponent];

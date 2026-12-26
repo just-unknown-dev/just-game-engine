@@ -52,6 +52,7 @@ The folder name becomes the Dart package name, so it must be a valid one. `creat
 |---|---|
 | `just game run` | Runs the game, or with `--editor` the game with the editor over it. |
 | `just game build <platform>` | A release build, then a check that it holds no editor. |
+| `just game cook` | Packs the models and textures for a platform: less memory, and quicker to load. |
 | `just game scene ...` | Makes, lists, renames, deletes, orders, migrates and validates the scenes in `assets/scenes/`. |
 | `just game check` | No editor code reachable from the game, and saved files in formats this engine reads. |
 | `just game doctor` | Checks the game's setup. |
@@ -66,6 +67,7 @@ just game run --editor                        # the editor, on this desktop
 just game run --release                       # the game in release
 just game build windows                       # build, then check it holds no editor
 just game build web -- --wasm                 # anything after -- goes to flutter build
+just game build apk --cook                    # with models and textures packed for phones
 just game scene new cave --after level_01     # a level, as the editor's New scene writes it
 just game scene order level_01 cave           # the play order; the first is where the game starts
 just game check release-build --platform web  # check an existing release build
@@ -83,6 +85,17 @@ just game migrate --check                     # whether old files could be migra
 - `just game build <platform>` first checks that no editor code is reachable from `lib/main.dart`, then runs `flutter build <platform> --release`, then reads the build's files for editor code and, in a 2D game, 3D physics.
 - The build check reads `windows`, `macos`, `linux` and `web` builds (the JavaScript, and the WebAssembly from a `--wasm` build). Other platforms, such as `apk` or `ios`, are checked through their source only.
 - `--editor-entry` builds `lib/main_editor.dart` instead: its release build must be the game, with no editor in it.
+
+### cook
+
+`just game build <platform> --cook` ships the game's models and material maps cooked: decoded, with their smaller copies made, and their textures packed the way the platform's GPUs read them. `just game cook --platform <platform>` does only the cooking, into `.dart_tool/just_cook/`, and says what it comes to.
+
+- Phones and tablets get ETC2, Macs BC7. In a city of 84 models, 66 MB of textures became 9 MB. On Windows and the web textures stay plain, and only loading gains.
+- The project's files are not changed. While the build runs the cooked copies stand in for them; then all is as it was, also when the build fails.
+- Only files in folders `pubspec.yaml` lists are cooked, not those listed one by one.
+- A model's import settings (in the editor: Compression) win over the platform: `none` for a texture whose packing shows.
+- Levels of detail are built when the game has `just_lod_kit` and compiles `just_meshopt` (`hooks: user_defines:` in `pubspec.yaml`).
+- It runs as a Flutter test, so the game needs `flutter_test` and `just_game_engine_editor` among its packages, as a game from `just create` has.
 
 ### scene
 

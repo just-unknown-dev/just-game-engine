@@ -62,6 +62,9 @@ export 'src/camera/camera.dart';
 // Rendering - Graphics, sprites, and game widget
 export 'src/rendering/rendering.dart';
 
+// Memory - what the engine's things may hold, and what goes when it is full
+export 'src/memory/memory.dart';
+
 // Particles - Advanced particle effects system
 export 'src/particles/particles.dart';
 

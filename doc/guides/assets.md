@@ -90,6 +90,22 @@ The engine keeps its data apart from your app's. On desktop and mobile its key-v
 
 On the first launch of 2.0, the engine moves the keys it left in the shared file in 1.x into its own store, and removes the copies of bundle assets that 1.x cached. Assets from the bundle are never copied into the cache, so an app update's new images show at once.
 
+## How much memory the game holds
+
+`engine.memory` knows what the engine's things hold: textures, models, sounds, particle textures, material maps and loaded files. Give it a limit, and what nothing uses goes, the least missed first; whatever went is read again when next used.
+
+```dart
+engine.memory.maxBytes = 512 * MemoryBudget.megabyte;
+for (final pool in engine.memory.stats) {
+  print('${pool.name}: ${pool.bytes ~/ MemoryBudget.megabyte} MB');
+}
+```
+
+- What is in use always stays, over the limit or not.
+- When the system says it is short of memory, `GameWidget` has everything unused go at once (`engine.memory.relieve()`).
+- Each pool can have a limit of its own (`maxBytes`), and `largest(5)` names what takes the most in it.
+- A cache of your own takes part when it extends `MemoryPool` and is given to `engine.memory.add`.
+
 ## Memory diagnostics
 
 The engine re-exports the `just_memory` diagnostics it uses: `MemoryProfiler`, `PoolManager` and the snapshot types. `engine.cache.captureProfile()` returns a `MemoryProfileSnapshot`, and `engine.assets.cacheStats` reports loaded assets by type and their memory use. For the profiling tools and stats overlays, see [Debugging](/docs/debugging).
