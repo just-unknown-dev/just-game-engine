@@ -73,7 +73,7 @@ Pose modifiers run after the clips. Each one is a component on the model's entit
 | `FootPlacement3DComponent` | Feet rest on the ground below them, and the pelvis drops to reach. A foot or toes that two blended clips leave under the ground are lifted out of it at once. Needs 3D physics. |
 | `SpringBones3DComponent` | The rig's `springs` swing as the model moves, kept out of its `colliders`. |
 | `MorphTargets3DComponent` | Sets face shapes by weight, by an expression from the rig, or from animator parameters. |
-| `Ragdoll3DComponent` | `goLimp(impulse:)` turns the body into Jolt ragdoll parts; `recover()` gets it up again. Needs `Physics3D` on Jolt. |
+| `Ragdoll3DComponent` | `goLimp(impulse:)` turns the body into Jolt ragdoll parts, feet included; `recover()` gets it up again. Needs `Physics3D` on Jolt. |
 | `Socket3DComponent` | Keeps a child entity on a bone (`node`): a sword in a hand. |
 
 Most of them also take:

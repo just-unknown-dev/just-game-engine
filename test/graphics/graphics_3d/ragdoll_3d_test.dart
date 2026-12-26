@@ -1,11 +1,14 @@
 // Ragdolls on the mannequin, over the fake 3-D physics: nothing in the
-// world until it goes limp; then eleven parts from its humanoid bones,
+// world until it goes limp; then thirteen parts from its humanoid bones,
 // pushed, and the pose falls with them; it gets up — the ragdoll gone,
 // the entity where the hips lie, the animator told which way up — and
 // the pose goes back to the clips'. Without 3-D physics nothing goes limp.
+// On Jolt, over a floor, its feet lie on it, with toe bones or without.
 @Tags(['graphics3d'])
 library;
 
+import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -20,13 +23,52 @@ import 'fixtures.dart';
 
 const _path = 'assets/models/mannequin.glb';
 
+/// The mannequin with a `toe.L` and a `toe.R` bone, at the ball of each foot.
+Uint8List _withToes() {
+  final glb = mannequinGlb();
+  final head = ByteData.sublistView(glb);
+  final length = head.getUint32(12, Endian.little);
+  final json =
+      jsonDecode(utf8.decode(glb.sublist(20, 20 + length)))
+          as Map<String, dynamic>;
+  final nodes = json['nodes'] as List;
+  for (final side in ['L', 'R']) {
+    final foot =
+        nodes.firstWhere((n) => (n as Map)['name'] == 'foot.$side') as Map;
+    foot['children'] = [...?foot['children'] as List?, nodes.length];
+    nodes.add({
+      'name': 'toe.$side',
+      'translation': [0.0, -0.05, 0.1],
+    });
+  }
+  var text = jsonEncode(json);
+  while (utf8.encode(text).length % 4 != 0) {
+    text += ' ';
+  }
+  final bytes = utf8.encode(text);
+  final rest = glb.sublist(20 + length);
+  final out = BytesBuilder()
+    ..add(glb.sublist(0, 20))
+    ..add(bytes)
+    ..add(rest);
+  final made = out.toBytes();
+  ByteData.sublistView(made)
+    ..setUint32(8, made.length, Endian.little)
+    ..setUint32(12, bytes.length, Endian.little);
+  return made;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late Engine engine;
   late GpuModel model;
 
-  Future<void> start({bool physics = true}) async {
+  Future<void> start({
+    bool physics = true,
+    bool jolt = false,
+    bool toes = false,
+  }) async {
     final graphics = Graphics3D(
       device: NullGpuDevice(shaders: rendererNullShaders),
     );
@@ -34,10 +76,12 @@ void main() {
       config: EngineConfig(
         services: [
           graphics,
-          if (physics) Physics3D(engine: FakePhysics3DEngine()),
+          if (physics) Physics3D(engine: jolt ? null : FakePhysics3DEngine()),
         ],
       ),
-      context: EngineContext(bundle: TestBundle({_path: mannequinGlb()})),
+      context: EngineContext(
+        bundle: TestBundle({_path: toes ? _withToes() : mannequinGlb()}),
+      ),
     );
     addTearDown(engine.dispose);
     await engine.initialize();
@@ -45,8 +89,13 @@ void main() {
     model = graphics.models.get(_path)!;
   }
 
-  /// Where [node] of [entity]'s model is drawn, in the world.
-  (double, double, double) drawn(Entity entity, String node) {
+  /// Where [node] of [entity]'s model is drawn, in the world, or what is at
+  /// [offset] in the node's own space.
+  (double, double, double) drawn(
+    Entity entity,
+    String node, [
+    (double, double, double) offset = (0, 0, 0),
+  ]) {
     final player = entity.getComponent<AnimationPlayerComponent>()!;
     final world = Matrix4.identity();
     entity.getComponent<TransformComponent>()!.localToWorldInto(world);
@@ -63,7 +112,10 @@ void main() {
     final t = SkeletonTopology.of(model.data)..evaluate(pose, m);
     final n = t.indexOf(node) * 16;
     final s = root.storage;
-    final (x, y, z) = (m[n + 12], m[n + 13], m[n + 14]);
+    final (ox, oy, oz) = offset;
+    double on(int k) =>
+        m[n + k] * ox + m[n + 4 + k] * oy + m[n + 8 + k] * oz + m[n + 12 + k];
+    final (x, y, z) = (on(0), on(1), on(2));
     return (
       s[0] * x + s[4] * y + s[8] * z + s[12],
       s[1] * x + s[5] * y + s[9] * z + s[13],
@@ -103,7 +155,7 @@ void main() {
     ragdoll.goLimp(impulse: Vector3(0, 0, 200), bone: 'chest');
     steps(1);
     expect(ragdoll.isLimp, isTrue);
-    expect(physics.ragdolls.values.single, hasLength(11));
+    expect(physics.ragdolls.values.single, hasLength(13));
     steps(30);
     final fallen = drawn(entity, 'hips');
     expect(fallen.$2, greaterThan(standing.$2 + 0.5), reason: 'fell');
@@ -158,6 +210,63 @@ void main() {
     steps(1);
     expect(physics.ragdolls, isEmpty, reason: 'its stack stays, for the look-at');
   });
+
+  for (final toes in [true, false]) {
+    test('a limp figure\'s feet lie on the floor, '
+        '${toes ? 'with' : 'without'} toe bones', () async {
+      await start(jolt: true, toes: toes);
+      expect(SkeletonTopology.of(model.data).indexOf('toe.L') >= 0, toes);
+      // The engine is +Y down: the floor's top is at 0.
+      engine.world.createEntityWithComponents([
+        TransformComponent(position: Vector3(0, 0.5, 0)),
+        Collider3DComponent(size: Vector3(80, 1, 20)),
+      ], name: 'Floor');
+      final pushes = [
+        Vector3(0, 0, 200),
+        Vector3(0, 0, -200),
+        Vector3(200, 0, 0),
+        Vector3(-120, -150, 120),
+        Vector3(90, -260, -160),
+      ];
+      final figures = <Entity>[];
+      for (var i = 0; i < pushes.length; i++) {
+        final entity = figure(Ragdoll3DComponent());
+        entity.getComponent<TransformComponent>()!
+          ..position.x = (i - 2) * 8
+          ..settlePrevious();
+        figures.add(entity);
+      }
+      steps(2);
+      for (var i = 0; i < pushes.length; i++) {
+        figures[i].getComponent<Ragdoll3DComponent>()!.goLimp(
+          impulse: pushes[i],
+          bone: 'chest',
+        );
+      }
+      // The whole fall, and lying still.
+      final deepest = <String, double>{};
+      for (var step = 0; step < 240; step++) {
+        steps(1);
+        if (step % 4 != 0) continue;
+        for (var i = 0; i < figures.length; i++) {
+          for (final side in ['L', 'R']) {
+            // The middle of the front of its foot, 4 cm from its sole.
+            final (_, y, _) = drawn(figures[i], 'foot.$side', (0, -0.04, 0.16));
+            final key = '$i $side';
+            deepest[key] = math.max(deepest[key] ?? -9, y);
+          }
+        }
+      }
+      for (var i = 0; i < figures.length; i++) {
+        expect(drawn(figures[i], 'hips').$2, greaterThan(-0.4), reason: 'fell');
+      }
+      expect(
+        deepest.values.reduce(math.max),
+        lessThan(0.03),
+        reason: 'metres under the floor: $deepest',
+      );
+    }, tags: 'physics3d');
+  }
 
   test('without 3-D physics nothing goes limp', () async {
     await start(physics: false);

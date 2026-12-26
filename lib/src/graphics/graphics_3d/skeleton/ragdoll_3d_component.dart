@@ -10,7 +10,7 @@ import '../../../ecs/ecs.dart';
 ///
 /// Nothing is in the physics world until [goLimp]: then a ragdoll is made
 /// from the model's humanoid bones where the clips have them (hips, chest,
-/// head, arms and legs, each a capsule joined to the one it hangs from),
+/// head, arms, legs and feet, each a capsule joined to the one it hangs from),
 /// moving as the character was, and the pose blends into it over
 /// [blendIn] seconds. [recover] takes the ragdoll away, moves the entity
 /// to where the hips lie, tells the animator which way up it is

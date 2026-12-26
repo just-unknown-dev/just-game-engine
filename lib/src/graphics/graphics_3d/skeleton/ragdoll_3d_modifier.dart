@@ -35,7 +35,8 @@ enum _Kind {
   upperArm(0.05, 0.03, 1.3, 1.3, 0.6),
   lowerArm(0.04, 0.02, 0.2, 1.3, 0.3),
   upperLeg(0.07, 0.1, 0.9, 0.9, 0.3),
-  lowerLeg(0.055, 0.05, 0.1, 1.3, 0.1);
+  lowerLeg(0.055, 0.05, 0.1, 1.3, 0.1),
+  foot(0.035, 0.015, 0.25, 0.6, 0.25);
 
   const _Kind(this.radius, this.mass, this.normal, this.plane, this.twist);
 
@@ -50,8 +51,9 @@ enum _Kind {
 }
 
 /// A humanoid part: its bone, the bone that shows where it points (-1 for
-/// the head), its parent part and kind.
-typedef _Part = ({int bone, int tip, int parent, _Kind kind});
+/// the head), its parent part and kind; a foot also reaches past its tip, by
+/// [reach] in the tip's own space.
+typedef _Part = ({int bone, int tip, int parent, _Kind kind, IKVec? reach});
 
 /// Blends a humanoid model's pose into its ragdoll's ([Ragdoll3DComponent]):
 /// [start] works out the parts from the pose the clips make, [take] gives
@@ -102,7 +104,8 @@ final class Ragdoll3DModifier extends IKModifier3D {
   bool get isReady => phase != RagdollPhase3D.idle && _now.isNotEmpty;
 
   /// Finds the humanoid parts of [model] through [rig]: hips, chest, head,
-  /// both arms and both legs, each that the rig maps. None without hips.
+  /// both arms, both legs and their feet, each that the rig maps. None
+  /// without hips.
   void configure(ModelData model, RigFile? rig) {
     int node(HumanoidBone b) => ikNodeOf(model, rig, b.key);
     int first(List<HumanoidBone> bones) {
@@ -119,72 +122,6 @@ final class Ragdoll3DModifier extends IKModifier3D {
       _parts = const [];
       return;
     }
-    final chest = first(const [
-      HumanoidBone.chest,
-      HumanoidBone.upperChest,
-      HumanoidBone.spine,
-    ]);
-    final neck = first(const [HumanoidBone.neck, HumanoidBone.head]);
-    final head = node(HumanoidBone.head);
-    parts.add((
-      bone: hips,
-      tip: chest >= 0 ? chest : neck,
-      parent: -1,
-      kind: _Kind.hips,
-    ));
-    var top = 0;
-    if (chest >= 0 && neck >= 0) {
-      parts.add((bone: chest, tip: neck, parent: 0, kind: _Kind.chest));
-      top = 1;
-    }
-    if (head >= 0) {
-      parts.add((bone: head, tip: -1, parent: top, kind: _Kind.head));
-    }
-    void limb(
-      HumanoidBone upper,
-      HumanoidBone lower,
-      HumanoidBone end,
-      int parent,
-      _Kind upperKind,
-      _Kind lowerKind,
-    ) {
-      final u = node(upper), l = node(lower), e = node(end);
-      if (u < 0 || l < 0) return;
-      parts.add((bone: u, tip: l, parent: parent, kind: upperKind));
-      if (e >= 0) {
-        parts.add((bone: l, tip: e, parent: parts.length - 1, kind: lowerKind));
-      }
-    }
-
-    for (final (u, l, e) in const [
-      (
-        HumanoidBone.leftUpperArm,
-        HumanoidBone.leftLowerArm,
-        HumanoidBone.leftHand,
-      ),
-      (
-        HumanoidBone.rightUpperArm,
-        HumanoidBone.rightLowerArm,
-        HumanoidBone.rightHand,
-      ),
-    ]) {
-      limb(u, l, e, top, _Kind.upperArm, _Kind.lowerArm);
-    }
-    for (final (u, l, e) in const [
-      (
-        HumanoidBone.leftUpperLeg,
-        HumanoidBone.leftLowerLeg,
-        HumanoidBone.leftFoot,
-      ),
-      (
-        HumanoidBone.rightUpperLeg,
-        HumanoidBone.rightLowerLeg,
-        HumanoidBone.rightFoot,
-      ),
-    ]) {
-      limb(u, l, e, 0, _Kind.upperLeg, _Kind.lowerLeg);
-    }
-    _parts = parts;
     // How big: the hips' height over the lowest foot, 1 m for a person.
     final rest = SkeletonTopology.of(model).restModelSpace;
     final (ux, uy, uz) = (rig?.up ?? RigAxis.positiveY).vector;
@@ -206,6 +143,123 @@ final class Ragdoll3DModifier extends IKModifier3D {
       (uz * fx - ux * fz).toDouble(),
       (ux * fy - uy * fx).toDouble(),
     );
+    final chest = first(const [
+      HumanoidBone.chest,
+      HumanoidBone.upperChest,
+      HumanoidBone.spine,
+    ]);
+    final neck = first(const [HumanoidBone.neck, HumanoidBone.head]);
+    final head = node(HumanoidBone.head);
+    parts.add((
+      bone: hips,
+      tip: chest >= 0 ? chest : neck,
+      parent: -1,
+      kind: _Kind.hips,
+      reach: null,
+    ));
+    var top = 0;
+    if (chest >= 0 && neck >= 0) {
+      parts.add((
+        bone: chest,
+        tip: neck,
+        parent: 0,
+        kind: _Kind.chest,
+        reach: null,
+      ));
+      top = 1;
+    }
+    if (head >= 0) {
+      parts.add((
+        bone: head,
+        tip: -1,
+        parent: top,
+        kind: _Kind.head,
+        reach: null,
+      ));
+    }
+    void limb(
+      HumanoidBone upper,
+      HumanoidBone lower,
+      HumanoidBone end,
+      int parent,
+      _Kind upperKind,
+      _Kind lowerKind,
+    ) {
+      final u = node(upper), l = node(lower), e = node(end);
+      if (u < 0 || l < 0) return;
+      parts.add((
+        bone: u,
+        tip: l,
+        parent: parent,
+        kind: upperKind,
+        reach: null,
+      ));
+      if (e >= 0) {
+        parts.add((
+          bone: l,
+          tip: e,
+          parent: parts.length - 1,
+          kind: lowerKind,
+          reach: null,
+        ));
+      }
+    }
+
+    // A foot, on the shin just added: from the ankle past the toes' joint,
+    // or as far ahead as a person's where there are no toes.
+    void foot(HumanoidBone footBone, HumanoidBone toesBone) {
+      final f = node(footBone), t = node(toesBone);
+      if (f < 0 || parts.last.tip != f) return;
+      final tip = t >= 0 ? t : f;
+      final ahead = (t >= 0 ? 0.07 : 0.18) * _scale;
+      final down = (t >= 0 ? 0.0 : 0.05) * _scale;
+      final turn = Float64List(4);
+      ikRotationOfMatrix(rest, tip * 16, turn, 0);
+      parts.add((
+        bone: f,
+        tip: tip,
+        parent: parts.length - 1,
+        kind: _Kind.foot,
+        reach: IKQuat.rotateInverse(turn, 0, (
+          fx * ahead - ux * down,
+          fy * ahead - uy * down,
+          fz * ahead - uz * down,
+        )),
+      ));
+    }
+
+    for (final (u, l, e) in const [
+      (
+        HumanoidBone.leftUpperArm,
+        HumanoidBone.leftLowerArm,
+        HumanoidBone.leftHand,
+      ),
+      (
+        HumanoidBone.rightUpperArm,
+        HumanoidBone.rightLowerArm,
+        HumanoidBone.rightHand,
+      ),
+    ]) {
+      limb(u, l, e, top, _Kind.upperArm, _Kind.lowerArm);
+    }
+    for (final (u, l, e, t) in const [
+      (
+        HumanoidBone.leftUpperLeg,
+        HumanoidBone.leftLowerLeg,
+        HumanoidBone.leftFoot,
+        HumanoidBone.leftToes,
+      ),
+      (
+        HumanoidBone.rightUpperLeg,
+        HumanoidBone.rightLowerLeg,
+        HumanoidBone.rightFoot,
+        HumanoidBone.rightToes,
+      ),
+    ]) {
+      limb(u, l, e, 0, _Kind.upperLeg, _Kind.lowerLeg);
+      foot(e, t);
+    }
+    _parts = parts;
   }
 
   /// Which part [bone] (a humanoid bone's name) is; 0 (the hips) when it
@@ -245,7 +299,22 @@ final class Ragdoll3DModifier extends IKModifier3D {
       IKVec dir;
       double length;
       if (p.tip >= 0) {
-        final to = IKVecs.sub(world(p.tip), at);
+        final reach = p.reach;
+        final IKVec end;
+        if (reach == null) {
+          end = world(p.tip);
+        } else {
+          ikRotationOfMatrix(model, p.tip * 16, bone, 0);
+          end = ikToWorld(
+            modelRoot,
+            IKVecs.add((
+              model[p.tip * 16 + 12],
+              model[p.tip * 16 + 13],
+              model[p.tip * 16 + 14],
+            ), IKQuat.rotate(bone, 0, reach)),
+          );
+        }
+        final to = IKVecs.sub(end, at);
         length = IKVecs.length(to);
         dir = IKVecs.normalized(to) ?? (0, -1, 0);
         // A forearm reaches past the wrist: the hand is on it.
