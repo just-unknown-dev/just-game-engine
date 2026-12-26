@@ -29,6 +29,8 @@ Map<String, Object?> gpuCostJson(GpuCostReport? cost) => cost == null
         'height': cost.height,
         'gpuMs': cost.gpuMs,
         'recordMs': cost.recordMs,
+        'submitMs': cost.submitMs,
+        'noiseMs': cost.noiseMs,
         'halfPixelsMs': ?cost.halfPixelsMs,
         'parts': [
           for (final part in cost.parts) [part.name, part.ms],

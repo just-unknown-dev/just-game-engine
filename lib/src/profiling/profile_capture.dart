@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -26,7 +27,9 @@ final class ProfileCapture {
         about: (json['about'] as Map? ?? const {}).cast<String, String>(),
         frames: framesFromJson(json),
       );
-    } on TypeError catch (error) {
+    } on FormatException catch (error) {
+      throw FormatException('A damaged recording: ${error.message}');
+    } on Error catch (error) {
       throw FormatException('A damaged recording: $error');
     }
   }
@@ -56,9 +59,28 @@ final class ProfileCapture {
     ...framesToJson(frames),
   };
 
-  /// [frames] with the names in them.
+  /// [frames] with the names in them, small and quick to make: a game sends
+  /// them while it runs. Its spans go as the bytes they are kept in.
   static Map<String, Object?> framesToJson(Iterable<ProfileFrame> frames) {
+    final names = <String>[];
     final ids = <String, int>{};
+    // Of one recorder they share their names, and most often all are.
+    final first = frames.isEmpty ? null : frames.first.names;
+    final shared = frames.every((f) => identical(f.names, first));
+    if (shared) names.addAll(first ?? const []);
+
+    Int32List renamed(ProfileFrame frame) {
+      final out = Int32List.fromList(frame.packed);
+      for (var i = 0; i < out.length; i += ProfileFrame.stride) {
+        final name = frame.names[out[i]];
+        out[i] = ids.putIfAbsent(name, () {
+          names.add(name);
+          return names.length - 1;
+        });
+      }
+      return out;
+    }
+
     return {
       'frames': [
         for (final f in frames)
@@ -68,18 +90,12 @@ final class ProfileCapture {
             'ui': ?f.uiMs,
             'raster': ?f.rasterMs,
             if (f.counters.isNotEmpty) 'count': f.counters,
-            'spans': [
-              for (final (i, s) in f.spans.indexed) ...[
-                ids.putIfAbsent(s.name, () => ids.length),
-                ...f.packed.sublist(
-                  i * ProfileFrame.stride + 1,
-                  (i + 1) * ProfileFrame.stride,
-                ),
-              ],
-            ],
+            'spans': base64Encode(
+              Uint8List.sublistView(shared ? f.packed : renamed(f)),
+            ),
           },
       ],
-      'names': ids.keys.toList(),
+      'names': names,
     };
   }
 
@@ -92,7 +108,10 @@ final class ProfileCapture {
           number: f['n'] as int,
           startUs: f['t'] as int,
           names: names,
-          packed: Int32List.fromList((f['spans'] as List).cast<int>()),
+          // Copied: numbers must start where a number may.
+          packed: Int32List.sublistView(
+            Uint8List.fromList(base64Decode(f['spans'] as String)),
+          ),
           uiMs: (f['ui'] as num?)?.toDouble(),
           rasterMs: (f['raster'] as num?)?.toDouble(),
           counters: (f['count'] as Map? ?? const {}).cast<String, int>(),

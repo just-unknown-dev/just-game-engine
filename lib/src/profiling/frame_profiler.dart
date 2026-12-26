@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:developer' show Timeline;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
@@ -36,12 +37,11 @@ final class FrameProfiler {
 
   // The frame being recorded: its spans, and which are open.
   bool _open = false;
-  int _startUs = 0;
+  int _startUs = 0, _stampUs = 0;
   Int32List _spans = Int32List(ProfileFrame.stride * 64);
   int _length = 0;
   final List<int> _stack = [];
   Map<String, int> _counters = {};
-  int? _displayFrame;
 
   /// Whether frames are being recorded.
   bool get isRecording => _recording;
@@ -137,14 +137,13 @@ final class FrameProfiler {
 
   /// A new frame begins, ending the one before: what draws comes after
   /// what moves, so the engine says when a frame begins, not when it ends.
-  /// [displayFrame] is Flutter's number for it.
   @internal
-  void beginFrame({int? displayFrame}) {
+  void beginFrame() {
     _close();
     if (!_recording) return;
     _open = true;
     _startUs = _clock.elapsedMicroseconds;
-    _displayFrame = displayFrame;
+    _stampUs = Timeline.now;
   }
 
   void _close() {
@@ -157,10 +156,9 @@ final class FrameProfiler {
     _frames.add(
       ProfileFrame.packed(
         number: _recorded++,
-        startUs: _startUs,
+        startUs: _stampUs,
         names: _names,
         packed: Int32List.fromList(Int32List.sublistView(_spans, 0, _length)),
-        displayFrame: _displayFrame,
         counters: _counters,
       ),
     );
@@ -171,21 +169,21 @@ final class FrameProfiler {
     }
   }
 
-  /// Flutter's times for the frame it calls [displayFrame], which come a
-  /// moment after it.
+  /// Flutter's times for the frame it built from [startUs] to [endUs], which
+  /// come a moment after it. By when, not by number: the number a tick is
+  /// told is not the one its times come under.
   @internal
-  void timed(
-    int displayFrame, {
-    required double uiMs,
+  void timed({
+    required int startUs,
+    required int endUs,
     required double rasterMs,
   }) {
     // Late, but not by much: looked for from the newest back.
     for (final frame in _frames.toList().reversed) {
-      final its = frame.displayFrame;
-      if (its == null || its > displayFrame) continue;
-      if (its == displayFrame) {
+      if (frame.startUs > endUs) continue;
+      if (frame.startUs >= startUs) {
         frame
-          ..uiMs = uiMs
+          ..uiMs = (endUs - startUs) / 1000
           ..rasterMs = rasterMs;
       }
       return;

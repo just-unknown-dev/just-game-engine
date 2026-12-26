@@ -111,10 +111,18 @@ for (final frame in engine.profiler.frames.where((f) => f.workMs > 8)) {
 
 - **A frame** has `spans`, `updateMs`, `drawMs`, `systems`, `counters`, and, with a `GameWidget` on the screen, `uiMs` and `rasterMs`: Flutter's own times for its two threads. When `rasterMs` is the larger, the GPU or the raster thread is what holds the game up, not your code.
 - **`engine.profiler.capture('Town')`** is a recording to save (`toJson`) and open again. `ProfileCapture.compare(before, after)` lists what changed, the largest change first.
-- **`engine.graphics3D?.measureGpuCost()`** finds what the shadows, the lamps, the water and each effect cost the GPU, by drawing the picture without each in turn. It takes a few seconds, and the picture stands still meanwhile.
+- **`engine.graphics3D?.measureGpuCost()`** finds what the shadows, the lamps, the water and each effect cost the GPU, by drawing the picture without each in turn. It takes about ten seconds, and the picture stands still meanwhile. `noiseMs` says how far off the parts may be: one that costs less can't be told from nothing. When half the pixels cost as much as all of them, fewer draw calls will help and a smaller picture will not.
 - **`MemoryReport.of(engine.memory)`** lists the models, textures and materials in memory, the largest first.
 
-The editor's Profiler shows all of this, for the game in the editor or for a debug or profile build running elsewhere, such as on a phone. Measure on a profile build: a debug build is several times slower, and not evenly so.
+### In the editor
+
+The Profiler (**Ctrl+Shift+P**) shows all of this: Systems, Flame, Memory, GPU, and Compare for two recordings. It starts with the game in the editor. Measure on a profile build, though: a debug build is several times slower, and not evenly so.
+
+1. Start the game: `just game run --profile`, with `-d <device>` for a phone.
+2. In the Profiler press the button that names the game shown, and connect. The address of the game `just game run` started is filled in; for any other, paste the VM service address `flutter run` prints.
+3. Press the save button to keep a recording, change something, and save another: **Compare** lists what changed.
+
+A release build can't be looked into: it has no VM service.
 
 ## When something does not work
 

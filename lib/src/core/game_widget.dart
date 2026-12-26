@@ -6,7 +6,7 @@ library;
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' as ui show ImageByteFormat;
+import 'dart:ui' as ui show FramePhase, ImageByteFormat;
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/gestures.dart'
@@ -412,11 +412,7 @@ class _GameWidgetState extends State<GameWidget>
     // here: a ticker whose callback throws schedules no next tick, and the
     // whole view would freeze for good. The view is drawn and the layers
     // ticked whatever the frame's systems threw.
-    if (engine.profiler.isRecording) {
-      _listenToTimings();
-      engine.displayFrame =
-          SchedulerBinding.instance.platformDispatcher.frameData.frameNumber;
-    }
+    if (engine.profiler.isRecording) _listenToTimings();
     _guarded(() => engine.gameLoop.tick(now));
     _guarded(() => _afterTick(engine, now, elapsed));
   }
@@ -455,8 +451,8 @@ class _GameWidgetState extends State<GameWidget>
       pacing.recordRaster(timing.rasterDuration.inMicroseconds);
       if (profiler.isRecording) {
         profiler.timed(
-          timing.frameNumber,
-          uiMs: timing.buildDuration.inMicroseconds / 1000,
+          startUs: timing.timestampInMicroseconds(ui.FramePhase.buildStart),
+          endUs: timing.timestampInMicroseconds(ui.FramePhase.buildFinish),
           rasterMs: timing.rasterDuration.inMicroseconds / 1000,
         );
       }

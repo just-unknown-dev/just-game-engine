@@ -54,7 +54,7 @@ void main() {
       final profiler = FrameProfiler(capacity: 3)..start();
       for (var i = 0; i < 5; i++) {
         profiler
-          ..beginFrame(displayFrame: 100 + i)
+          ..beginFrame()
           ..begin('A')
           ..begin('B')
           ..end()
@@ -75,9 +75,21 @@ void main() {
       expect(spans[1], _inside(spans[0]));
       expect(profiler.last!.workMs, closeTo(spans[0].ms + spans[3].ms, 1e-9));
 
-      // Flutter's times find their frame, and only it.
-      profiler.timed(103, uiMs: 4, rasterMs: 7);
-      expect([for (final f in profiler.frames) f.rasterMs], [null, 7, null]);
+      // Flutter's times find their frame, and only it: the one that began
+      // while Flutter built its own.
+      final began = [for (final f in profiler.frames) f.startUs];
+      profiler
+        ..timed(startUs: 0, endUs: began.first - 1, rasterMs: 9)
+        ..timed(startUs: began.last + 1, endUs: began.last + 9, rasterMs: 9);
+      expect(profiler.frames.every((f) => f.rasterMs == null), isTrue);
+      profiler.timed(
+        startUs: began.last,
+        endUs: began.last + 4000,
+        rasterMs: 7,
+      );
+      expect(profiler.last!.rasterMs, 7);
+      expect(profiler.last!.uiMs, 4);
+      expect(profiler.frames.first.rasterMs, isNull);
     });
 
     test('off, it runs the work and keeps nothing', () {
@@ -141,6 +153,15 @@ void main() {
       expect(frame.counters['Thoughts'], 2);
       expect(frame.counters, contains('Entities'));
       expect(frame.spans.map((s) => s.name), contains('Plugins'));
+      expect(frame.parts.keys, containsAll(['_Busy', 'Plugins']));
+      expect(frame.parts.keys, isNot(contains(ProfileFrame.step)));
+      expect(frame.isPaused, isFalse);
+      engine
+        ..profiler.start()
+        ..pause();
+      run(2);
+      engine.profiler.stop();
+      expect(engine.profiler.last!.isPaused, isTrue);
     });
 
     test('goes on after a system that throws', () {
@@ -272,6 +293,32 @@ void main() {
         expect('${after.frames[i].spans}', '${frame.spans}');
         expect(after.frames[i].systems, frame.systems);
       }
+      // Of two recorders, whose names count differently, all the same.
+      final both = ProfileCapture(
+        name: 'both',
+        frames: [
+          ...made('a', [0.1], ai: 0.1).frames,
+          ...before.frames,
+        ],
+      );
+      final again = ProfileCapture.fromJson(
+        jsonDecode(jsonEncode(both.toJson())) as Map<String, Object?>,
+      );
+      expect(
+        [for (final f in again.frames) '${f.spans}'],
+        [for (final f in both.frames) '${f.spans}'],
+      );
+      expect(
+        () => ProfileCapture.fromJson(const {
+          'profile': 1,
+          'name': 'x',
+          'names': <String>[],
+          'frames': [
+            {'n': 1, 't': 2, 'spans': '#'},
+          ],
+        }),
+        throwsFormatException,
+      );
       expect(
         () => ProfileCapture.fromJson(const {'budgetMs': 16}),
         throwsFormatException,

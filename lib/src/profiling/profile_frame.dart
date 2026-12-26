@@ -46,7 +46,6 @@ final class ProfileFrame {
     required this.startUs,
     required List<String> names,
     required Int32List packed,
-    this.displayFrame,
     this.uiMs,
     this.rasterMs,
     this.counters = const {},
@@ -65,11 +64,9 @@ final class ProfileFrame {
   /// Counted from the recording's first.
   final int number;
 
-  /// When it began, microseconds on the recorder's clock.
+  /// When it began, microseconds on the clock Flutter stamps its own frames
+  /// with, by which their times are found.
   final int startUs;
-
-  /// Flutter's number of the frame, by which its thread times are found.
-  final int? displayFrame;
 
   /// How long the UI thread took over all of it, the app's widgets
   /// included; null until known (a moment later), and without a screen.
@@ -85,9 +82,13 @@ final class ProfileFrame {
   final List<String> _names;
   final Int32List _packed;
 
-  /// The spans as they are kept.
+  /// The spans as they are kept, and the names they count into.
   @internal
   Int32List get packed => _packed;
+
+  /// See [packed].
+  @internal
+  List<String> get names => _names;
 
   /// The frame's work, in the order it began: what is inside a piece
   /// follows it, one deeper.
@@ -128,6 +129,22 @@ final class ProfileFrame {
     return Map<String, double>.unmodifiable(out);
   }();
 
+  /// Milliseconds of each system, and of each piece outside the steps, by
+  /// name: together about [workMs].
+  late final Map<String, double> parts = () {
+    final out = {...systems};
+    for (var i = 0; i < _packed.length; i += stride) {
+      if (_packed[i + 3] != 0) continue;
+      final name = _names[_packed[i]];
+      if (name == step) continue;
+      out[name] = (out[name] ?? 0) + _packed[i + 2] / 1000;
+    }
+    return Map<String, double>.unmodifiable(out);
+  }();
+
+  /// Whether the game was paused: it was drawn, and nothing in it moved.
+  late final bool isPaused = !spans.any((s) => s.name == everyFrame);
+
   /// Milliseconds of every piece called [name], together.
   double msOf(String name) => _sum((i) => _names[_packed[i]] == name);
 
@@ -141,6 +158,9 @@ final class ProfileFrame {
 
   /// The name of the span round one fixed step.
   static const String step = 'Step';
+
+  /// The name of the span round what runs once a frame, after the steps.
+  static const String everyFrame = 'Every frame';
 
   /// The name of the span round the engine's drawing.
   static const String draw = 'Draw';

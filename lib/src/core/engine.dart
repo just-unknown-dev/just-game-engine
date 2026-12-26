@@ -801,15 +801,11 @@ class Engine implements GameEngine {
     memory.update(realTime);
   }
 
-  /// Flutter's number of the frame about to run, told by the view.
-  @internal
-  int? displayFrame;
-
   /// A frame begins: the recorder's, with what it draws after it.
   void _beginFrame() {
     if (!profiler.isRecording) return;
     profiler
-      ..beginFrame(displayFrame: displayFrame)
+      ..beginFrame()
       ..count('Entities', _world?.entityCount ?? 0);
   }
 
@@ -821,7 +817,7 @@ class Engine implements GameEngine {
     // frame cycle below.
     _rendering?.interpolation = alpha;
     profiler.span(
-      'Every frame',
+      ProfileFrame.everyFrame,
       () => _systemManager!.runFrameCycle(deltaTime, alpha),
     );
   }
