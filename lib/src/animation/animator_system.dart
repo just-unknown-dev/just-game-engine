@@ -266,7 +266,7 @@ class AnimatorSystem extends System {
       running.seenAt = frame;
       seen++;
       final graph = running.graph;
-      if (graph == null || !animator.enabled) return;
+      if (graph == null || !animator.enabled || animator.isHeld) return;
 
       if (!identical(running.target, target)) {
         // A sprite or a model came or went: the new target starts over.

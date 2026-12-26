@@ -131,6 +131,10 @@ export 'src/input/input.dart';
 // AI - behaviour trees, senses and squads
 export 'src/ai/ai.dart';
 
+// Missions - what the player has to do, and what shows the way there
+export 'src/missions/missions.dart';
+export 'src/world_map/world_map.dart';
+
 // Audio - Sound effects, music, and ECS audio integration
 export 'src/audio/audio.dart';
 

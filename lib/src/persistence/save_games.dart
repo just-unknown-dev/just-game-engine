@@ -204,6 +204,14 @@ final class SaveGames {
   /// It stays as it is while the game goes on.
   Map<String, dynamic> capture() => _captured(WorldSnapshot.take(world));
 
+  /// The game as it is now, kept in memory to come back to: a retry.
+  /// Quicker than [capture], and the game may go on meanwhile.
+  SavedMoment mark() =>
+      SavedMoment._(this, level, _captured(WorldSnapshot.shotOf(world)));
+
+  /// Whether [other] is the world these are saved games of.
+  bool isOf(World other) => identical(other, _world);
+
   Map<String, dynamic> _captured(Map<String, dynamic> state) => {
     'format': 1,
     'gameVersion': gameVersion,
@@ -554,4 +562,26 @@ final class SaveGames {
 extension ContextSaveGames on EngineContext {
   /// Saves and loads the game; what `engine.saves` is.
   SaveGames get saves => slot(SaveGames, SaveGames.new);
+}
+
+/// The game as it was at one moment, kept in memory: [SaveGames.mark].
+final class SavedMoment {
+  SavedMoment._(this._saves, this.level, this._game);
+
+  final SaveGames _saves;
+  final Map<String, dynamic> _game;
+
+  /// The level the player was in.
+  final String level;
+
+  /// Goes back there. The time played goes on; the level is opened again
+  /// only when the player has left it.
+  Future<void> restore() async {
+    final played = _saves.playTime;
+    await _saves.restore(
+      (jsonDecode(jsonEncode(_game)) as Map).cast<String, dynamic>(),
+      reopen: _saves.level != level,
+    );
+    _saves.playTime = played;
+  }
 }

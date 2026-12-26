@@ -14,6 +14,9 @@
 ///   and `context.t()` / `context.tr()` (`BuildContextLocalization`). They read the
 ///   `LocalizationScope` that `GameWidget` puts around the game when
 ///   `engine.context.localization` is set.
+/// - Maps: `MiniMap` and `WorldMapView` (moved by a `WorldMapController`),
+///   and `MarkerLayer`, which shows a world's markers over the game.
+/// - Missions: `MissionTracker`, what there is to do.
 /// - Camera: `GameCameraControls` — wheel and pinch zoom, drag to pan, and
 ///   on-screen zoom buttons.
 /// - Input, from `just_inputs`: `OnScreenControls` (touch sticks and
@@ -41,6 +44,10 @@ export 'src/localization/localization_widget.dart'
         LocaleSelector,
         LocalizationBuilder,
         LocalizedText;
+export 'src/missions/mission_tracker.dart';
 export 'src/narrative/widgets/dialogue_box.dart';
 export 'src/narrative/widgets/dialogue_choices.dart';
 export 'src/subtitle/subtitle_overlay.dart';
+export 'src/world_map/marker_layer.dart';
+export 'src/world_map/mini_map.dart';
+export 'src/world_map/world_map_view.dart';

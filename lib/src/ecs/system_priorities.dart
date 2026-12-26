@@ -111,6 +111,13 @@ abstract final class SystemPriorities {
   /// react to player state (e.g. health reaching zero) within the same frame.
   static const int checkpoint = 58;
 
+  /// Missions: whether what there is to do was done — just after
+  /// [checkpoint], so a player put back by one has not died.
+  static const int missions = 57;
+
+  /// The way the map shows, after [missions] said where to.
+  static const int worldMap = 56;
+
   /// Parent–child hierarchy propagation.
   static const int hierarchy = 50;
 

@@ -201,6 +201,22 @@ class AnimatorComponent extends Component {
     return false;
   }
 
+  // ── Being held ───────────────────────────────────────────────────────────
+
+  final Set<Object> _holders = Set.identity();
+
+  /// Whether something plays the model in its place for now: a cutscene.
+  /// Its state waits, and nothing it would send is sent.
+  bool get isHeld => _holders.isNotEmpty;
+
+  /// Has it wait while [holder] plays the model, until [letGo]. Several may
+  /// hold it at once.
+  void hold(Object holder) => _holders.add(holder);
+
+  /// [holder] is done; it goes on in the state it was in once nobody holds
+  /// it.
+  void letGo(Object holder) => _holders.remove(holder);
+
   /// Forgets the current state, so the animator starts again from the
   /// graph's entry.
   void restart() {

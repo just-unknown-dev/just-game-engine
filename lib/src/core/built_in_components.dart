@@ -3,6 +3,8 @@
 library;
 
 import '../ai/ai_definitions.dart';
+import '../missions/mission_definitions.dart';
+import '../world_map/world_map_definitions.dart';
 import '../animation/animation_context.dart';
 import '../animation/animation_definitions.dart';
 import '../audio/audio_definitions.dart';
@@ -196,6 +198,8 @@ abstract final class BuiltInComponents {
     ...AudioDefinitions.all,
     ...StreamingDefinitions.all,
     ...AiDefinitions.all,
+    ...MissionDefinitions.all,
+    ...WorldMapDefinitions.all,
   ];
 
   static List<ComponentCodec> get _ordered => [

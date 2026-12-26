@@ -72,6 +72,9 @@ const _layers = [
   ['timeline', 'animation'],
   // What characters decide, of all of those.
   ['ai'],
+  // What the player has to do, and what shows the way there.
+  ['world_map'],
+  ['missions'],
   // The 2-D renderer and what it draws; 3-D graphics.
   ['graphics'],
   ['level_map', 'skeleton2d'],

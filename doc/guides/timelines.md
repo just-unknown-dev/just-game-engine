@@ -55,7 +55,7 @@ This one slides its entity 96 units up in one second and fires `opened` at the e
 | `audio` | `AudioTrack` | Plays the file the block names, at `amount` volume, when time passes the block's start going forwards |
 | `activation` | `ActivationTrack` | The bound entity is active inside the blocks and inactive outside them |
 | `nested` | `NestedTimelineTrack` | Runs the timeline the block names inside this one |
-| `skeletalClip` | `SkeletalClipTrack` | With `Graphics3D` only: plays clips on a 3D model's `AnimationPlayerComponent` |
+| `skeletalClip` | `SkeletalClipTrack` | With `Graphics3D` only: plays clips on a 3D model's `AnimationPlayerComponent`. A character with an animator can be in a cutscene: its `AnimatorComponent` waits while a block plays and goes on after, unless the timeline is on the character itself |
 
 All but the first two are block tracks: a list of `blocks`, each with a `start` and `length` in seconds, a `value`, and optional `speed`, `amount` and `loop`. A cut-scene:
 

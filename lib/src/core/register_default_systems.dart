@@ -11,6 +11,8 @@ import '../ecs/ecs.dart';
 import '../foundation/dimensions.dart' show SceneMode;
 import 'register_sprite_systems.dart';
 import '../ai/ai.dart';
+import '../missions/mission_system.dart';
+import '../world_map/map_guide.dart' show WorldMapSystem;
 import '../audio/audio_system.dart';
 import '../camera/camera_brain_system.dart';
 import '../camera/register_camera_systems.dart';
@@ -81,6 +83,12 @@ enum DefaultSystem {
   /// `SensesSystem` and `BehaviorTreeSystem`: what characters see and hear,
   /// and the behaviour trees they decide with, oftener near the camera.
   ai,
+
+  /// `MissionSystem`: the missions that are on.
+  missions,
+
+  /// `WorldMapSystem`: the way there that maps show (`world.guide`).
+  worldMap,
 }
 
 /// Sets of [DefaultSystem]s.
@@ -102,6 +110,8 @@ abstract final class DefaultSystems {
     DefaultSystem.streaming,
     DefaultSystem.floatingOrigin,
     DefaultSystem.ai,
+    DefaultSystem.missions,
+    DefaultSystem.worldMap,
   };
 
   /// [all] but what draws and plays: a server, a simulation, a test.
@@ -119,6 +129,8 @@ abstract final class DefaultSystems {
     DefaultSystem.streaming,
     DefaultSystem.floatingOrigin,
     DefaultSystem.ai,
+    DefaultSystem.missions,
+    DefaultSystem.worldMap,
   };
 }
 
@@ -185,6 +197,8 @@ void registerDefaultSystems(
     ),
   );
   add(DefaultSystem.ai, SensesSystem.new);
+  add(DefaultSystem.missions, MissionSystem.new);
+  add(DefaultSystem.worldMap, WorldMapSystem.new);
   add(
     DefaultSystem.ai,
     () => BehaviorTreeSystem(

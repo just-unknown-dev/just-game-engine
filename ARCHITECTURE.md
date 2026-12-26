@@ -108,6 +108,8 @@ lib/
     ├── animation/            the animator: component, system, bindings, targets
     ├── timeline/             timelines: assets, tracks/, players, triggers, signals
     ├── ai/                   AI characters: behaviour trees, blackboard, senses, squads, movers
+    ├── missions/             missions: objectives, effects, retries, the tracker
+    ├── world_map/            markers, the level's map and its widgets, the guide
     ├── camera/               virtual cameras, the brain, managers, stages/, the OutputCamera
     ├── effects/              deterministic effects: the player and base types, built_in/
     │                         (the eleven effects), networking/
@@ -165,6 +167,9 @@ core ─────────────────── the composition r
         │                Imports every feature it wires; nothing imports it
 level_map ────────────── level maps: tiles drawn through 2-D materials, tile collision on
         │                2-D physics, layers lit as Lighting2DItems
+missions ─────────────── what the player has to do: signals, values and health; its markers
+        │                go to world_map, its checkpoints to persistence
+world_map ────────────── markers, the level's map (its waypoint a part of a saved game)
 ai ───────────────────── behaviour trees, senses and squads: an animate node sets animators,
         │                the game's values come from persistence
 graphics ─────────────── graphics_2d: the 2-D renderer (RenderSystem, its draw list, batches and
@@ -341,6 +346,8 @@ Each feature keeps its own state in a slot and offers it as an extension on `Eng
 |---|---|
 | `ContextTimeline` (`timeline/`) | `trackKinds` (`TimelineTrackKinds`: the engine's seven, plus packages'), `easings` (`KeyEasings`), `signals` (`TimelineSignals`: named signals for every world on the context), `timelineAudio` (`TimelineAudio.viaAudioSystem` by default), `timelines` (the `TimelineLoader` seam) |
 | `ContextAi` (`ai/`) | `ai` (`AiLibrary`): the kinds of nodes (`nodes`), the trees that are loaded (`trees`), what moves characters (`movers`), the squads' tokens (`squads`) |
+| `ContextMissions` (`missions/`) | `missions` (`MissionLibrary`): the kinds of objectives (`goals`) and effects (`effects`), the files read |
+| `ContextMarkerIcons` (`world_map/`) | `markerIcons` (`MarkerIcons`): the pictures of markers, by name |
 | `ContextAnimation` (`animation/`) | `animatorBindings` (eight built in: `velocityX`, `velocityY`, `speed`, `speedX`, `speedY`, `health`, `healthFraction`, `alive`), `animationTargets`, `animatorGraphs` (the `AnimatorGraphLoader` seam) |
 | `ContextLevelMap` (`level_map/`) | `collisionKinds` (`solid` and `oneWay` always there), `tiles` (`TileAssets`: tileset and map files, what was loaded, the built-in tilesets' pictures; its `readText` is a seam) |
 | `ContextEffects` (`effects/`) | `effectTypes` (eleven built in) |
@@ -1013,6 +1020,14 @@ The key-value store is the engine's own, not the app's:
 - **Writing.** The state is taken in one go between two frames, copied where a component could go on changing it. It becomes JSON a few milliseconds at a time beside the game, then is packed (deflate, base64) in another isolate. Work on the store runs in order, one at a time.
 - **`SaveStore.standard()`** keeps the heads (`SaveSlot`: title, time, picture) in one storage, `just_game_engine/saves/`, and each game in one of its own, `saves/<slot>/`: listing reads no game, and `just_storage` replaces a file whole or not at all. On the web both are prefixes in `localStorage`.
 - **Versions.** The snapshot carries the scene format's version and is migrated as a scene is; the game's own is `gameVersion` with `migrations`.
+- **`mark()`** takes the same state without a slot (`SavedMoment`): what a mission's retry goes back to.
+
+### 14.5 Missions and the map
+
+- **`MissionSystem`** (57) steps the missions that are on. A `MissionFile` becomes a tree of `MissionStep`s; a leaf runs a `MissionGoal` from `context.missions.goals`, a group (`sequence`, `all`, `any`) steps what it holds. It is a `SavePart`: the files' paths, each step's status and what its goal counts. A checkpoint is a `SavedMoment`; without `context.saves` on the same world a retry only begins the mission again. Its markers are `WorldMarker`s.
+- **The map** is a picture (`WorldMapFile`: square tiles, one small picture of all), baked by the editor and named by a `WorldMapComponent`. `WorldMapSystem` (56) loads it into `world.guide.map`; `WorldMapPicture` keeps the tiles last looked at. The widgets paint it, the way and the markers with one `WorldMapPainter`, in one repaint boundary; no system draws anything.
+- **`MapSpace`** says where things are on it, in true coordinates: (x, −z) in 3-D, since +z is ahead of a camera with +x on its right, and (x, y) in 2-D.
+- **`MapGuide`** (`world.guide`) follows the player along the way its `MapRouter` found and asks for another when they stray. The traffic kit's `TrafficSystem` is one.
 
 ---
 

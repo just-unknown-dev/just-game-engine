@@ -45,6 +45,8 @@ Each guide is `<slug>.md` (the site's page is `/docs/<slug>`): a `# Title`, then
 - [Input](input.md): Read named actions from keyboard, mouse, gamepads and touch through engine.input, with local multiplayer, rebinding and on-screen controls.
 - [Level maps](level-maps.md): Draw tile maps from the scene, a .map.json file or a Tiled .tmx/.tmj with LevelMapComponent, give layers collision, and change tiles while the game runs.
 - [AI characters](ai.md): Have characters think with behaviour trees: what they know, what they see and hear, how they move and hide, and how a squad takes turns.
+- [Missions](missions.md): Give the player things to do from `.mission.json` files: objectives in order or all at once, time limits, failing and trying again from a checkpoint, rewards, and markers that show the way.
+- [Maps & the way there](maps.md): Show a minimap and a world map baked in the editor, mark places on them and over the game, and lead the player along the roads.
 - [Tags, targets & spawners](tags-spawners.md): Label entities with tags, point at entities by name or tag with EntityTarget, and create players and enemies at spawn points with your own spawners.
 
 ## Audio & content
