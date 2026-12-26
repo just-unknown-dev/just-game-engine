@@ -55,6 +55,18 @@ abstract final class SunPath {
       ..w = math.cos(half);
   }
 
+  /// When the sun rises and sets on day [day] of the year at [latitude], in
+  /// hours; null where it does neither that day (a polar day or night).
+  static ({double rise, double set})? daylight({
+    double latitude = 40,
+    double day = 172,
+  }) {
+    final c = -math.tan(latitude * math.pi / 180) * math.tan(_tilt(day));
+    if (c.abs() >= 1) return null;
+    final half = math.acos(c) * 12 / math.pi;
+    return (rise: 12 - half, set: 12 + half);
+  }
+
   /// How much of the moon's face is lit, 0..1.
   static double moonLit(double phase) =>
       (1 - math.cos(phase * 2 * math.pi)) / 2;

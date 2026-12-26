@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/painting.dart' show Color;
-import 'package:just_dart/just_dart.dart' 
+import 'package:just_dart/just_dart.dart'
     show Aabb3, Matrix4, Matrix4Transforms, Vector3;
 import 'package:just_graphics_engine/assets.dart';
 import 'package:just_graphics_engine/renderer.dart';
@@ -263,7 +263,8 @@ final class Grass3D {
         final pz = z + lz * bend * t * t + lx * w;
         final py = -high * t * (1 - 0.12 * bend * t);
         // Lit as the ground it stands on, a little its own way.
-        final nx = lx * 0.25 - lz * side * 0.3, nz = lz * 0.25 + lx * side * 0.3;
+        final nx = lx * 0.25 - lz * side * 0.3,
+            nz = lz * 0.25 + lx * side * 0.3;
         final n = 1 / math.sqrt(nx * nx + nz * nz + 1);
         final k = shade * (0.7 + 0.3 * t);
         vertices.addAll([

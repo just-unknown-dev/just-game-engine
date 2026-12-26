@@ -78,6 +78,23 @@ void main() {
       expect(out.y, greaterThan(0.5));
     });
 
+    test('is up between the rise and the set daylight gives', () {
+      for (final (latitude, day) in [
+        (0.0, 81.0),
+        (40.0, 172.0),
+        (-35.0, 20.0),
+      ]) {
+        final (:rise, :set) = SunPath.daylight(latitude: latitude, day: day)!;
+        for (final hour in [rise, set]) {
+          SunPath.sun(hour, out, latitude: latitude, day: day);
+          expect(out.y, closeTo(0, 1e-6), reason: '$latitude, day $day');
+        }
+        expect(rise, lessThan(12));
+        expect(set, greaterThan(12));
+      }
+      expect(SunPath.daylight(latitude: 80, day: 172), isNull);
+    });
+
     test('and the full moon stands across from it', () {
       final moon = Vector3.zero();
       for (final hour in [3.0, 11.0, 20.0]) {
@@ -111,10 +128,7 @@ void main() {
 
   group('the sun drawn', () {
     test('is the hour\'s, whatever the scene\'s own light, unchanged', () {
-      final own = Light3DComponent(
-        kind: Light3DKind.directional,
-        intensity: 7,
-      );
+      final own = Light3DComponent(kind: Light3DKind.directional, intensity: 7);
       add('sun', [own]);
       final time = TimeOfDayComponent(hour: 12, day: 172);
       final clock = add('time', [time]);
@@ -150,10 +164,9 @@ void main() {
       renderer
         ..update(view)
         ..update(view);
-      expect(
-        [for (final l in renderer.scene.lights) l.intensity],
-        unorderedEquals([20, 5]),
-      );
+      expect([
+        for (final l in renderer.scene.lights) l.intensity,
+      ], unorderedEquals([20, 5]));
     });
   });
 
@@ -273,6 +286,46 @@ void main() {
     });
   });
 
+  test('a level at rest shows its weather, moves its water, saves nothing '
+      'new', () {
+    final time = TimeOfDayComponent(hour: 9, dayMinutes: 1);
+    final weather = WeatherComponent(
+      kind: WeatherKind.rain,
+      automatic: true,
+      changeEvery: 0.05,
+    );
+    final water = Water3DComponent();
+    add('Sky', [time, weather]);
+    add('Sea', [water]);
+    final outdoors = service.outdoors;
+    for (var i = 0; i < 1200; i++) {
+      outdoors.showAtRest(engine.world, _step);
+    }
+    expect(time.hour, 9);
+    expect(weather.kind, WeatherKind.rain);
+    expect(outdoors.weather.rain, WeatherLook.of(WeatherKind.rain).rain);
+    expect(outdoors.wetness, 1);
+    expect(outdoors.seconds, closeTo(20, 1e-6));
+    expect(outdoors.secondsAt(0.3), outdoors.seconds);
+    expect(outdoors.cloudsX, greaterThan(0));
+    final heights = <double>{};
+    for (var i = 0; i < 5; i++) {
+      outdoors.showAtRest(engine.world, 0.5);
+      heights.add(water.heightAt(3, 4));
+    }
+    expect(heights.length, 5, reason: 'the sea moves');
+
+    // Another weather is there at once, and gone with its component.
+    weather.kind = WeatherKind.clear;
+    outdoors.showAtRest(engine.world, _step);
+    expect(outdoors.weather.rain, 0);
+    expect(outdoors.wetness, 0);
+    engine.world.destroyEntity(engine.world.findEntityByName('Sky')!);
+    outdoors.showAtRest(engine.world, _step);
+    expect(outdoors.hasWeather, isFalse);
+    expect(outdoors.weather.cloudCover, 0);
+  });
+
   group('water', () {
     test('is drawn where it is asked for its height', () {
       final water = Water3DComponent(waves: 0.5, waveLength: 12);
@@ -301,9 +354,11 @@ void main() {
 
     test('a pool ends where it ends, turned as its entity is', () {
       final pool = Water3DComponent(width: 10, depth: 2, waves: 0);
-      add('pool', [pool], at: Vector3(100, -1, 0))
-          .getComponent<TransformComponent>()!
-          .setEuler(0, math.pi / 2, 0);
+      add(
+        'pool',
+        [pool],
+        at: Vector3(100, -1, 0),
+      ).getComponent<TransformComponent>()!.setEuler(0, math.pi / 2, 0);
       run(_step);
       final o = service.outdoors;
       expect(o.waterHeightAt(engine.world, 100, 4), closeTo(-1, 1e-9));
@@ -362,10 +417,7 @@ void main() {
         for (var i = 0; i < batch.count; i++) {
           final o = i * 28;
           expect(batch.data[o + 12], lessThanOrEqualTo(0));
-          expect(
-            batch.data[o + 13],
-            closeTo(-0.5 * batch.data[o + 12], 1e-4),
-          );
+          expect(batch.data[o + 13], closeTo(-0.5 * batch.data[o + 12], 1e-4));
           expect(batch.data[o + 3], closeTo(grass.sway, 1e-6));
         }
       }
@@ -387,10 +439,9 @@ void main() {
     for (var i = 0; i < 80; i++) {
       renderer.update(view);
     }
-    expect(
-      [for (final i in renderer.debugShapeInstances) i!.sway],
-      unorderedEquals([0.2, 0, 0]),
-    );
+    expect([
+      for (final i in renderer.debugShapeInstances) i!.sway,
+    ], unorderedEquals([0.2, 0, 0]));
     expect(renderer.staticBatchedShapes, 2);
   });
 

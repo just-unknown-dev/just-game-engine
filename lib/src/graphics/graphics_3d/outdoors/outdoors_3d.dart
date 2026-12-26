@@ -131,6 +131,44 @@ final class Outdoors3D {
     _stepWater(world);
   }
 
+  /// Shows [world] as it stands, [dt] seconds on, for an editor whose level
+  /// is not running: the weather is what its component asks for at once, the
+  /// wind, the clouds, the rain and the water move, and nothing a scene
+  /// saves does — the hour stays, and automatic weather too.
+  void showAtRest(World world, double dt) {
+    _before = seconds += dt;
+    final c = firstOf<WeatherComponent>(world);
+    if (c == null) {
+      _noWeather();
+    } else {
+      if (!identical(c, _weather) ||
+          c.kind != _kind ||
+          !identical(c.look, _look) ||
+          _turned < 1) {
+        settle(c);
+      }
+      _blow(c, dt);
+    }
+    flash = 0;
+    _thunder.clear();
+    _stepWater(world);
+  }
+
+  void _blow(WeatherComponent c, double dt) {
+    final wind = weather.wind * 22;
+    cloudsX += math.cos(c.windDirection) * wind * dt;
+    cloudsZ += math.sin(c.windDirection) * wind * dt;
+  }
+
+  void _noWeather() {
+    if (_weather == null) return;
+    // Taken away: as if there had been none.
+    _weather = null;
+    weather.copyFrom(WeatherLook(cloudCover: 0, wisps: 0, fog: 0, wind: 0));
+    wetness = puddles = flash = 0;
+    _thunder.clear();
+  }
+
   /// How much of a night it is when the sun is [up] (its height's sine).
   static double nightOf(double up) {
     final t = ((0.07 - up) / 0.13).clamp(0.0, 1.0);
@@ -158,18 +196,7 @@ final class Outdoors3D {
     void Function(String sound, double volume)? thunder,
   ) {
     final c = firstOf<WeatherComponent>(world);
-    if (c == null) {
-      if (_weather != null) {
-        // Taken away: as if there had been none.
-        _weather = null;
-        weather.copyFrom(
-          WeatherLook(cloudCover: 0, wisps: 0, fog: 0, wind: 0),
-        );
-        wetness = puddles = flash = 0;
-        _thunder.clear();
-      }
-      return;
-    }
+    if (c == null) return _noWeather();
     if (!identical(c, _weather)) settle(c);
     if (c.automatic) {
       _stays -= dt;
@@ -195,9 +222,7 @@ final class Outdoors3D {
     // and stand longer.
     wetness = _toward(wetness, weather.wetness, dt, 25, 110);
     puddles = _toward(puddles, weather.puddles, dt, 80, 220);
-    final wind = weather.wind * 22;
-    cloudsX += math.cos(c.windDirection) * wind * dt;
-    cloudsZ += math.sin(c.windDirection) * wind * dt;
+    _blow(c, dt);
     _stepLightning(world, c, dt, thunder);
   }
 
@@ -225,8 +250,7 @@ final class Outdoors3D {
       }
       _strikeIn -= dt;
       if (_strikeIn <= 0) {
-        _strikeIn =
-            60 / weather.lightning * (0.3 + 1.4 * _random.nextDouble());
+        _strikeIn = 60 / weather.lightning * (0.3 + 1.4 * _random.nextDouble());
         final strike = LightningEvent(300 + 3200 * _random.nextDouble());
         _flashLeft = 0.45;
         _thunder.add((strike.delay, strike.distance));

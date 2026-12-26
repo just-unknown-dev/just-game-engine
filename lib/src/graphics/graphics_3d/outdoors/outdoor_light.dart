@@ -172,7 +172,11 @@ final class OutdoorLight {
       ..moon.setFrom(_moon)
       ..moonSize = 0.022
       // Its light in the sky fades into the day by itself.
-      ..moonLight = (0.012 * lit * night, 0.014 * lit * night, 0.02 * lit * night)
+      ..moonLight = (
+        0.012 * lit * night,
+        0.014 * lit * night,
+        0.02 * lit * night,
+      )
       ..night = (0.0011 * night, 0.0015 * night, 0.0028 * night);
     SunPath.stars(
       time.hour,
@@ -335,23 +339,22 @@ final class OutdoorLight {
     final cover = clouds.cover, density = clouds.density;
     final night = air.night.$1, sunLight = air.sunLight.$1;
     unawaited(
-      AtmosphereTables.environment(tables, sky, size: kIsWeb ? 16 : 32).then(
-        (data) {
-          _building = false;
-          if (_disposed || asked != _asked) return;
-          env.map = GpuEnvironmentMap.upload(renderer.device, data);
-          _own = true;
-          _builtSun.setFrom(sun);
-          _builtMoon.setFrom(moon);
-          _builtCover = cover;
-          _builtDensity = density;
-          _builtHaze = tables.haze;
-          _builtNight = night;
-          _builtSunLight = sunLight;
-          _builtLight = light;
-        },
-        onError: (Object _) => _building = false,
-      ),
+      AtmosphereTables.environment(tables, sky, size: kIsWeb ? 16 : 32).then((
+        data,
+      ) {
+        _building = false;
+        if (_disposed || asked != _asked) return;
+        env.map = GpuEnvironmentMap.upload(renderer.device, data);
+        _own = true;
+        _builtSun.setFrom(sun);
+        _builtMoon.setFrom(moon);
+        _builtCover = cover;
+        _builtDensity = density;
+        _builtHaze = tables.haze;
+        _builtNight = night;
+        _builtSunLight = sunLight;
+        _builtLight = light;
+      }, onError: (Object _) => _building = false),
     );
   }
 

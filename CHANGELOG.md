@@ -33,7 +33,7 @@ All notable changes to the Just Game Engine will be documented in this file.
   - `Grass3DComponent`: grass grown round the camera. `Sway3DComponent`: a model, a shape or what a kit draws leans in the wind.
   - `EnvironmentComponent.atmosphere`, `haze`, `clouds`, `wisps`, `cloudHeight`, `cloudShadows`, `fogHeight`, `fogBase`, `fogSun`, `wind`, `windDirection`, `wetness` and `puddles`, for a scene without a clock or weather.
   - `Light3DComponent.byNight`: a street light; `glowsAtNight` in a material file: a lit window.
-  - `Graphics3D.outdoors` and `context.outdoors3D` (`Outdoors3D`): the weather as it is now. `RenderProviderOutput.addBatch(sway:)`.
+  - `Graphics3D.outdoors` and `context.outdoors3D` (`Outdoors3D`): the weather as it is now. `RenderProviderOutput.addBatch(sway:)`. `Outdoors3D.showAtRest` shows it in a level that isn't running, as the editor does; `SunPath.daylight` says when the sun rises and sets.
 - `engine.memory` (and `context.memory`, `MemoryBudget`): what the game's textures, models, sounds, particles, decals and files hold, in one place. Give it `maxBytes` and what is not in use goes, the least missed first; a system that is short of memory asks for the same (`relieve`). A game adds its own with `MemoryPool`.
 - Models, material maps and `Graphics3D` read what `just game cook` packs: a texture in the GPU's own format takes a quarter to an eighth of the memory and loads faster.
 - `PostProcessVolumeComponent`: exposure (which can adapt), colours, focus and lens of a 3-D picture, everywhere or for a camera inside a box, blended by distance, weight and priority.
