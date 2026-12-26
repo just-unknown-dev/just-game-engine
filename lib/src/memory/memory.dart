@@ -2,3 +2,4 @@
 library;
 
 export 'memory_budget.dart';
+export 'memory_report.dart';

@@ -11,9 +11,11 @@ import 'package:just_dart/just_dart.dart'
 import 'package:just_graphics_engine/assets.dart';
 import 'package:just_graphics_engine/gpu.dart';
 import 'package:just_graphics_engine/renderer.dart';
+import 'package:meta/meta.dart' show internal;
 
 import '../../ecs/ecs.dart';
 import '../../interfaces/frame_view.dart';
+import '../../profiling/profiling.dart';
 import '../../rendering/rendering.dart';
 import 'animation_3d_system.dart';
 import 'lod_3d_component.dart';
@@ -413,6 +415,34 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
   /// is showing the world, where anything may be changed and nobody says so.
   bool get _watchAll => aids != null;
 
+  /// Told what drawing the scene takes; the engine's, once started.
+  FrameProfiler? profiler;
+
+  // Whether the picture is being taken apart: the views show their last.
+  bool _measuring = false;
+
+  /// What the parts of the largest view's picture cost the GPU, or null
+  /// when there is none or it is being measured.
+  @internal
+  Future<GpuCostReport?> measureCost() async {
+    if (!_gpu || _disposed || _measuring || _surfaces.isEmpty) return null;
+    _measuring = true;
+    try {
+      final MapEntry(key: view, value: surface) = _surfaces.entries.reduce(
+        (a, b) =>
+            a.value.surface.width * a.value.surface.height >=
+                b.value.surface.width * b.value.surface.height
+            ? a
+            : b,
+      );
+      if (surface.surface.image == null) return null;
+      update(view);
+      return await measureGpuCost(renderer, scene, _view);
+    } finally {
+      _measuring = false;
+    }
+  }
+
   /// Stops listening to [models] and lets go of its views' surfaces; call
   /// once it is no longer drawn.
   void dispose() {
@@ -438,15 +468,21 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
     }
     final frame = this.frame?.call();
     final surface = _surfaceFor(view);
-    if (_gpuBehind(frame)) {
+    if (_measuring || _gpuBehind(frame)) {
       // The GPU is behind: this view's last image again, so frames don't
       // queue up on it.
       _drawImage(canvas, surface, size);
       return;
     }
+    profiler?.begin('Follow the world');
     update(view);
+    profiler?.end();
     try {
       final done = renderer.render(scene, _view, surface, frame: frame);
+      profiler
+        ?..count('Draw calls', renderer.stats.drawCalls)
+        ..count('Triangles', renderer.stats.triangles)
+        ..count('Things drawn', renderer.stats.instances);
       lastFrame = done;
       unawaited(done.then((_) {}, onError: _fail));
     } on Object catch (error) {

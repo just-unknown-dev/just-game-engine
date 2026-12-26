@@ -92,6 +92,30 @@ Map<String, dynamic> snapshot(Engine engine) => {
 
 The overlay shows no update or physics timings; draw your own from these maps, for example from `lastUpdateMs`, `systemTimesMs` and `physics.stats['lastStepMs']`.
 
+## Recording frames
+
+`engine.profiler` records what each frame's time goes on, piece within piece: the fixed steps and every system in them, the per-frame work, the drawing, and what you mark yourself. It is off until you start it and then keeps the last 600 frames.
+
+```dart
+engine.profiler.start();
+
+// In a system: shown inside that system.
+world.profiler.span('Find paths', _findPaths);
+world.profiler.count('Paths', found);
+
+// Later: the frames that were too slow, and why.
+for (final frame in engine.profiler.frames.where((f) => f.workMs > 8)) {
+  print('${frame.number}: ${frame.systems}');
+}
+```
+
+- **A frame** has `spans`, `updateMs`, `drawMs`, `systems`, `counters`, and, with a `GameWidget` on the screen, `uiMs` and `rasterMs`: Flutter's own times for its two threads. When `rasterMs` is the larger, the GPU or the raster thread is what holds the game up, not your code.
+- **`engine.profiler.capture('Town')`** is a recording to save (`toJson`) and open again. `ProfileCapture.compare(before, after)` lists what changed, the largest change first.
+- **`engine.graphics3D?.measureGpuCost()`** finds what the shadows, the lamps, the water and each effect cost the GPU, by drawing the picture without each in turn. It takes a few seconds, and the picture stands still meanwhile.
+- **`MemoryReport.of(engine.memory)`** lists the models, textures and materials in memory, the largest first.
+
+The editor's Profiler shows all of this, for the game in the editor or for a debug or profile build running elsewhere, such as on a phone. Measure on a profile build: a debug build is several times slower, and not evenly so.
+
 ## When something does not work
 
 | What you see | Likely cause |

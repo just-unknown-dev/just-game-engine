@@ -102,6 +102,7 @@ lib/
     ├── assets/               AssetManager, assets and loaders, TextReader
     ├── storage/              CacheManager and the engine's storage files
     ├── memory/               MemoryBudget: what holds a game's memory, and who gives some back
+    ├── profiling/            leaf: FrameProfiler, what each frame's time goes on; ProfileCapture
     ├── persistence/          SaveGames: slots, WorldSnapshot, GameVariables, SaveStore
     ├── audio/  input/  localization/  subtitle/  navigation/
     ├── narrative/            dialogue: graph/, parser/, runtime/, widgets/
@@ -190,7 +191,7 @@ reactive, localization, subtitle, narrative, audio, input, navigation, scenes, c
         │                basics on the ECS core. subtitle and narrative import localization
 ecs ──────────────────── the ECS core: World, Entity, Component, System, EngineContext, the
         │                transform (and VelocityComponent), serialization. Imports no feature
-foundation, interfaces, assets, storage ── leaves
+foundation, interfaces, assets, storage, profiling ── leaves
 ```
 
 What puts each where:

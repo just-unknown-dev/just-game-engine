@@ -11,6 +11,7 @@ import 'frame_pacing.dart';
 import 'render_hook_chain.dart';
 import 'render_stats_sink.dart';
 import '../interfaces/frame_view.dart';
+import '../profiling/profiling.dart';
 import 'scene_renderer.dart';
 import 'shader_filter_support.dart';
 import 'screen_pass.dart';
@@ -31,6 +32,9 @@ class RenderingEngine implements RenderStatsSink {
 
   /// Background color
   Color backgroundColor = const Color(0xFF1a1a2e);
+
+  /// Told how long drawing takes, when it records; the engine's.
+  FrameProfiler? profiler;
 
   /// Whether the engine is initialized
   bool _initialized = false;
@@ -291,9 +295,11 @@ class RenderingEngine implements RenderStatsSink {
     if (!_initialized) return;
     _frames++;
     _drawing = true;
+    profiler?.begin(ProfileFrame.draw);
     try {
       _renderFrame(output, size);
     } finally {
+      profiler?.end();
       _drawing = false;
     }
   }

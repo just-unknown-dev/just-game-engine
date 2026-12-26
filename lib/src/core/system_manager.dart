@@ -8,6 +8,8 @@ import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 
+import '../profiling/profiling.dart';
+
 /// Callback used by the frame scheduler for update tasks.
 typedef UpdateTask = void Function(double deltaTime);
 
@@ -62,6 +64,9 @@ class SystemManager {
   /// the stopwatch reads cost time for numbers nothing reads. Switched
   /// off, the timings stay empty and 0.
   bool profiling = !kReleaseMode;
+
+  /// Told what each task takes, when it records; the engine's.
+  FrameProfiler? profiler;
 
   /// Check if initialized
   bool get isInitialized => _isInitialized;
@@ -204,14 +209,20 @@ class SystemManager {
   /// rendered frame, after its fixed updates.
   void runFrameCycle(double deltaTime, double alpha) {
     for (final name in _frameOrder) {
-      _frameTasks[name]?.call(deltaTime, alpha);
+      final task = _frameTasks[name];
+      if (task == null) continue;
+      final spans = profiler;
+      spans == null
+          ? task(deltaTime, alpha)
+          : spans.span(name, () => task(deltaTime, alpha));
     }
   }
 
   /// Execute one scheduled update cycle in registration order.
   void runUpdateCycle(double deltaTime) {
     if (_lastTaskTimesMs.isNotEmpty) _lastTaskTimesMs.clear();
-    if (!profiling) {
+    final spans = profiler;
+    if (!profiling && !(spans?.isRecording ?? false)) {
       for (final name in _updateOrder) {
         _updateTasks[name]?.call(deltaTime);
       }
@@ -227,6 +238,7 @@ class SystemManager {
       final task = _updateTasks[name];
       if (task == null) continue;
 
+      spans?.begin(name);
       _taskStopwatch
         ..reset()
         ..start();
@@ -234,6 +246,7 @@ class SystemManager {
         task(deltaTime);
       } finally {
         _taskStopwatch.stop();
+        spans?.end();
         _lastTaskTimesMs[name] = _taskStopwatch.elapsedMicroseconds / 1000.0;
       }
     }

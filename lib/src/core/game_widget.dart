@@ -412,6 +412,11 @@ class _GameWidgetState extends State<GameWidget>
     // here: a ticker whose callback throws schedules no next tick, and the
     // whole view would freeze for good. The view is drawn and the layers
     // ticked whatever the frame's systems threw.
+    if (engine.profiler.isRecording) {
+      _listenToTimings();
+      engine.displayFrame =
+          SchedulerBinding.instance.platformDispatcher.frameData.frameNumber;
+    }
     _guarded(() => engine.gameLoop.tick(now));
     _guarded(() => _afterTick(engine, now, elapsed));
   }
@@ -426,10 +431,7 @@ class _GameWidgetState extends State<GameWidget>
   /// Tells [pacing] what the frame stamped [now] costs the UI thread, from
   /// here to the end of its drawing, and what frames take to rasterize.
   void _timeFrame(FramePacing pacing, Duration now, double refresh) {
-    if (!_timingsOn) {
-      _timingsOn = true;
-      SchedulerBinding.instance.addTimingsCallback(_onTimings);
-    }
+    _listenToTimings();
     _frameClock
       ..reset()
       ..start();
@@ -439,11 +441,25 @@ class _GameWidgetState extends State<GameWidget>
     );
   }
 
+  void _listenToTimings() {
+    if (_timingsOn) return;
+    _timingsOn = true;
+    SchedulerBinding.instance.addTimingsCallback(_onTimings);
+  }
+
   void _onTimings(List<FrameTiming> timings) {
     if (!mounted || !widget.engine.isInitialized) return;
     final pacing = widget.engine.rendering.pacing;
+    final profiler = widget.engine.profiler;
     for (final timing in timings) {
       pacing.recordRaster(timing.rasterDuration.inMicroseconds);
+      if (profiler.isRecording) {
+        profiler.timed(
+          timing.frameNumber,
+          uiMs: timing.buildDuration.inMicroseconds / 1000,
+          rasterMs: timing.rasterDuration.inMicroseconds / 1000,
+        );
+      }
     }
   }
 

@@ -16,4 +16,5 @@ export 'system_manager.dart';
 export 'game_terminal.dart';
 export 'register_sprite_systems.dart';
 export 'context_loaders.dart';
+export 'profiler_service.dart';
 export 'built_in_components.dart';

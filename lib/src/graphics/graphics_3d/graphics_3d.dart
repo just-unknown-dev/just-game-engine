@@ -17,6 +17,7 @@ import 'lighting/lighting_3d_definitions.dart';
 import 'materials/material_3d_definitions.dart';
 import 'graphics_3d_memory_pools.dart';
 import 'graphics_3d_models.dart';
+import 'graphics_3d_profiling.dart';
 import 'graphics_3d_scene_renderer.dart';
 import 'decals/decal_3d_component.dart';
 import 'decals/decal_files_3d.dart';
@@ -324,6 +325,10 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
     }
     context.context.outdoors3D = outdoors;
     engine.rendering.addSceneRenderer(scene);
+    final profiler = scene.profiler = context.context.profiler;
+    renderer.trace = ProfiledRendering(profiler);
+    profiler.about['Graphics'] = renderer.device.caps.api.name;
+    profiler.answers['gpu'] = (_) async => gpuCostJson(await measureGpuCost());
     engine.world
       ..addSystem(_particleSystem = Particles3DSystem(particles))
       ..addSystem(_decalSystem = Decals3DSystem(decals))
@@ -334,6 +339,12 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
       // Clips that move their character, moving it before physics steps.
       ..addSystem(RootMotionSystem());
   }
+
+  /// What each part of the picture now on the screen costs the GPU — the
+  /// shadows, the lamps, the blurs — found by drawing it without each, for
+  /// a second or a few; the game's picture stands still meanwhile. Null
+  /// when no 3-D picture is drawn, or one is being measured already.
+  Future<GpuCostReport?> measureGpuCost() async => _scene?.measureCost();
 
   /// A model [Graphics3DModels.reload] asked for has loaded again: the
   /// engine's `ModelAsset` takes the new file, then 3-D physics rebuilds
@@ -366,6 +377,9 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
       engine?.context.memory.remove(pool);
     }
     _pools.clear();
+    engine?.context.profiler
+      ?..answers.remove('gpu')
+      ..about.remove('Graphics');
     if (scene != null) {
       engine?.rendering.removeSceneRenderer(scene);
       scene.dispose();

@@ -5,6 +5,7 @@ library;
 import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 
 import '../assets/asset_manager.dart';
+import '../profiling/frame_profiler.dart';
 import 'serialization/component_definition_registry.dart';
 import 'serialization/ecs_definitions.dart';
 import 'serialization/field_type.dart';
@@ -125,6 +126,10 @@ final class EngineContext {
   /// Loads, caches and releases images, audio, text, JSON and atlases from
   /// [bundle]; what `engine.assets` is.
   final AssetManager assets;
+
+  /// Records what each frame's time goes on, once started; what
+  /// `engine.profiler` is.
+  final FrameProfiler profiler = FrameProfiler();
 
   final Map<String, ContextExtension> _installed = {};
   final Map<Object, Object> _slots = {};

@@ -942,7 +942,11 @@ class World {
           !identical(system._addedTo, this)) {
         continue;
       }
-      (system as PerFrame).frame(deltaTime, alpha);
+      final perFrame = system as PerFrame;
+      context.profiler.span(
+        system.profileName,
+        () => perFrame.frame(deltaTime, alpha),
+      );
       ran = true;
       if (commands.isNotEmpty) commands.flush();
     }
@@ -1037,6 +1041,7 @@ class World {
       flushCount++;
     }
 
+    final spans = context.profiler;
     var hierarchyDone = !transformHierarchy.enabled;
     for (final system in _running) {
       if (!hierarchyDone && system.priority < SystemPriorities.hierarchy) {
@@ -1046,7 +1051,8 @@ class World {
       // Removed by a system that ran before it.
       if (!identical(system._addedTo, this)) continue;
       if (system.isActive) {
-        if (profile) {
+        if (profile || spans.isRecording) {
+          spans.begin(system.profileName, isSystem: true);
           _systemStopwatch
             ..reset()
             ..start();
@@ -1054,6 +1060,7 @@ class World {
             system.update(deltaTime);
           } finally {
             _systemStopwatch.stop();
+            spans.end();
             _lastSystemTimesMs[system.profileName] =
                 _systemStopwatch.elapsedMicroseconds / 1000.0;
           }
@@ -1081,15 +1088,17 @@ class World {
   }
 
   void _runHierarchy(bool profile) {
-    if (!profile) {
+    if (!profile && !context.profiler.isRecording) {
       transformHierarchy.propagate();
       return;
     }
+    context.profiler.begin('TransformHierarchy', isSystem: true);
     _systemStopwatch
       ..reset()
       ..start();
     transformHierarchy.propagate();
     _systemStopwatch.stop();
+    context.profiler.end();
     _lastSystemTimesMs['TransformHierarchy'] =
         _systemStopwatch.elapsedMicroseconds / 1000.0;
   }

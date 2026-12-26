@@ -36,6 +36,7 @@ const _kernelMayImport = [
   'src/interfaces/',
   'src/assets/',
   'src/storage/',
+  'src/profiling/',
 ];
 
 /// The features — the top-level folders of lib/src — in layers, bottom to
@@ -44,7 +45,14 @@ const _kernelMayImport = [
 /// only (no loops). A new top-level folder takes its place here.
 const _layers = [
   // Leaves.
-  ['foundation', 'interfaces', 'assets', 'storage', 'skeleton'],
+  [
+    'foundation',
+    'interfaces',
+    'assets',
+    'storage',
+    'skeleton',
+    'profiling',
+  ],
   // The ECS core.
   ['ecs'],
   // Basics on the core.
