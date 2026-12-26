@@ -67,7 +67,7 @@ Under the engine sit packages of the same family: `just_physics_engine` (Box2D v
 
 ## Platforms
 
-- **The engine** is built for Android, iOS, Windows, macOS, Linux and the web, compiled to JavaScript or WebAssembly. It is verified on Windows, Android (Vulkan) and the web. Linux, iOS and macOS are untested: they are expected to build, but have never been run.
+- **The engine** is built for Android, iOS, Windows, macOS, Linux and the web, compiled to JavaScript or WebAssembly. It is verified on Windows, Android (Vulkan) and the web. iOS and macOS build (a small 2-D and 3-D game is built for both on GitHub's Macs at every push), but have not been run yet. Linux is untested: it is expected to build, but has never been run.
 - **3D graphics** draw with Flutter GPU, and on the web with WebGL 2. The few Android devices with neither Vulkan nor OpenGL ES 3 and browsers without WebGL 2 can't: there the game still runs, and the 3D view shows a short note.
 - **3D physics** runs on Jolt: built into native apps, and downloaded as WebAssembly on the web.
 - **On the web**, 2D physics runs on the pure-Dart engine, audio starts at the first key or pointer press, and fragment-shader effects are skipped.

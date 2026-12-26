@@ -46,7 +46,8 @@ Where 3D physics cannot run, `initialize()` fails with an `EngineInitException` 
 |---|---|
 | Windows x64 | built and tested |
 | Android arm64-v8a, x86_64 | built by the hook (NDK r26 or newer) |
-| Linux, macOS, iOS | should build; untested |
+| macOS, iOS | built by the hook; not run yet |
+| Linux | should build; untested |
 | Web | WebAssembly, one thread; tested in Chrome on Windows |
 
 On the web a step takes about twice as long as natively: 0.2 ms against 0.09 ms for 500 boxes of which about 120 are moving, on one laptop.

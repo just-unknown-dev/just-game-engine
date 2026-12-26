@@ -52,7 +52,7 @@ What 2.0 changed in the architecture:
 | Package | `just_game_engine` 2.1.0 (scene format 11, timeline format 3; needs `just_game_engine_formats` 0.4.0) |
 | Dart SDK | `^3.11.0` |
 | Flutter | `>=3.47.1`; made for Flutter 3.47 and tested on 3.47.9 (README, "Flutter versions") |
-| Platforms | Android, iOS, Linux, macOS, Windows, Web (declared in `pubspec.yaml`); verified on Windows, Android (Vulkan) and the web, untested on Linux, iOS and macOS (expected to build, never run) |
+| Platforms | Android, iOS, Linux, macOS, Windows, Web (declared in `pubspec.yaml`); verified on Windows, Android (Vulkan) and the web, built but not run yet on iOS and macOS, untested on Linux (expected to build, never run) |
 | Public libraries | `package:just_game_engine/just_game_engine.dart` (the engine and the hosting widget), `package:just_game_engine/widgets.dart` (optional screen UI), `package:just_game_engine/just_game_engine_3d.dart` (3-D graphics and physics, opt-in) |
 | Source | `lib/`: 403 Dart files, about 83,900 lines; 101 classes named `…Component` besides the `Component` base (29 of them 3-D; three are abstract bases: `Joint2DComponent`, `Joint3DComponent`, `Primitive3DComponent`); 30 concrete systems, two of them 3-D (plus the abstract `ReactiveSystem` and `AutoSyncSystem`). Counted on November 5, 2026 with `find lib -name '*.dart'` and the `class …Component` / `class … extends System` declarations |
 | Tests | `test/`: 265 test files, in folders that mirror `lib/src/`; `flutter test`: 2,520 passed, 7 skipped — the four Flutter GPU tests and the three timing files tagged `perf` (November 5, 2026) |

@@ -56,7 +56,7 @@ How they were counted, from the package root:
 
 ## Platforms
 
-`pubspec.yaml` declares Android, iOS, Linux, macOS, Windows and web. The minimum SDKs are Dart 3.11 (`^3.11.0`) and Flutter 3.47.1; the release is made for Flutter 3.47 and tested on 3.47.9 (the README's "Flutter versions"). It is verified on Windows, Android (Vulkan) and the web; Linux, iOS and macOS are untested (expected to build, never run).
+`pubspec.yaml` declares Android, iOS, Linux, macOS, Windows and web. The minimum SDKs are Dart 3.11 (`^3.11.0`) and Flutter 3.47.1; the release is made for Flutter 3.47 and tested on 3.47.9 (the README's "Flutter versions"). It is verified on Windows, Android (Vulkan) and the web; iOS and macOS build, but have not been run yet; Linux is untested (expected to build, never run).
 
 - `lib/` imports `dart:io` in one file, `lib/src/storage/engine_storage_io.dart`, and only through a conditional import; nothing imports `dart:html` or `package:web`, and the web storage branch uses `dart:js_interop`. The engine therefore compiles for the web with both dart2js and dart2wasm. The 2-D library reaches no 3-D code; `flutter_gpu` is reached only from `just_game_engine_3d.dart`. The example builds with `flutter build web` and `flutter build web --wasm`.
 - 3-D: `Graphics3D` draws where Flutter GPU runs (Impeller with Vulkan, OpenGL ES 3 or Metal) and, on the web, with WebGL 2; in a browser without WebGL 2 and on Android with neither Vulkan nor OpenGL ES 3 scenes and models load, but the 3-D view shows a short note instead. `Physics3D` needs Jolt built on native platforms (`hooks: user_defines: just_jolt: build: true`); on the web it downloads Jolt as WebAssembly while the engine initializes. `Physics3D.isSupported` says whether it can run.

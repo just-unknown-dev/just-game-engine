@@ -38,7 +38,7 @@ Pub enforces this range in your app's own pubspec (when its `sdk` lower bound is
 
 ### Platforms
 
-Verified on Windows, Android (Vulkan) and the web. Linux, iOS and macOS are untested: they are expected to build, but have never been run. [Platforms](doc/guides/platforms.md) says what each one can do.
+Verified on Windows, Android (Vulkan) and the web. iOS and macOS build (a small 2-D and 3-D game is built for both on GitHub's Macs at every push), but have not been run yet. Linux is untested: it is expected to build, but has never been run. [Platforms](doc/guides/platforms.md) says what each one can do.
 
 ## Quick start
 

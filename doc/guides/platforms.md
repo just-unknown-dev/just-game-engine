@@ -2,7 +2,7 @@
 
 _Flutter & shipping_ · Where the engine runs, what changes on the web and WebAssembly, what Linux builds need, and where 3D graphics and 3D physics are available.
 
-The engine is built for Android, iOS, Windows, macOS, Linux and the web, compiled to JavaScript or WebAssembly. It is made for Flutter 3.47 (3.47.1 or newer; see "Flutter versions" in [Installation](/docs/installation)). It is verified on Windows, Android (Vulkan) and the web. Linux, iOS and macOS are untested: they are expected to build, but have never been run. A 2-D game is meant to run on all of them; 3-D drawing and 3-D physics depend on what each platform can do.
+The engine is built for Android, iOS, Windows, macOS, Linux and the web, compiled to JavaScript or WebAssembly. It is made for Flutter 3.47 (3.47.1 or newer; see "Flutter versions" in [Installation](/docs/installation)). It is verified on Windows, Android (Vulkan) and the web. iOS and macOS build (a small 2-D and 3-D game is built for both on GitHub's Macs at every push), but have not been run yet. Linux is untested: it is expected to build, but has never been run. A 2-D game is meant to run on all of them; 3-D drawing and 3-D physics depend on what each platform can do.
 
 ## Platform support
 
@@ -11,8 +11,8 @@ The engine is built for Android, iOS, Windows, macOS, Linux and the web, compile
 | Windows | Verified | Box2D, native | Supported | Supported (x64) |
 | Android | Verified (Vulkan) | Box2D, native | Vulkan, or OpenGL ES 3 | arm64-v8a and x86_64 |
 | Linux | Untested | Box2D, native | Expected to work, untested | Should build, untested |
-| macOS | Untested | Box2D, native | Expected to work, untested | Should build, untested |
-| iOS | Untested | Box2D, native | Expected to work, untested | Should build, untested |
+| macOS | Builds, not run yet | Box2D, native | Builds, not run yet | Builds, not run yet |
+| iOS | Builds, not run yet | Box2D, native | Builds, not run yet | Builds, not run yet |
 | Web (JS and Wasm) | Verified (Chrome) | Pure Dart | WebGL 2 | WebAssembly, one thread |
 
 The 3-D statuses come from the `just_graphics_engine` and `just_jolt` packages the engine builds on. A game without a `Graphics3D` or `Physics3D` in its config is 2-D only and carries none of that code.
