@@ -1,0 +1,5 @@
+# Everything but the files the workflow starts from.
+/*
+!/.gitignore
+!/pubspec.yaml
+!/lib/

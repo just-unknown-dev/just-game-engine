@@ -1,0 +1,44 @@
+# Builds a small game for iOS and macOS (.github/example_app), so the engine's
+# native code (Box2D, Jolt, the shaders, sound, gamepads) is compiled there
+# before a release: it can't be on Windows or Linux.
+name: build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  example:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: macos, options: '--debug' }
+          # Intel Macs too: a debug build is for the building Mac alone.
+          - { target: macos, options: '--release' }
+          - { target: ios, options: '--debug --no-codesign' }
+          - { target: ios, options: '--debug --simulator' }
+    name: example (${{ matrix.target }} ${{ matrix.options }})
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The Flutter the engine is made with: Flutter GPU changes between
+      # Flutter versions.
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: 3.50.4
+      - name: flutter build ${{ matrix.target }} ${{ matrix.options }}
+        working-directory: .github/example_app
+        shell: bash
+        run: |
+          flutter create --platforms=ios,macos --org com.justunknown .
+          # The errors are put on the run's page too, where they can be read
+          # without opening the log.
+          if ! flutter build ${{ matrix.target }} ${{ matrix.options }} 2>&1 | tee build.log; then
+            grep -iE 'error|failed|\.swift:[0-9]' build.log | awk '!seen[$0]++' | head -10 | sed 's/^/::error::/' || true
+            exit 1
+          fi

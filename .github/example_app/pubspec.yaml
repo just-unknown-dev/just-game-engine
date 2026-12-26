@@ -1,0 +1,47 @@
+# The game that .github/workflows/build.yml builds on GitHub's Macs. It uses
+# every native part of the engine: Box2D, Jolt, Flutter GPU's shaders, sound
+# and gamepads, and the two libraries the kits add (Recast, meshoptimizer).
+# Its ios/ and macos/ folders are made by `flutter create` in the workflow.
+name: example_app
+description: "A small 2D and 3D game, built to check the engine's native code."
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.12.2
+  flutter: ">=3.47.1"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  just_game_engine:
+    path: ../..
+  just_recast: ^0.1.0
+  just_meshopt: ^0.1.0
+
+# The packages this version of the engine needs that pub.dev does not have
+# yet. Take a line out when that version is published.
+dependency_overrides:
+  just_audio_engine:
+    git: { url: https://github.com/just-unknown-dev/just-audio-engine.git, ref: release/2.1.0 }
+  just_game_engine_formats:
+    git: { url: https://github.com/just-unknown-dev/just-game-engine-formats.git, ref: release/0.4.2 }
+  just_graphics_engine:
+    git: { url: https://github.com/just-unknown-dev/just-graphics-engine.git, ref: release/0.3.0 }
+  just_jolt:
+    git: { url: https://github.com/just-unknown-dev/just-jolt.git, ref: release/0.5.0 }
+  just_physics_engine:
+    git: { url: https://github.com/just-unknown-dev/just-physics-engine.git, ref: release/2.3.0 }
+
+# Native code that is compiled only into a game that asks for it.
+hooks:
+  user_defines:
+    just_jolt:
+      build: true
+    just_recast:
+      build: true
+    just_meshopt:
+      build: true
+
+flutter:
+  uses-material-design: true
