@@ -134,6 +134,7 @@ export 'package:just_graphics_engine/just_graphics_engine.dart'
         SkeletonTopology,
         TextureCompression,
         TextureData,
+        TextureImportSettings,
         TextureRef,
         UvMode,
         Vector2,

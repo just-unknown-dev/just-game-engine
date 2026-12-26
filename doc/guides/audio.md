@@ -25,6 +25,14 @@ Future<void> stopMusic(Engine engine) => engine.music.stop(fadeOut: true);
 - `engine.sfx` (a `SoundEffectManager`) has `play`, which takes `volume`, `loop`, `pan`, `pitch`, `speed`, `effects` and `channel` and returns an id (null when the file could not load), plus `stop(id)`, `stopAll()`, `setVolume(id, volume)` and `setChannelVolume`.
 - `engine.audio` adds `setMasterVolume`, `mute`, `unmute`, `toggleMute`, `preload(paths)` to load sounds before a level starts, and `unloadSource(path)` to free one you no longer need.
 
+## Smaller sounds
+
+A `.wav` ships as big as it is, and takes about as much memory while it is loaded. In the editor's Assets dock, open it (or choose **Import settings…** from its menu) to make its shipped copy smaller: one channel, fewer samples a second, no silence at its ends. The window plays it as it will ship. The file stays as it is, and `just game build <platform> --cook` applies the settings ([The just CLI](/docs/cli)).
+
+- A sound placed in the level needs one channel only: where it is says which side it is heard on.
+- 22,050 samples a second are enough for speech, steps and most effects.
+- Music is better kept as `.ogg` or `.mp3`, which ship as they are.
+
 ## Channels and effects
 
 Every sound plays on an `AudioChannel`: `master`, `music`, `sfx`, `voice` or `ambient`. A channel's volume scales every sound on it, streams included.

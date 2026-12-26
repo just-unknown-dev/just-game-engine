@@ -52,7 +52,7 @@ The folder name becomes the Dart package name, so it must be a valid one. `creat
 |---|---|
 | `just game run` | Runs the game, or with `--editor` the game with the editor over it. |
 | `just game build <platform>` | A release build, then a check that it holds no editor. |
-| `just game cook` | Packs the models and textures for a platform: less memory, and quicker to load. |
+| `just game cook` | Packs the models, textures and sounds for a platform: less memory, and quicker to load. |
 | `just game scene ...` | Makes, lists, renames, deletes, orders, migrates and validates the scenes in `assets/scenes/`. |
 | `just game check` | No editor code reachable from the game, and saved files in formats this engine reads. |
 | `just game doctor` | Checks the game's setup. |
@@ -88,12 +88,14 @@ just game migrate --check                     # whether old files could be migra
 
 ### cook
 
-`just game build <platform> --cook` ships the game's models and material maps cooked: decoded, with their smaller copies made, and their textures packed the way the platform's GPUs read them. `just game cook --platform <platform>` does only the cooking, into `.dart_tool/just_cook/`, and says what it comes to.
+`just game build <platform> --cook` ships the game's models and material maps cooked: decoded, with their smaller copies made, and their textures packed the way the platform's GPUs read them. Sounds with import settings are made as small as those say. `just game cook --platform <platform>` does only the cooking, into `.dart_tool/just_cook/`, and says what it comes to.
 
 - Phones and tablets get ETC2, Macs BC7. In a city of 84 models, 66 MB of textures became 9 MB. On Windows and the web textures stay plain, and only loading gains.
 - The project's files are not changed. While the build runs the cooked copies stand in for them; then all is as it was, also when the build fails.
 - Only files in folders `pubspec.yaml` lists are cooked, not those listed one by one.
-- A model's import settings (in the editor: Compression) win over the platform: `none` for a texture whose packing shows.
+- Import settings win over the platform. In the editor, a model's and a picture's have Compression: `none` for a texture whose packing shows. A picture's also have its largest side.
+- A `.wav`'s import settings make it mono, give it fewer samples a second or cut its silence. Mono halves it, and 22,050 samples a second halve it again. Other sounds, and a `.wav` without settings, ship as they are.
+- Settings are kept beside their file as `<file>.import.json`: commit them.
 - Levels of detail are built when the game has `just_lod_kit` and compiles `just_meshopt` (`hooks: user_defines:` in `pubspec.yaml`).
 - It runs as a Flutter test, so the game needs `flutter_test` and `just_game_engine_editor` among its packages, as a game from `just create` has.
 
