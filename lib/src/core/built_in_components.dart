@@ -77,6 +77,7 @@ abstract final class BuiltInComponents {
     'MaterialOverrides3DComponent',
     'Light3DComponent',
     'EnvironmentComponent',
+    'PostProcessVolumeComponent',
     'AnimationPlayerComponent',
     'Socket3DComponent',
     'Lod3DComponent',

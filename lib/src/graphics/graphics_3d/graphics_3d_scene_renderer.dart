@@ -20,6 +20,7 @@ import 'lod_3d_component.dart';
 import 'model_components.dart';
 import 'occluder_3d_component.dart';
 import 'spatial/aabb_tree_spatial_index.dart';
+import 'finish/post_process_volumes.dart';
 import 'lighting/environment_component.dart';
 import 'lighting/light_3d_component.dart';
 import 'graphics_3d_models.dart';
@@ -186,6 +187,12 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
   /// Fraction of the physical resolution rendered (0.25..1 makes sense;
   /// above 1 supersamples).
   double renderScale = 1.0;
+
+  /// The world's post-process volumes, worked out for each view.
+  late final PostProcessVolumes volumes = PostProcessVolumes(
+    device: renderer.device,
+    read: models.read,
+  );
 
   /// The 3-D decals laid on the world; none when null. `Graphics3D` sets
   /// it.
@@ -553,8 +560,15 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
         ..reset()
         ..start();
     }
-    final scale = ratio * renderScale * dynamicResolution.scale;
+    // Temporal anti-aliasing makes a full picture up from a scene drawn
+    // smaller; without it the picture itself is smaller.
+    final made = renderer.hdr && renderer.temporal.enabled;
+    final share = dynamicResolution.scale * math.min(renderScale, 1.0);
+    final scale =
+        ratio *
+        (made ? math.max(renderScale, 1.0) : renderScale * dynamicResolution.scale);
     _view
+      ..sceneScale = made ? share : 1
       ..width = math.max(
         1,
         math.min(8192, (view.viewportSize.width * scale).round()),
@@ -566,6 +580,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
     _view.view.setFrom(view.view);
     _view.projection.setFrom(view.projection);
     _view.cameraPosition.setFrom(view.cameraPosition);
+    _view.post = _finishOf(world);
     // Particles back to front for this view's camera.
     // Their trails and mesh particles too; effects out of view left out.
     final effects = particles;
@@ -587,6 +602,22 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
         100,
       );
     }
+  }
+
+  final PostSettings3D _plainFinish = PostSettings3D();
+
+  /// How this view's picture is finished: the renderer's settings and the
+  /// world's volumes over them; without focus and motion blur in an
+  /// editor's working view.
+  PostSettings3D? _finishOf(World world) {
+    final at = volumes.settingsAt(world, _view.cameraPosition, renderer.post);
+    if (_aided && (at.focusBlur > 0 || at.motionBlur > 0)) {
+      return _plainFinish
+        ..copyFrom(at)
+        ..focusBlur = 0
+        ..motionBlur = 0;
+    }
+    return at;
   }
 
   /// The largest version of the queries [_rebuild] reads, the providers'
@@ -1051,7 +1082,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
       final pose = p.pose;
       if (pose != null) back(pose);
     }
-    scene.stills.shift(by);
+    scene.shiftOrigin(by);
     for (final p in _modelled.all) {
       if (p.stays && p.placed) back(p.world);
       p.keepMember();

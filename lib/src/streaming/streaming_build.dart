@@ -48,6 +48,7 @@ final class StreamingRules {
     'StreamingVolumeComponent',
     'Hlod3DComponent',
     'EnvironmentComponent',
+    'PostProcessVolumeComponent',
     'VirtualCameraComponent',
     'CameraStateComponent',
     'CameraMixerComponent',

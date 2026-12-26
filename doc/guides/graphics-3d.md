@@ -157,6 +157,44 @@ renderer.lightShadows.maxLights = 8;
 
 `EnvironmentComponent` sets the sky and ambient light; the first enabled one in the scene is used. It draws a gradient sky (`zenith`, `horizon`, `ground`) or, with `sky: false`, a flat `background`, and a `skybox` (an equirectangular `.hdr`) replaces the gradient and lights the scene. `ambientSky` and `ambientGround` set the ambient light, `reflections` and `reflectionStrength` the reflections, `exposure` the brightness, and `fog`, `fogColor`, `fogDensity` and `fogStart` the distance fog.
 
+## How the picture is finished
+
+These are off until you switch them on, and need a desktop's GPU. The first two are the renderer's:
+
+```dart
+final graphics = engine.graphics3D!;
+graphics.renderer.contactShade.enabled = true; // soft shade in corners and under things
+graphics.renderer.temporal.enabled = true;     // smooth edges that don't shimmer
+graphics.sceneRenderer.renderScale = 0.7;      // the scene drawn smaller, the picture full size
+```
+
+Without temporal anti-aliasing a `renderScale` below 1 makes the whole picture softer; with it the detail is gathered over a few frames, and `dynamicResolution` works the same way. After you move the camera somewhere else at once (a cut nearer than 20 m), set `graphics.sceneRenderer.view.cut = true`.
+
+A `PostProcessVolumeComponent` changes exposure, colours, focus and lens. It goes for every camera, or with `everywhere: false` for one inside its box, coming in over `blend` metres outside it. It changes only the parts you switch on, and later priorities go over earlier ones:
+
+```dart
+world.createEntityWithComponents([
+  TransformComponent(position: Vector3(40, -2, 10)),
+  PostProcessVolumeComponent(
+    everywhere: false,
+    size: Vector3(12, 4, 20),
+    blend: 3,
+    setsExposure: true,
+    autoExposure: true, // the eye gets used to the dark
+    setsColors: true,
+    temperature: -0.4,
+    saturation: 0.7,
+  ),
+]);
+```
+
+- **Exposure:** `exposure` in stops, and `autoExposure` between `autoMin` and `autoMax`.
+- **Colours:** `temperature`, `tint`, `saturation`, `contrast`, a `filter`, `shadows`, `midtones` and `highlights` (grey leaves them), and `lookup`, a lookup table as an image 256 × 16 or 1024 × 32.
+- **Focus:** what is further than `focusRange` from `focusDistance` blurs. First-person hands stay sharp.
+- **Lens:** `vignette`, `grain`, `motionBlur`, and `bloom` where the renderer draws it.
+
+The editor shows focus and motion blur in the game's view, not while you work on the scene. `renderer.post` holds what goes where no volume reaches.
+
 ## Shapes
 
 Eleven shapes build their own meshes from their sizes, in metres, centred on their entity:

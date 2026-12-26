@@ -11,6 +11,7 @@ import 'animation_3d_system.dart';
 import 'model_components.dart';
 import 'root_motion_system.dart';
 import 'graphics_3d_definitions.dart';
+import 'finish/finish_3d_definitions.dart';
 import 'lighting/lighting_3d_definitions.dart';
 import 'materials/material_3d_definitions.dart';
 import 'graphics_3d_models.dart';
@@ -91,6 +92,7 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
     Graphics3DDefinitions.model,
     ...Material3DDefinitions.all,
     ...Lighting3DDefinitions.all,
+    ...Finish3DDefinitions.all,
     Graphics3DDefinitions.animationPlayer,
     Graphics3DDefinitions.socket,
     Graphics3DDefinitions.lod,

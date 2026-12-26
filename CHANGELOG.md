@@ -6,6 +6,7 @@ All notable changes to the Just Game Engine will be documented in this file.
 
 ### Fixed
 
+- Far surfaces close to each other in a 3-D scene no longer flicker (with the next just_graphics_engine).
 - The floating origin no longer moves a 2-D scene in a game with 3-D graphics started: the engine's `FloatingOriginSystem` followed the camera whenever 3-D graphics ran, so a 2-D level loaded alongside them shifted by thousands of pixels once its camera passed x 2000, while its level bounds and parallax stayed where they were. It now follows the camera only outside a scene whose file says `"mode": "2d"`.
 - `shaders/material_2d_normals.frag` no longer returns early from `main()`, which Flutter 3.50 warns can fail to compile on Windows.
 
@@ -15,6 +16,8 @@ All notable changes to the Just Game Engine will be documented in this file.
 ### Added
 
 - `Static3DComponent`: says its entity stays where it is and as it is (a building, a tree, a stretch of road). The 3-D scene then looks at it when it comes and not again, so ten thousand of them cost a frame next to nothing; changed all the same, it is drawn as it was until `touch()`. Adding, removing or replacing components, switching it on or off and destroying it need no call. Under 3D in the editor, which goes on showing every change as it is made.
+- `PostProcessVolumeComponent`: exposure (which can adapt), colours, focus and lens of a 3-D picture, everywhere or for a camera inside a box, blended by distance, weight and priority.
+- Soft shade where surfaces meet and temporal anti-aliasing, with `renderer.contactShade` and `renderer.temporal`. With the second on, `renderScale` and `dynamicResolution` draw the scene smaller and still give a full-size picture. Both are off by default.
 - Many lights: up to 256 point and spot lights in view light a 3-D scene (64 on a phone), where the 8 brightest did. Give each `Light3DComponent` a `range`; only the 8 brightest without one are used.
 - `Light3DComponent.castShadows`: a point or spot light whose light things stand in the way of. The brightest at the camera have shadows, up to 16 spot lights or 8 point lights at once.
 - The sun's shadows reach 200 m and more: `renderer.shadows` takes up to four cascades, and a `ShadowFilter` for softer edges. `just_game_engine_3d.dart` exports `ShadowFilter`, `LightSettings3D` and `LightShadowSettings`.

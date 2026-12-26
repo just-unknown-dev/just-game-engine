@@ -59,6 +59,7 @@ export 'package:just_graphics_engine/just_graphics_engine.dart'
         AnimationSamplerData,
         BatchLod,
         BloomSettings,
+        ContactShadeSettings,
         Directional3DLight,
         DynamicResolution,
         Environment,
@@ -108,6 +109,7 @@ export 'package:just_graphics_engine/just_graphics_engine.dart'
         OcclusionSettings3D,
         AabbTree,
         Plane,
+        PostSettings3D,
         Pose,
         PrimitiveData,
         Punctual3DLight,
@@ -138,6 +140,7 @@ export 'package:just_graphics_engine/just_graphics_engine.dart'
         loadModelData,
         decodeImage,
         modelClipNamesOf,
+        TemporalSettings,
         writeAnimationGlb;
 export 'package:just_physics_engine/physics_3d.dart'
     show
@@ -231,6 +234,9 @@ export 'src/graphics/graphics_3d/graphics_3d_definitions.dart';
 export 'src/graphics/graphics_3d/graphics_3d_models.dart';
 export 'src/graphics/graphics_3d/graphics_3d_scene_renderer.dart';
 export 'src/graphics/graphics_3d/graphics_3d_shapes.dart';
+export 'src/graphics/graphics_3d/finish/finish_3d_definitions.dart';
+export 'src/graphics/graphics_3d/finish/post_process_volume_component.dart';
+export 'src/graphics/graphics_3d/finish/post_process_volumes.dart';
 export 'src/graphics/graphics_3d/lighting/environment_component.dart';
 export 'src/graphics/graphics_3d/lighting/light_3d_component.dart';
 export 'src/graphics/graphics_3d/lighting/lighting_3d_definitions.dart';
