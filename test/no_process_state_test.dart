@@ -47,6 +47,7 @@ const Map<String, String> _allowed = {
   'ecs/ragdolls_3d.dart:_key': 'a slot key',
   'ecs/moving_bodies_3d.dart:_key': 'a slot key',
   'graphics/graphics_3d/decals/decal_3d_component.dart:_key': 'a slot key',
+  'graphics/graphics_3d/outdoors/outdoors_3d.dart:_key': 'a slot key',
   'graphics/graphics_3d/particles/particle_effect_3d_component.dart:_key':
       'a slot key',
   'skeleton2d/skeletons_2d.dart:_key': 'a slot key',

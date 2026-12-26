@@ -38,6 +38,10 @@ abstract final class SystemPriorities {
   /// Input processing — must run before any simulation systems.
   static const int input = 100;
 
+  /// The world outdoors — the time of day, the weather and the water moved
+  /// on, before anything floats or is lit by them.
+  static const int outdoors = 98;
+
   /// Character control — reads input, writes velocity.
   ///
   /// Sits between [input] and [physics] deliberately: a jump pressed this

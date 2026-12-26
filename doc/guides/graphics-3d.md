@@ -157,6 +157,48 @@ renderer.lightShadows.maxLights = 8;
 
 `EnvironmentComponent` sets the sky and ambient light; the first enabled one in the scene is used. It draws a gradient sky (`zenith`, `horizon`, `ground`) or, with `sky: false`, a flat `background`, and a `skybox` (an equirectangular `.hdr`) replaces the gradient and lights the scene. `ambientSky` and `ambientGround` set the ambient light, `reflections` and `reflectionStrength` the reflections, `exposure` the brightness, and `fog`, `fogColor`, `fogDensity` and `fogStart` the distance fog.
 
+## The world outdoors
+
+Two components on any entity give a level a day and weather:
+
+```dart
+world.createEntityWithComponents([
+  TransformComponent(),
+  EnvironmentComponent(),
+  TimeOfDayComponent(hour: 9, dayMinutes: 24), // a day in 24 minutes; 0 stands still
+  WeatherComponent(kind: WeatherKind.cloudy, automatic: true),
+]);
+```
+
+**Time of day.** `TimeOfDayComponent` puts the sun, the moon and the stars where they are at that `hour`, `latitude` and `day` of the year, and draws the sky as air makes it of their light. It is the level's sun: the scene's directional light is left out while there is one. `north` turns the whole sky, `moonPhase` is 0.5 for a full moon, and `nightBrightness` makes a night without lamps playable. Street lights come on by themselves with `Light3DComponent(byNight: true)`, and windows with `glowsAtNight` in their material file. For the same sky without a clock, set `EnvironmentComponent(atmosphere: true)`: the scene's directional light is then its sun.
+
+**Weather.** Set `weather.kind` and it turns into that over `change` seconds: clouds gather, then rain falls, then the ground gets wet, and it dries slowly after. Rain and snow stay out from under roofs, and so does the wet. `automatic` picks a likely next one about every `changeEvery` minutes. Read what it is now from the context, for a game's own rules:
+
+```dart
+final outdoors = world.context.outdoors3D!;
+final grip = 1 - 0.3 * outdoors.wetness;
+if (outdoors.weather.rain > 0.3) npc.lookForShelter();
+world.events.on<LightningEvent>((strike) => shake(strike.distance));
+```
+
+A `WeatherSoundComponent` beside an `AudioSourceComponent` sets how loud it is by the rain, the wind, day or night, so a loop of rain or crickets needs no code. `thunderSound` plays after each flash, as late as it is far.
+
+**Water.** `Water3DComponent` is a sea, a lake or a pool, level with its entity; a `width` or `depth` of 0 goes to the horizon. Wind raises its waves unless `windWaves` is off. A boat asks how high it is, the same as it is drawn:
+
+```dart
+final y = outdoors.waterHeightAt(world, boat.x, boat.z, normal: up); // null: no water there
+```
+
+**Wind and grass.** `Sway3DComponent(amount: 0.05)` has a tree lean with the wind, its foot still; try 0.3 for a bush. `Grass3DComponent` grows grass over a rectangle, only as far as `reach` round the camera. On hills set its `ground`, which says how high the ground is and where no grass grows; the World Builder's terrain does that for grass on its own entity:
+
+```dart
+field.ground = (x, z) => isRoad(x, z) ? null : terrainHeight(x, z);
+```
+
+Wind, clouds, fog and wetness without a weather are on `EnvironmentComponent` (`wind`, `clouds`, `fogHeight`, `wetness` and the others).
+
+**What it costs.** On a desktop's GPU a sky with clouds and their shadows is a few tenths of a millisecond at 1080p, grass depends on `density` and `reach`, and water on how much of the picture it fills. A phone gets coarser clouds, fewer drops and half the grass; `sceneRenderer.grassQuality` sets the last. Without an HDR target (some phones) the sky is a gradient in the same colours. Water reflects the sky and the sun but not what stands round it, and you cannot fly up through the clouds.
+
 ## How the picture is finished
 
 These are off until you switch them on, and need a desktop's GPU. The first two are the renderer's:

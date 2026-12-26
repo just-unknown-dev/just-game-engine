@@ -58,6 +58,12 @@ abstract final class Lighting3DDefinitions {
               visibleWhen: (c) =>
                   (c as Light3DComponent).kind != Light3DKind.directional,
             ),
+            'byNight': FieldHint(
+              label: 'By night only',
+              description: 'Shines when it is dark, as a street light does.',
+              visibleWhen: (c) =>
+                  (c as Light3DComponent).kind != Light3DKind.directional,
+            ),
           },
         ),
         fields: [
@@ -106,6 +112,12 @@ abstract final class Lighting3DDefinitions {
             kind: FieldTypes.boolean,
             read: (c) => (c as Light3DComponent).castShadows,
             write: (c, v) => (c as Light3DComponent).castShadows = v as bool,
+          ),
+          FieldDefinition(
+            name: 'byNight',
+            kind: FieldTypes.boolean,
+            read: (c) => (c as Light3DComponent).byNight,
+            write: (c, v) => (c as Light3DComponent).byNight = v as bool,
           ),
         ],
       );
@@ -183,6 +195,66 @@ abstract final class Lighting3DDefinitions {
           scrub: const ScrubHint(step: 0.05, fractionDigits: 2),
           visibleWhen: (c) => (c as EnvironmentComponent).skybox.isNotEmpty,
         ),
+        'atmosphere': FieldHint(
+          label: 'Real sky',
+          description:
+              'The sky as air makes it of the sun\'s light, not the colours above.',
+          visibleWhen: (c) => (c as EnvironmentComponent).skybox.isEmpty,
+        ),
+        'haze': FieldHint(
+          label: 'Haze',
+          scrub: const ScrubHint(step: 0.1, fractionDigits: 1),
+          visibleWhen: (c) => (c as EnvironmentComponent).skybox.isEmpty,
+        ),
+        'clouds': const FieldHint(
+          label: 'Clouds',
+          scrub: ScrubHint(step: 0.02, fractionDigits: 2),
+        ),
+        'wisps': const FieldHint(
+          label: 'High wisps',
+          scrub: ScrubHint(step: 0.02, fractionDigits: 2),
+        ),
+        'cloudHeight': const FieldHint(
+          label: 'Clouds at',
+          scrub: ScrubHint(step: 20, fractionDigits: 0, suffix: 'm'),
+        ),
+        'cloudShadows': const FieldHint(
+          label: 'Cloud shadows',
+          scrub: ScrubHint(step: 0.05, fractionDigits: 2),
+        ),
+        'fogHeight': FieldHint(
+          label: 'Fog depth',
+          description: 'How deep a layer it lies in; 0: all the way up.',
+          scrub: const ScrubHint(step: 1, fractionDigits: 0, suffix: 'm'),
+          visibleWhen: (c) => (c as EnvironmentComponent).fog,
+        ),
+        'fogBase': FieldHint(
+          label: 'Fog lies at',
+          scrub: const ScrubHint(step: 0.5, fractionDigits: 1, suffix: 'm'),
+          visibleWhen: (c) => (c as EnvironmentComponent).fogHeight > 0,
+        ),
+        'fogSun': FieldHint(
+          label: 'Sun in fog',
+          scrub: const ScrubHint(step: 0.05, fractionDigits: 2),
+          visibleWhen: (c) => (c as EnvironmentComponent).fog,
+        ),
+        'wind': const FieldHint(
+          label: 'Wind',
+          scrub: ScrubHint(step: 0.02, fractionDigits: 2),
+        ),
+        'windDirection': const FieldHint(
+          label: 'Wind blows',
+          unit: AngleUnit.degrees,
+          scrub: ScrubHint(step: 1, fractionDigits: 0, suffix: '°'),
+        ),
+        'wetness': const FieldHint(
+          label: 'Wet ground',
+          scrub: ScrubHint(step: 0.05, fractionDigits: 2),
+        ),
+        'puddles': const FieldHint(
+          label: 'Puddles',
+          scrub: ScrubHint(step: 0.05, fractionDigits: 2),
+        ),
       },
     ),
     fields: [
@@ -250,6 +322,89 @@ abstract final class Lighting3DDefinitions {
         'skyboxBlur',
         (c) => (c as EnvironmentComponent).skyboxBlur,
         (c, v) => (c as EnvironmentComponent).skyboxBlur = v.clamp(0.0, 1.0),
+        min: 0,
+        max: 1,
+      ),
+      FieldDefinition(
+        name: 'atmosphere',
+        kind: FieldTypes.boolean,
+        read: (c) => (c as EnvironmentComponent).atmosphere,
+        write: (c, v) => (c as EnvironmentComponent).atmosphere = v as bool,
+      ),
+      _decimal(
+        'haze',
+        (c) => (c as EnvironmentComponent).haze,
+        (c, v) => (c as EnvironmentComponent).haze = v,
+        min: 0,
+        max: 40,
+      ),
+      _decimal(
+        'clouds',
+        (c) => (c as EnvironmentComponent).clouds,
+        (c, v) => (c as EnvironmentComponent).clouds = v,
+        min: 0,
+        max: 1,
+      ),
+      _decimal(
+        'wisps',
+        (c) => (c as EnvironmentComponent).wisps,
+        (c, v) => (c as EnvironmentComponent).wisps = v,
+        min: 0,
+        max: 1,
+      ),
+      _decimal(
+        'cloudHeight',
+        (c) => (c as EnvironmentComponent).cloudHeight,
+        (c, v) => (c as EnvironmentComponent).cloudHeight = v,
+        min: 50,
+      ),
+      _decimal(
+        'cloudShadows',
+        (c) => (c as EnvironmentComponent).cloudShadows,
+        (c, v) => (c as EnvironmentComponent).cloudShadows = v,
+        min: 0,
+        max: 1,
+      ),
+      _decimal(
+        'fogHeight',
+        (c) => (c as EnvironmentComponent).fogHeight,
+        (c, v) => (c as EnvironmentComponent).fogHeight = v,
+        min: 0,
+      ),
+      _decimal(
+        'fogBase',
+        (c) => (c as EnvironmentComponent).fogBase,
+        (c, v) => (c as EnvironmentComponent).fogBase = v,
+      ),
+      _decimal(
+        'fogSun',
+        (c) => (c as EnvironmentComponent).fogSun,
+        (c, v) => (c as EnvironmentComponent).fogSun = v,
+        min: 0,
+      ),
+      _decimal(
+        'wind',
+        (c) => (c as EnvironmentComponent).wind,
+        (c, v) => (c as EnvironmentComponent).wind = v,
+        min: 0,
+        max: 2,
+      ),
+      _decimal(
+        'windDirection',
+        (c) => (c as EnvironmentComponent).windDirection,
+        (c, v) => (c as EnvironmentComponent).windDirection = v,
+      ),
+      _decimal(
+        'wetness',
+        (c) => (c as EnvironmentComponent).wetness,
+        (c, v) => (c as EnvironmentComponent).wetness = v,
+        min: 0,
+        max: 1,
+      ),
+      _decimal(
+        'puddles',
+        (c) => (c as EnvironmentComponent).puddles,
+        (c, v) => (c as EnvironmentComponent).puddles = v,
         min: 0,
         max: 1,
       ),

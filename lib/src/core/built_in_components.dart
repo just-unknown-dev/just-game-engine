@@ -104,6 +104,12 @@ abstract final class BuiltInComponents {
     'Polygon3DComponent',
     'ParticleEffect3DComponent',
     'Decal3DComponent',
+    'TimeOfDayComponent',
+    'WeatherComponent',
+    'WeatherSoundComponent',
+    'Water3DComponent',
+    'Sway3DComponent',
+    'Grass3DComponent',
   ];
 
   /// The 3-D physics components, which an engine knows only once it is

@@ -33,6 +33,10 @@ import 'particles/particles_3d.dart';
 import 'render_providers.dart';
 import 'hlod_3d_component.dart';
 import 'hlod_members.dart';
+import 'outdoors/grass_3d.dart';
+import 'outdoors/outdoor_components.dart';
+import 'outdoors/outdoor_light.dart';
+import 'outdoors/outdoors_3d.dart';
 
 import '../../streaming/streaming_components.dart' show WorldStreamingComponent;
 import 'shapes/primitive_3d_component.dart';
@@ -232,6 +236,20 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
   /// none when null. `Graphics3D` sets it.
   Particles3D? particles;
 
+  /// The time of day, the weather and the water drawn with the world; none
+  /// when null. `Graphics3D` sets it.
+  Outdoors3D? outdoors;
+
+  /// How much of the grass asked for ([Grass3DComponent]) grows, 0..1.
+  double get grassQuality => _grass.quality;
+  set grassQuality(double value) => _grass.quality = value.clamp(0.0, 1.0);
+
+  /// How many tufts of grass stand round the camera now.
+  int get grassTufts => _grass.tufts;
+
+  late final Grass3D _grass = Grass3D(renderer.uploader);
+  late final OutdoorLight _outdoorLight = OutdoorLight(renderer);
+
   /// Lowers the resolution while frames run slow (off by default).
   final DynamicResolution dynamicResolution = DynamicResolution();
 
@@ -400,6 +418,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
     _disposed = true;
     models.listeners.remove(_onModelLoaded);
     _surfaces.clear();
+    _outdoorLight.dispose();
     _note?.dispose();
     _note = null;
     _noteText = null;
@@ -541,6 +560,8 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
       decals?.writeScene(scene, surfacesIn);
       particles?.writeLights(scene.lights, alpha);
       _extractEnvironment(world);
+      _extractWaters(world);
+      if (_grass.update(world, view.cameraPosition)) _listScene();
     }
     final aids = this.aids;
     _aided = aids != null && !aids.plainViews.contains(view);
@@ -853,6 +874,38 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
     for (final f in _provided.all) {
       batches.addAll(f.batches);
     }
+    batches.addAll(_grass.batches);
+  }
+
+  /// The world's water ([Water3DComponent]), where it is in this frame.
+  void _extractWaters(World world) {
+    final waters = scene.waters..clear();
+    final outdoors = this.outdoors;
+    if (outdoors == null) return;
+    for (final archetype in world.queryArchetypes(const [
+      TransformComponent,
+      Water3DComponent,
+    ])) {
+      final transforms = archetype.getColumn(TransformComponent)!;
+      final column = archetype.getColumn(Water3DComponent)!;
+      for (var row = 0; row < archetype.length; row++) {
+        final c = column[row] as Water3DComponent;
+        if (!c.visible || !archetype.entityAt(row).isActiveInHierarchy) {
+          continue;
+        }
+        outdoors.place(c, transforms[row] as TransformComponent);
+        waters.add(
+          c.surface
+            ..time = c.before + (c.now - c.before) * _alpha
+            ..color = LinearColor.of(c.color)
+            ..clarity = c.clarity
+            ..foam = c.foam.clamp(0.0, 1.0)
+            ..shore = c.shore
+            ..ripples = c.ripples.clamp(0.0, 1.0)
+            ..roughness = c.roughness.clamp(0.0, 1.0),
+        );
+      }
+    }
   }
 
   /// Has the static entities that were touched since the last frame
@@ -1103,6 +1156,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
     _batches.shiftOrigin(by, staticBatchCell <= 0 ? 16.0 : staticBatchCell);
     particles?.shiftOrigin(by);
     decals?.shiftOrigin(by);
+    _grass.shifted();
   }
 
   /// About once a second: the models' memory budget kept
@@ -1159,7 +1213,10 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
           ..maxDistance = reach
           ..castShadows = shadows
           ..lod = out.batchLods[k]
-          ..localBounds = out.batchBounds[k],
+          ..localBounds = out.batchBounds[k]
+          ..sway = out.batchSways[k] > 0
+              ? out.batchSways[k]
+              : _swayOf(proxy),
       );
       proxy.batchLocals.add(locals);
     }
@@ -1200,6 +1257,10 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
       if (moved) batch.setInstances(proxy.placeBatch(k));
     }
   }
+
+  /// How far what [f]'s entity draws leans in the wind.
+  static double _swayOf(_Follower f) =>
+      f.entity?.getComponent<Sway3DComponent>()?.amount ?? 0;
 
   /// [instance], of [f], is among the scene's stills when [f] stays; told
   /// when it [changed] its place or its mesh.
@@ -1417,6 +1478,11 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
       ..castShadows = shape.castShadows
       ..occludesWhileHidden = false;
     _syncLod(proxy);
+    final sway = _swayOf(proxy);
+    if (sway != instance.sway) {
+      instance.sway = sway;
+      changed = true;
+    }
     _syncShapeOccluder(proxy, instance);
     _poseOf(proxy, _scratch);
     // An occluder box is in its entity's space, not its mesh's.
@@ -1472,6 +1538,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
     final shadowOnly = proxy.component.shadowOnly;
     final posed = proxy.posed;
     final lod = _syncLod(proxy);
+    final sway = _swayOf(proxy);
     _syncModelOccluder(proxy);
     if (posed != null) {
       // Sampled and skinned only when its pose changed (an idle or held
@@ -1524,7 +1591,9 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
         instance.world.setProduct(proxy.world, proxy.locals[i]);
         instance.markMoved();
       }
-      _keepStill(proxy, instance, changed: moved);
+      final swayed = instance.sway != sway;
+      if (swayed) instance.sway = sway;
+      _keepStill(proxy, instance, changed: moved || swayed);
     }
     if (proxy.stays &&
         proxy.member != null &&
@@ -1788,6 +1857,8 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
 
   void _extractLights(World world) {
     final sun = scene.sun;
+    // As of the last frame drawn: the sun that says so may come later.
+    final night = outdoors == null ? 1.0 : scene.environment.night;
     var suns = 0;
     var count = 0;
     for (final archetype in world.queryArchetypes(const [
@@ -1817,11 +1888,13 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
           _lightPool.add(Punctual3DLight(kind: Light3DKind.point));
           _lightColors.add(_LinearColor());
         }
+        final share = light.byNight ? night : 1.0;
+        if (share <= 0.004) continue;
         final color = _lightColors[count].of(light.color);
         final p = _lightPool[count++]
           ..kind = light.kind
           ..color = color
-          ..intensity = light.intensity
+          ..intensity = light.intensity * share
           ..range = light.range > 0 ? light.range : null
           ..innerConeAngle = light.innerConeAngle
           ..outerConeAngle = light.outerConeAngle
@@ -1867,6 +1940,14 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
       _fogColor = _LinearColor();
 
   void _extractEnvironment(World world) {
+    final environment = _extractAuthored(world);
+    final outdoors = this.outdoors;
+    if (outdoors != null) {
+      _outdoorLight.write(world, scene, environment, outdoors, _alpha);
+    }
+  }
+
+  EnvironmentComponent? _extractAuthored(World world) {
     final env = scene.environment;
     for (final archetype in world.queryArchetypes(const [
       EnvironmentComponent,
@@ -1894,7 +1975,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
           ..fogStart = c.fogStart;
         _updateMap(c);
         _lightFromMap(hemisphere: !c.reflections);
-        return;
+        return c;
       }
     }
     _updateMap(null);
@@ -1908,6 +1989,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
       ..exposure = _defaults.exposure
       ..clearColor = _defaults.clearColor
       ..fogDensity = 0;
+    return null;
   }
 
   // The environment map: what it was last asked to be built from (a skybox,
@@ -1986,6 +2068,8 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
   void _updateMap(EnvironmentComponent? c) {
     final env = scene.environment;
     final skybox = c == null || !_gpu ? '' : c.skybox;
+    // With a sky of air the surroundings are its own (OutdoorLight).
+    if (_outdoorLight.ownsMap && skybox.isEmpty) return;
     final gradient = c != null && _gpu && skybox.isEmpty && c.reflections;
     // Asked for as it was: nothing to do, and nothing made to find that out.
     if (skybox == _mapSkybox &&
@@ -2830,6 +2914,7 @@ final class _StaticBatcher {
       d.doubleSided,
       d.unlit,
       d.uvMode,
+      d.glowsAtNight,
     );
     final known = _white[key];
     if (known != null) return known;
@@ -2845,6 +2930,7 @@ final class _StaticBatcher {
         doubleSided: d.doubleSided,
         unlit: d.unlit,
         uvMode: d.uvMode,
+        glowsAtNight: d.glowsAtNight,
       ),
     );
     _whites.add(made);
@@ -2891,6 +2977,7 @@ final class _StaticBatcher {
     _CellKey? key;
     if (i != null &&
         (p.stays || p.rested >= r.staticBatchFrames) &&
+        p.instance?.sway == 0 &&
         p.shown &&
         !i.shadowOnly &&
         i.layer == MeshLayer.world &&

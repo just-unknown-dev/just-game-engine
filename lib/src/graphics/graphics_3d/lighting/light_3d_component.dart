@@ -5,6 +5,7 @@ import 'dart:ui' show Color;
 import 'package:just_graphics_engine/assets.dart' show Light3DKind;
 
 import '../../../ecs/ecs.dart';
+import 'environment_component.dart';
 
 // Plain data with no GPU imports, so scenes that hold it load everywhere,
 // the web included (where it simply draws nothing).
@@ -23,6 +24,7 @@ class Light3DComponent extends Component {
     this.innerConeAngle = 0.0,
     this.outerConeAngle = 0.7853981633974483,
     this.castShadows = false,
+    this.byNight = false,
   });
 
   /// Directional, point or spot.
@@ -49,4 +51,9 @@ class Light3DComponent extends Component {
   /// have them at once. A directional light's shadows are the renderer's
   /// `shadows`.
   bool castShadows;
+
+  /// Point and spot: whether it shines by night only, as a street light
+  /// does, by the world's `TimeOfDayComponent` (or its sun's height, with
+  /// [EnvironmentComponent.atmosphere]). Without either it always shines.
+  bool byNight;
 }

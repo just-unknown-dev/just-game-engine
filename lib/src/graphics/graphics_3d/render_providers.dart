@@ -49,6 +49,7 @@ final class RenderProviderOutput {
   _batches = [];
   final List<BatchLod?> _batchLods = [];
   final List<Aabb3?> _batchBounds = [];
+  final List<double> _batchSways = [];
 
   /// Draws [primitive] in [material] at [local] (entity from mesh; the
   /// entity's origin when null). With [lod], it is drawn at the level its
@@ -79,7 +80,9 @@ final class RenderProviderOutput {
   /// primitive's `lods`, or an impostor), cross-fading into the next and
   /// fading out before [maxDistance] rather than popping (see [BatchLod]).
   /// [bounds]: what one copy takes up in its own space, when it is not
-  /// [primitive]'s (an impostor's batch: its model's).
+  /// [primitive]'s (an impostor's batch: its model's). [sway]: how many
+  /// metres a metre of each copy's height leans in a storm (0: stands
+  /// still), its foot at its origin.
   void addBatch(
     GpuPrimitive primitive,
     GpuMaterial material,
@@ -88,10 +91,12 @@ final class RenderProviderOutput {
     bool castShadows = true,
     BatchLod? lod,
     Aabb3? bounds,
+    double sway = 0,
   }) {
     _batches.add((primitive, material, locals, maxDistance, castShadows));
     _batchLods.add(lod);
     _batchBounds.add(bounds);
+    _batchSways.add(sway);
   }
 
   /// The meshes added: primitive, material, placement, shadows.
@@ -114,6 +119,9 @@ final class RenderProviderOutput {
   /// Each batch's copy bounds ([batches]' order), null where they are its
   /// primitive's.
   List<Aabb3?> get batchBounds => _batchBounds;
+
+  /// How far each batch's copies lean in the wind ([batches]' order).
+  List<double> get batchSways => _batchSways;
 }
 
 /// How a mesh a [RenderProvider] draws changes with distance: its levels

@@ -542,6 +542,7 @@ final class Material3DLibrary {
       },
       alphaCutoff: file.alphaCutoff,
       doubleSided: file.doubleSided,
+      glowsAtNight: file.glowsAtNight,
       unlit: file.unlit,
       uvMode: file.uv == Material3DUv.world ? UvMode.world : UvMode.natural,
       layered: file.kind == Material3DKind.layered,

@@ -16,6 +16,14 @@ All notable changes to the Just Game Engine will be documented in this file.
 ### Added
 
 - `Static3DComponent`: says its entity stays where it is and as it is (a building, a tree, a stretch of road). The 3-D scene then looks at it when it comes and not again, so ten thousand of them cost a frame next to nothing; changed all the same, it is drawn as it was until `touch()`. Adding, removing or replacing components, switching it on or off and destroying it need no call. Under 3D in the editor, which goes on showing every change as it is made.
+- The world outdoors:
+  - `TimeOfDayComponent`: the sun, the moon, the stars and their light by the hour, with a real sky, for any latitude and day of the year; `dayMinutes` has the day go by.
+  - `WeatherComponent`: clear, cloudy, overcast, fog, rain, storm or snow, one turning into another over `change` seconds, or by itself. It drives clouds, fog, wind, rain, wet ground, puddles and lightning (`LightningEvent`, `thunderSound`). `WeatherSoundComponent` sets how loud an entity's sound is by the rain, the wind, day or night.
+  - `Water3DComponent`: a sea, a lake or a pool; `context.outdoors3D!.waterHeightAt` says how high its waves are at a place.
+  - `Grass3DComponent`: grass grown round the camera. `Sway3DComponent`: a model, a shape or what a kit draws leans in the wind.
+  - `EnvironmentComponent.atmosphere`, `haze`, `clouds`, `wisps`, `cloudHeight`, `cloudShadows`, `fogHeight`, `fogBase`, `fogSun`, `wind`, `windDirection`, `wetness` and `puddles`, for a scene without a clock or weather.
+  - `Light3DComponent.byNight`: a street light; `glowsAtNight` in a material file: a lit window.
+  - `Graphics3D.outdoors` and `context.outdoors3D` (`Outdoors3D`): the weather as it is now. `RenderProviderOutput.addBatch(sway:)`.
 - `PostProcessVolumeComponent`: exposure (which can adapt), colours, focus and lens of a 3-D picture, everywhere or for a camera inside a box, blended by distance, weight and priority.
 - Soft shade where surfaces meet and temporal anti-aliasing, with `renderer.contactShade` and `renderer.temporal`. With the second on, `renderScale` and `dynamicResolution` draw the scene smaller and still give a full-size picture. Both are off by default.
 - Many lights: up to 256 point and spot lights in view light a 3-D scene (64 on a phone), where the 8 brightest did. Give each `Light3DComponent` a `range`; only the 8 brightest without one are used.

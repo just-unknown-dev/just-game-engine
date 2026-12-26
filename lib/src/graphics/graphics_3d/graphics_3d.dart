@@ -20,6 +20,8 @@ import 'decals/decal_3d_component.dart';
 import 'decals/decal_files_3d.dart';
 import 'decals/decals_3d.dart';
 import 'decals/decals_3d_definitions.dart';
+import 'outdoors/outdoors_3d.dart';
+import 'outdoors/outdoors_3d_definitions.dart';
 import 'particles/particle_effect_3d_component.dart';
 import 'particles/particle_effects_3d.dart';
 import 'particles/particle_meshes_3d.dart';
@@ -103,6 +105,7 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
     ...Shape3DDefinitions.all,
     ...Particles3DDefinitions.all,
     ...Decals3DDefinitions.all,
+    ...Outdoors3DDefinitions.all,
   ];
 
   // Animator graphs and timelines play on a model's skeleton.
@@ -137,6 +140,8 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
   Particles3D? _particles;
   Decals3D? _decals;
   Decals3DSystem? _decalSystem;
+  Outdoors3D? _outdoors;
+  Outdoors3DSystem? _outdoorSystem;
   Particles3DSystem? _particleSystem;
   Graphics3DModelLoader? _loader;
   String? _unsupportedReason;
@@ -178,6 +183,11 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
   /// throws before the engine initializes. Also on the world's context, as
   /// `context.decals3D`.
   Decals3D get decals => _decals ?? (throw StateError(_notStarted));
+
+  /// The time of day, the weather and the water as they are now; throws
+  /// before the engine initializes. Also on the world's context, as
+  /// `context.outdoors3D`.
+  Outdoors3D get outdoors => _outdoors ?? (throw StateError(_notStarted));
 
   /// The engine's rigs and bone masks, read once each; throws before the
   /// engine initializes. An editor calls [Skeletons3D.reload] when one
@@ -240,11 +250,13 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
       onUnsupported?.call(why);
     }
     _renderer = renderer..uploader.keepEdges = keepEdges;
+    var phone = false;
     if (!kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS)) {
       renderer.lights.phone();
       renderer.lightShadows.phone();
+      phone = true;
     }
     final models = _models = Graphics3DModels(
       engine.assets.bundle,
@@ -289,10 +301,21 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
     if (_unsupportedReason == null) renderer.warmDecals();
     scene.decals = decals;
     context.context.decals3D = decals;
+    // The time of day, the weather and the water.
+    final outdoors = _outdoors = Outdoors3D();
+    scene.outdoors = outdoors;
+    if (phone) {
+      // Fewer steps through the clouds, fewer drops, half the grass.
+      scene.scene.environment.clouds.steps = 5;
+      scene.scene.environment.precipitation.most = 3500;
+      scene.grassQuality = 0.5;
+    }
+    context.context.outdoors3D = outdoors;
     engine.rendering.addSceneRenderer(scene);
     engine.world
       ..addSystem(_particleSystem = Particles3DSystem(particles))
       ..addSystem(_decalSystem = Decals3DSystem(decals))
+      ..addSystem(_outdoorSystem = Outdoors3DSystem(outdoors))
       ..addSystem(_animations = Animation3DSystem(models))
       // IK, fed each step after the clocks move.
       ..addSystem(PoseModifiers3DSystem(_animations!))
@@ -355,6 +378,15 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
     }
     _decals = null;
     _decalSystem = null;
+    final outdoorSystem = _outdoorSystem;
+    if (outdoorSystem != null && engine?.isDisposed == false) {
+      engine?.world.removeSystem(outdoorSystem);
+    }
+    if (identical(engine?.context.outdoors3D, _outdoors)) {
+      engine?.context.outdoors3D = null;
+    }
+    _outdoors = null;
+    _outdoorSystem = null;
     final loader = _loader;
     if (loader != null) {
       engine?.assets.unregisterLoader(AssetType.model, loader);

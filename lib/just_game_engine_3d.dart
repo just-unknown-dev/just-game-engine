@@ -134,6 +134,8 @@ export 'package:just_graphics_engine/just_graphics_engine.dart'
         UvMode,
         Vector2,
         Vector3,
+        WaterSurface,
+        WaterWave,
         createGpuDevice,
         kSkinFloats,
         kVertexFloats,
@@ -257,6 +259,11 @@ export 'src/graphics/graphics_3d/particles/particle_meshes_3d.dart';
 export 'src/graphics/graphics_3d/particles/particle_textures_3d.dart';
 export 'src/graphics/graphics_3d/particles/particles_3d.dart';
 export 'src/graphics/graphics_3d/particles/particles_3d_definitions.dart';
+export 'src/graphics/graphics_3d/outdoors/outdoor_components.dart';
+export 'src/graphics/graphics_3d/outdoors/outdoors_3d.dart';
+export 'src/graphics/graphics_3d/outdoors/outdoors_3d_definitions.dart';
+export 'src/graphics/graphics_3d/outdoors/sun_path.dart';
+export 'src/graphics/graphics_3d/outdoors/weather_look.dart';
 export 'src/graphics/graphics_3d/render_providers.dart';
 export 'src/graphics/graphics_3d/shapes/primitive_3d_component.dart'
     hide ShapeValues;
