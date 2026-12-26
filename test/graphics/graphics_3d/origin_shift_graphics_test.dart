@@ -38,7 +38,7 @@ void main() {
       renderer.update(view);
     }
     expect(renderer.staticBatches, 1);
-    final batch = renderer.scene.instances.singleWhere((i) => i.visible);
+    final batch = renderer.scene.stills.singleWhere((i) => i.visible);
     final before = Vector3.zero();
     batch.bounds.centerInto(before);
 
@@ -47,7 +47,7 @@ void main() {
     renderer.update(view);
     expect(renderer.staticBatches, 1, reason: 'kept');
     expect(renderer.staticBatchedShapes, 6, reason: 'every shape still in it');
-    final same = renderer.scene.instances.singleWhere((i) => i.visible);
+    final same = renderer.scene.stills.singleWhere((i) => i.visible);
     expect(identical(same, batch), isTrue, reason: 'the same mesh, not one made again');
     final after = Vector3.zero();
     same.bounds.centerInto(after);

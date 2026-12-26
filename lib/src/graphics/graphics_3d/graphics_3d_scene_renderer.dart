@@ -24,6 +24,7 @@ import 'lighting/environment_component.dart';
 import 'lighting/light_3d_component.dart';
 import 'graphics_3d_models.dart';
 import 'graphics_3d_shapes.dart';
+import 'materials/linear_color.dart';
 import 'materials/material_3d_library.dart';
 import 'materials/material_overrides_3d_component.dart';
 import 'decals/decals_3d.dart';
@@ -72,10 +73,12 @@ final class SceneEditorAids {
 ///
 /// Each frame it brings its [scene] up to date with the world: the model
 /// and shape instances are looked over only when the world's structure
-/// changes or a model finishes loading — what still stands is kept, only
-/// what is new is made — and otherwise just follow their entities'
-/// transforms — a shape whose sizes or look changed takes another mesh or
-/// material from [shapes]. It does so once a frame however many views it
+/// changes or a model finishes loading — only the archetypes that changed,
+/// what still stands is kept, only what is new is made — and otherwise just
+/// follow their entities' transforms — a shape whose sizes or look changed
+/// takes another mesh or material from [shapes]. An entity with a
+/// [Static3DComponent] isn't even followed: it is looked at when it comes,
+/// and again when it is touched ([Static3DComponent.touch]). It does so once a frame however many views it
 /// draws (an editor's panes), when [frame] says which frame is drawn.
 /// It then renders into a texture at the viewport's size in physical pixels
 /// times [renderScale] and draws that texture over the viewport.
@@ -172,7 +175,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
 
   /// The meshes and materials the shapes are drawn with now.
   Iterable<Object> _shapesInUse() sync* {
-    for (final proxy in _shapeProxies) {
+    for (final proxy in _shaped.all) {
       final instance = proxy.instance;
       if (instance == null) continue;
       yield instance.primitive;
@@ -195,18 +198,18 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
     Aabb3 box,
     void Function(MeshInstance instance, Entity? entity) visit,
   ) {
-    for (final p in _proxies) {
+    for (final p in _modelled.all) {
       for (final i in p.instances) {
         if (i.visible && i.bounds.intersects(box)) visit(i, p.entity);
       }
     }
-    for (final p in _shapeProxies) {
+    for (final p in _shaped.all) {
       final i = p.instance;
       if (i != null && i.visible && i.bounds.intersects(box)) {
         visit(i, p.entity);
       }
     }
-    for (final p in _providerProxies) {
+    for (final p in _provided.all) {
       for (final i in p.instances) {
         if (i.visible && i.bounds.intersects(box)) visit(i, p.entity);
       }
@@ -231,8 +234,13 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
   /// only in colour merge too: their colours ride in the mesh's vertices,
   /// under one white material. A shape that moves leaves its
   /// batch at once and draws on its own; one still for [staticBatchFrames]
-  /// frames joins one. Off by default (an editor moving things about);
-  /// a game turns it on.
+  /// frames joins one, and one whose entity has a [Static3DComponent] joins
+  /// at once.
+  ///
+  /// Off by default: shapes of one kind and material share a draw as they
+  /// are, wherever they stand, and a batch is a draw a square. It pays where
+  /// a square holds many kinds of shape; in a wide level of a few kinds it
+  /// draws more, not less. Compare `stats` with it on and off.
   bool staticBatching = false;
 
   /// The side of a batch's square of the world, in metres.
@@ -247,12 +255,16 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
 
   final _StaticBatcher _batches = _StaticBatcher();
 
-  // HLOD: what its clusters were made for, the proxies in the scene, and
-  // each member with the bounds revision it had then.
+  // HLOD: what its clusters were made for, whether the scene has any, the
+  // proxies in the scene, and each member that may move unsaid with the
+  // bounds revision it had then.
   Object? _hlodKey;
+  bool _hlodLive = false;
   final List<MeshInstance> _hlodProxies = [];
   final List<(MeshInstance, int)> _hlodWatched = [];
-  bool _rebuilt = false;
+
+  // Moves on when something HLOD may stand for comes, goes or changes.
+  int _memberVersion = 0;
 
   final Stopwatch _clock = Stopwatch();
   FrameView? _timed;
@@ -321,11 +333,26 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
   final Matrix4 _scratch = Matrix4.identity();
   final Matrix4 _root = Matrix4.identity();
   double _alpha = 1;
-  final List<_Proxy> _proxies = [];
-  final List<_ShapeProxy> _shapeProxies = [];
-  int _shapeRevision = -1;
-  final List<_ProviderProxy> _providerProxies = [];
+  // What follows the entities: their models, their shapes, what kits draw.
+  final _Followers<_Proxy> _modelled = _Followers();
+  final _Followers<_ShapeProxy> _shaped = _Followers();
+  final _Followers<_ProviderProxy> _provided = _Followers();
   int _providerVersion = -1;
+
+  // How far the world's touched entities were read.
+  int _touchesRead = 0;
+  // Static followers with a Level of Detail component, told every frame
+  // what was seen of them.
+  final Set<_Follower> _lodStills = Set.identity();
+  // Static followers still to look at since a texture or a material file
+  // arrived, where that has got to, and for which revision.
+  int _sweepLeft = 0;
+  int _sweepAt = 0;
+  int _sweptRevision = -1;
+
+  /// How many static shapes and models a frame are given what has arrived
+  /// for them (a texture, a material file) at most.
+  static const int _sweepPerFrame = 512;
   final List<Punctual3DLight> _lightPool = [];
   // Each light's colour made linear, worked out again only when it changes.
   final List<_LinearColor> _lightColors = [];
@@ -342,14 +369,21 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
   final List<InstanceBatch> _hiddenBatches = [];
   int _structureVersion = -1;
   int _seenUpdates = -1;
-  bool _dirty = true;
+  // Models that arrived (or went) since the world was last looked over, and
+  // whether an entity names another one.
+  final Set<String> _loaded = {};
+  bool _renamed = false;
   Object? _failure;
   TextPainter? _note;
   String? _noteText;
 
   bool get _gpu => unsupportedReason == null && _failure == null;
 
-  void _onModelLoaded(String path) => _dirty = true;
+  void _onModelLoaded(String path) => _loaded.add(path);
+
+  /// Whether everything is looked at every frame, static or not: an editor
+  /// is showing the world, where anything may be changed and nobody says so.
+  bool get _watchAll => aids != null;
 
   /// Stops listening to [models] and lets go of its views' surfaces; call
   /// once it is no longer drawn.
@@ -451,7 +485,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
         _queriesVersion(world) != _structureVersion ||
         // Registering a provider changes what is drawn, no entity changed.
         providers.version != _providerVersion ||
-        _dirty ||
+        _loaded.isNotEmpty ||
         _pathsChanged()) {
       _rebuild(world);
     }
@@ -480,15 +514,17 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
       _lodTick++;
       _debugLods();
       _refresh(world);
+      _readTouches(world);
+      _sweepStills();
       _checkCaptures(world);
       _follow();
       _followShapes();
-      if (_rebuilt) {
-        _rebuilt = false;
-        _batches.afterRebuild(this);
-      }
       _batches.update(this);
       _followProviders();
+      _modelled.looked();
+      _shaped.looked();
+      _provided.looked();
+      _tellStills();
       _syncHlod(world);
       _trimModels(world);
       _extractLights(world);
@@ -569,179 +605,336 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
   }
 
   bool _pathsChanged() {
-    for (final proxy in _proxies) {
-      if (proxy.component.model != proxy.path) return true;
+    if (_renamed) return true;
+    for (final proxy in _watchAll ? _modelled.all : _modelled.moving) {
+      if (proxy.component.model != proxy.path) return _renamed = true;
     }
     return false;
   }
 
+  /// Follows the world's entities as they are now. What stands from the last
+  /// time is kept — its instances, its pose, what it knew of its
+  /// transform's captures — so a change (a pickup taken) makes only what is
+  /// new and doesn't stop interpolation for a step; and only the archetypes
+  /// that changed are gone through.
   void _rebuild(World world) {
-    // What stands from the last build is kept — its instances, its pose,
-    // what it knew of its transform's captures — so a rebuild (a pickup
-    // taken) makes only what is new and doesn't stop interpolation for a
-    // step.
-    final knownModels = Map<TransformComponent, _Proxy>.identity();
-    final knownShapes = Map<TransformComponent, _ShapeProxy>.identity();
-    final knownProvided = <(TransformComponent, Type), _ProviderProxy>{};
-    if (identical(world, _world)) {
-      for (final f in _proxies) {
-        knownModels[f.transform] = f;
-      }
-      for (final f in _shapeProxies) {
-        knownShapes[f.transform] = f;
-      }
-      for (final f in _providerProxies) {
-        knownProvided[(f.transform, f.provider.componentType)] = f;
-      }
-    } else {
+    if (!identical(world, _world)) {
       _seenUpdates = world.updateCount;
+      _touchesRead = world.staticTouches.mark();
     }
     _world = world;
     _structureVersion = _queriesVersion(world);
-    _dirty = false;
-    _proxies.clear();
-    scene.instances.clear();
-    scene.batches.clear();
+
+    // Which rows nobody follows yet, and which followers lost theirs.
+    final arrived = _loaded, asked = _renamed || arrived.isNotEmpty;
+    _modelled.begin();
     for (final archetype in world.queryArchetypes(const [
       TransformComponent,
       ModelComponent,
     ])) {
-      final transforms = archetype.getColumn(TransformComponent)!;
-      final components = archetype.getColumn(ModelComponent)!;
-      for (var row = 0; row < archetype.length; row++) {
-        final entity = archetype.entityAt(row);
-        if (!entity.isActiveInHierarchy) continue;
-        final component = components[row] as ModelComponent;
-        final path = component.model;
-        final model = path.isEmpty ? null : models.get(path);
-        final transform = transforms[row] as TransformComponent;
-        final player = model == null
-            ? null
-            : entity.getComponent<AnimationPlayerComponent>();
-        final known = knownModels[transform];
-        if (known != null && known.fits(component, path, model, player)) {
-          known.entity = entity;
-          _proxies.add(known);
-          scene.instances.addAll(known.instances);
-          if (model != null) {
-            model.data.bounds.transformInto(gltfToEngine, component.bounds);
-          }
-          continue;
-        }
-        final proxy = _Proxy(transform, component, path, model)
+      _modelled.scan(
+        archetype,
+        ModelComponent,
+        stands: asked
+            ? (f) => f.component.model == f.path && !arrived.contains(f.path)
+            : null,
+      );
+    }
+    _modelled.end();
+    _shaped.begin();
+    for (final archetype in world.queryArchetypes(const [
+      TransformComponent,
+      Primitive3DComponent,
+    ])) {
+      _shaped.scan(archetype, Primitive3DComponent);
+    }
+    _shaped.end();
+    final providers = this.providers;
+    _providerVersion = providers.version;
+    _provided.begin();
+    for (final provider in providers.all) {
+      for (final archetype in world.queryArchetypes([
+        TransformComponent,
+        provider.componentType,
+      ])) {
+        _provided.scan(archetype, provider.componentType, source: provider);
+      }
+    }
+    _provided.end();
+
+    for (final (segment, row) in _modelled.open) {
+      _followNewModel(segment, row);
+    }
+    for (final (segment, row) in _shaped.open) {
+      final entity = segment.archetype.entityAt(row);
+      final transform = segment.transforms[row] as TransformComponent;
+      final shape = segment.column[row] as Primitive3DComponent;
+      final known = _shaped.loose.remove((transform, Primitive3DComponent));
+      if (known != null && identical(known.shape, shape)) {
+        _settle(_shaped, segment, row, known, entity);
+        continue;
+      }
+      // Made at the next follow, with its mesh.
+      final proxy = _ShapeProxy(transform, shape)
+        ..carryFrom(known ?? _modelled.loose[(transform, ModelComponent)]);
+      if (known != null) _releaseShape(known);
+      _settle(_shaped, segment, row, proxy, entity);
+    }
+    // What the kits draw.
+    for (final (segment, row) in _provided.open) {
+      final entity = segment.archetype.entityAt(row);
+      final transform = segment.transforms[row] as TransformComponent;
+      final component = segment.column[row];
+      final provider = segment.source! as RenderProvider<Component>;
+      var proxy = _provided.loose.remove((transform, provider.componentType));
+      // Kept only while the same provider would build the same: one
+      // registered in its place builds afresh.
+      if (proxy == null ||
+          !identical(proxy.provider, provider) ||
+          !identical(proxy.component, component) ||
+          proxy.revision != provider.revisionOfAny(component)) {
+        final known = proxy;
+        proxy = _ProviderProxy(transform, component, provider)
           ..entity = entity
-          ..carryFrom(known ?? knownShapes[transform]);
-        _proxies.add(proxy);
-        if (model == null) {
-          component.bounds.setEmpty();
-          continue;
-        }
-        model.data.bounds.transformInto(gltfToEngine, component.bounds);
-        proxy.lod
-          ..info = model.data.lods
-          ..reset();
-        if (player != null) {
-          // Animated: posed every frame, its instances placed by the pose.
-          final posed = PosedModel(model);
-          proxy
-            ..player = player
-            ..posed = posed
-            ..scratch = PlayerScratch(model.data.nodes.length);
-          proxy.instances.addAll(
-            scene.addModel(model, Matrix4.identity(), posed: posed, lod: proxy.lod),
-          );
-          continue;
-        }
+          ..carryFrom(known);
+        if (known != null) _releaseProvided(known);
+        _build(proxy);
+      }
+      _settle(_provided, segment, row, proxy, entity);
+    }
+
+    // What is no longer drawn lets go of what it held.
+    _modelled.loose.values.forEach(_releaseModel);
+    _shaped.loose.values.forEach(_releaseShape);
+    _provided.loose.values.forEach(_releaseProvided);
+    _modelled.settled();
+    _shaped.settled();
+    _provided.settled();
+    _loaded.clear();
+    _renamed = false;
+    _listScene();
+  }
+
+  void _followNewModel(_Segment<_Proxy> segment, int row) {
+    final entity = segment.archetype.entityAt(row);
+    final component = segment.column[row] as ModelComponent;
+    final path = component.model;
+    final model = path.isEmpty ? null : models.get(path);
+    final transform = segment.transforms[row] as TransformComponent;
+    final player = model == null
+        ? null
+        : entity.getComponent<AnimationPlayerComponent>();
+    if (model == null) {
+      component.bounds.setEmpty();
+    } else {
+      model.data.bounds.transformInto(gltfToEngine, component.bounds);
+    }
+    final known = _modelled.loose.remove((transform, ModelComponent));
+    if (known != null && known.fits(component, path, model, player)) {
+      _settle(_modelled, segment, row, known, entity);
+      return;
+    }
+    final proxy = _Proxy(transform, component, path, model)
+      ..carryFrom(known ?? _shaped.loose[(transform, Primitive3DComponent)]);
+    if (known != null) _releaseModel(known);
+    if (model != null) {
+      proxy.lod
+        ..info = model.data.lods
+        ..reset();
+      if (player != null) {
+        // Animated: posed every frame, its instances placed by the pose.
+        final posed = PosedModel(model);
+        proxy
+          ..player = player
+          ..posed = posed
+          ..scratch = PlayerScratch(model.data.nodes.length);
+        proxy.instances.addAll(
+          scene.addModel(model, Matrix4.identity(), posed: posed, lod: proxy.lod),
+        );
+      } else {
         for (final instance in scene.addModel(model, Matrix4.identity(), lod: proxy.lod)) {
           proxy.instances.add(instance);
           proxy.locals.add(Matrix4.copy(instance.world));
         }
       }
     }
-    _shapeProxies.clear();
-    _rebuilt = true;
-    for (final archetype in world.queryArchetypes(const [
-      TransformComponent,
-      Primitive3DComponent,
-    ])) {
-      final transforms = archetype.getColumn(TransformComponent)!;
-      final column = archetype.getColumn(Primitive3DComponent)!;
-      for (var row = 0; row < archetype.length; row++) {
-        final entity = archetype.entityAt(row);
-        if (!entity.isActiveInHierarchy) continue;
-        final transform = transforms[row] as TransformComponent;
-        final shape = column[row] as Primitive3DComponent;
-        final known = knownShapes[transform];
-        if (known != null && identical(known.shape, shape)) {
-          known.entity = entity;
-          _shapeProxies.add(known);
-          final instance = known.instance;
-          if (instance != null) scene.instances.add(instance);
+    _settle(_modelled, segment, row, proxy, entity);
+  }
+
+  /// [follower] follows [entity], in [row] of [segment].
+  void _settle<T extends _Follower>(
+    _Followers<T> kind,
+    _Segment<T> segment,
+    int row,
+    T follower,
+    Entity entity,
+  ) {
+    segment.rows[row] = follower;
+    follower
+      ..entity = entity
+      ..onStatic = segment.isStatic;
+    _setStays(follower, _mayStay(follower));
+    kind.ask(follower);
+    if (_hlodLive && _mayBeMember(follower)) _memberVersion++;
+  }
+
+  /// Whether [f] is only looked at when told to: its entity says it stays as
+  /// it is ([Static3DComponent]), and it isn't animated or held in a view's
+  /// hands.
+  bool _mayStay(_Follower f) =>
+      f.onStatic &&
+      (f is! _Proxy ||
+          (f.player == null && f.component.layer == Model3DLayer.world));
+
+  void _setStays(_Follower f, bool stays) {
+    if (f.stays == stays) return;
+    f
+      ..stays = stays
+      // Nobody checked for captures meanwhile.
+      ..captures = f.transform.captureCount
+      ..fresh = false;
+    // Staying: its instances join the stills once it has been placed.
+    if (!stays) _leaveStills(f);
+  }
+
+  void _leaveStills(_Follower f) {
+    f.drawn.forEach(scene.stills.remove);
+    _lodStills.remove(f);
+  }
+
+  /// The scene's lists of what may move, made again from who follows what.
+  /// The stills are kept as they are.
+  void _listScene() {
+    final instances = scene.instances..clear();
+    final batches = scene.batches..clear();
+    for (final f in _modelled.moving) {
+      instances.addAll(f.instances);
+    }
+    for (final f in _shaped.moving) {
+      final instance = f.instance;
+      if (instance != null) instances.add(instance);
+    }
+    for (final f in _provided.moving) {
+      instances.addAll(f.instances);
+    }
+    for (final f in _provided.all) {
+      batches.addAll(f.batches);
+    }
+  }
+
+  /// Has the static entities that were touched since the last frame
+  /// ([Static3DComponent.touch]) looked at again.
+  void _readTouches(World world) {
+    final touches = world.staticTouches..watched = _watchAll;
+    final since = _touchesRead;
+    _touchesRead = touches.mark();
+    if (since == _touchesRead) return;
+    var relist = false;
+    void again<T extends _Follower>(_Followers<T> kind, T? f) {
+      if (f == null || !f.onStatic) return;
+      // Its model is another one: made anew.
+      if (f is _Proxy && f.component.model != f.path) _renamed = true;
+      final stays = _mayStay(f);
+      if (stays != f.stays) {
+        _setStays(f, stays);
+        relist = true;
+      }
+      kind.ask(f);
+    }
+
+    final remembered = touches.forEachSince(since, (entity) {
+      final archetype = entity.archetype;
+      if (archetype == null) return;
+      final row = entity.archetypeRow;
+      again(_modelled, _modelled.at(null, archetype, row));
+      again(_shaped, _shaped.at(null, archetype, row));
+      for (final provider in providers.all) {
+        again(_provided, _provided.at(provider, archetype, row));
+      }
+    });
+    if (!remembered) {
+      for (final f in _modelled.all) {
+        again(_modelled, f);
+      }
+      for (final f in _shaped.all) {
+        again(_shaped, f);
+      }
+      for (final f in _provided.all) {
+        again(_provided, f);
+      }
+    }
+    if (_renamed) {
+      _rebuild(world);
+    } else if (relist) {
+      _modelled.list();
+      _shaped.list();
+      _provided.list();
+      _listScene();
+    }
+  }
+
+  /// A texture or a material file arrived: the static shapes and models it
+  /// may be for are looked at again, some each frame.
+  void _sweepStills() {
+    final revision = shapes.revision;
+    final shaped = _shaped.all, modelled = _modelled.all;
+    final total = shaped.length + modelled.length;
+    if (revision != _sweptRevision) {
+      _sweptRevision = revision;
+      _sweepLeft = total;
+    }
+    if (_sweepLeft > total) _sweepLeft = total;
+    var asked = 0;
+    while (_sweepLeft > 0 && asked < _sweepPerFrame) {
+      _sweepLeft--;
+      if (_sweepAt >= total) _sweepAt = 0;
+      final at = _sweepAt++;
+      if (at < shaped.length) {
+        final f = shaped[at];
+        if (!f.stays || f.revision == revision) continue;
+        _shaped.ask(f);
+      } else {
+        final f = modelled[at - shaped.length];
+        if (!f.stays ||
+            f.component.materials.isEmpty ||
+            f.libraryRevision == materials.revision) {
           continue;
         }
-        // Made at the next follow, with its mesh.
-        _shapeProxies.add(
-          _ShapeProxy(transform, shape)
-            ..entity = entity
-            ..carryFrom(known ?? knownModels[transform]),
-        );
+        _modelled.ask(f);
       }
+      asked++;
     }
-    // What the kits draw.
-    _providerProxies.clear();
-    final providers = this.providers;
-    _providerVersion = providers.version;
-    for (final provider in providers.all) {
-      final type = provider.componentType;
-      for (final archetype in world.queryArchetypes([
-        TransformComponent,
-        type,
-      ])) {
-        final transforms = archetype.getColumn(TransformComponent)!;
-        final column = archetype.getColumn(type)!;
-        for (var row = 0; row < archetype.length; row++) {
-          final entity = archetype.entityAt(row);
-          if (!entity.isActiveInHierarchy) continue;
-          final transform = transforms[row] as TransformComponent;
-          final component = column[row];
-          final known = knownProvided[(transform, type)];
-          // Kept only while the same provider would build the same: one
-          // registered in its place builds afresh.
-          final proxy =
-              known != null &&
-                  identical(known.provider, provider) &&
-                  identical(known.component, component) &&
-                  known.revision == provider.revisionOfAny(component)
-              ? known
-              : _build(entity, transform, component, provider, known);
-          proxy.entity = entity;
-          _providerProxies.add(proxy);
-          scene.instances.addAll(proxy.instances);
-          scene.batches.addAll(proxy.batches);
-        }
-      }
+  }
+
+  /// Tells each static entity's [Lod3DComponent] what was seen of it: nobody
+  /// followed it since.
+  void _tellStills() {
+    for (final f in _lodStills) {
+      _tellLod(f, f.lodSettings!);
     }
-    // What is no longer drawn lets go of what it held.
-    final kept = Set<_Follower>.identity()
-      ..addAll(_proxies)
-      ..addAll(_shapeProxies);
-    for (final proxy in knownModels.values) {
-      if (!kept.contains(proxy)) _releaseModel(proxy);
-    }
-    for (final proxy in knownShapes.values) {
-      if (!kept.contains(proxy)) _releaseShape(proxy);
-    }
+  }
+
+  /// Whatever [f] drew leaves the scene.
+  void _release(_Follower f) {
+    f.gone = true;
+    if (f.stays) _leaveStills(f);
+    if (f.member != null) _memberVersion++;
   }
 
   /// What [proxy]'s instances were drawn with goes back to the library.
   void _releaseModel(_Proxy proxy) {
+    _release(proxy);
     for (final instance in proxy.instances) {
       materials.release(instance.material);
     }
   }
 
+  void _releaseProvided(_ProviderProxy proxy) => _release(proxy);
+
   /// [proxy]'s mesh and material go back to [shapes].
   void _releaseShape(_ShapeProxy proxy) {
+    _release(proxy);
+    _batches.leave(proxy);
     final mesh = proxy.mesh, instance = proxy.instance;
     if (mesh != null) shapes.release(mesh);
     if (instance != null) shapes.release(instance.material);
@@ -792,7 +985,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
       }
     }
     // What the kits asked for as they built.
-    for (final proxy in _providerProxies) {
+    for (final proxy in _provided.all) {
       modelPaths.addAll(proxy.modelsAsked);
       materialPaths.addAll(proxy.materialsAsked);
     }
@@ -814,24 +1007,47 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
 
   /// The world moved back by [by]: each shape's instance moved with its
   /// entity before it is next followed (so it stays still and in its
-  /// static batch), and the batches moved and filed under their new squares
-  /// — nothing made again. Models and what kits draw are placed again as
-  /// they are followed.
+  /// static batch), everything that stays (the batches among it) as it is,
+  /// and the batches filed under their new squares — nothing made again.
+  /// Models and what kits draw are placed again as they are followed.
   @override
   void onOriginShift(Vector3 by) {
-    void move(MeshInstance i) {
-      final m = i.world.storage;
+    void back(Matrix4 world) {
+      final m = world.storage;
       m[12] -= by.x;
       m[13] -= by.y;
       m[14] -= by.z;
-      i.markMoved();
     }
 
-    for (final p in _shapeProxies) {
+    for (final p in _shaped.moving) {
       final i = p.instance;
-      if (i != null) move(i);
+      if (i == null) continue;
+      back(i.world);
+      i.markMoved();
     }
-    _batches.shiftOrigin(by, staticBatchCell <= 0 ? 16.0 : staticBatchCell, move);
+    for (final p in _shaped.all) {
+      final pose = p.pose;
+      if (pose != null) back(pose);
+    }
+    scene.stills.shift(by);
+    for (final p in _modelled.all) {
+      if (p.stays && p.placed) back(p.world);
+      p.keepMember();
+    }
+    for (final p in _shaped.all) {
+      p.keepMember();
+    }
+    for (final p in _provided.all) {
+      if (!p.stays || !p.placed) continue;
+      if (p.batches.isEmpty) {
+        back(p.world);
+      } else {
+        // its copies are placed again
+        p.world.setZero();
+        _provided.ask(p);
+      }
+    }
+    _batches.shiftOrigin(by, staticBatchCell <= 0 ? 16.0 : staticBatchCell);
     particles?.shiftOrigin(by);
     decals?.shiftOrigin(by);
   }
@@ -844,21 +1060,13 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
     models.trim(_usedModels(world));
   }
 
-  /// What [provider] draws for [component] on [entity], placed when next
+  /// Has [proxy]'s provider draw its component (again): placed when next
   /// followed.
-  _ProviderProxy _build(
-    Entity entity,
-    TransformComponent transform,
-    Component component,
-    RenderProvider<Component> provider,
-    _Follower? known,
-  ) {
-    final proxy = _ProviderProxy(
-      transform,
-      component,
-      provider,
-      provider.revisionOfAny(component),
-    )..carryFrom(known);
+  void _build(_ProviderProxy proxy) {
+    final provider = proxy.provider, component = proxy.component;
+    final entity = proxy.entity!;
+    proxy.empty();
+    proxy.revision = provider.revisionOfAny(component);
     final out = RenderProviderOutput();
     // Which models and material files it draws with, for [releaseUnused].
     models.asked = proxy.modelsAsked;
@@ -902,58 +1110,49 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
       );
       proxy.batchLocals.add(locals);
     }
-    return proxy;
   }
 
   /// Brings what the kits draw up to date: built again when a provider
   /// says it changed, and placed where its entity is.
   void _followProviders() {
-    // What rebuilt proxies drew before, taken out of the scene in one pass,
-    // and what they draw now.
-    Set<Object>? stale;
-    List<MeshInstance>? instances;
-    List<InstanceBatch>? batches;
-    for (var i = 0; i < _providerProxies.length; i++) {
-      var proxy = _providerProxies[i];
-      final revision = proxy.provider.revisionOfAny(proxy.component);
-      if (revision != proxy.revision) {
-        (stale ??= Set.identity())
-          ..addAll(proxy.instances)
-          ..addAll(proxy.batches);
-        final entity = proxy.entity!;
-        proxy = _providerProxies[i] = _build(
-          entity,
-          proxy.transform,
-          proxy.component,
-          proxy.provider,
-          proxy,
-        )..entity = entity;
-        (instances ??= []).addAll(proxy.instances);
-        (batches ??= []).addAll(proxy.batches);
+    var rebuilt = false;
+    for (final proxy in _provided.all) {
+      if (proxy.provider.revisionOfAny(proxy.component) == proxy.revision) {
+        continue;
       }
-      _syncProvidedLods(proxy);
-      _poseOf(proxy, _scratch);
-      final moved = !_same(_scratch, proxy.world);
-      if (moved) proxy.world.setFrom(_scratch);
-      for (var k = 0; k < proxy.instances.length; k++) {
-        final instance = proxy.instances[k]..visible = true;
-        if (moved) {
-          instance.world.setProduct(proxy.world, proxy.locals[k]);
-          instance.markMoved();
-        }
-      }
-      for (var k = 0; k < proxy.batches.length; k++) {
-        final batch = proxy.batches[k]..visible = true;
-        if (moved) batch.setInstances(proxy.placeBatch(k));
-      }
+      rebuilt = true;
+      if (proxy.stays) _leaveStills(proxy);
+      _build(proxy);
+      _provided.ask(proxy);
     }
-    if (stale == null) return;
-    scene.instances
-      ..removeWhere(stale.contains)
-      ..addAll(instances!);
-    scene.batches
-      ..removeWhere(stale.contains)
-      ..addAll(batches!);
+    if (rebuilt) _listScene();
+    _provided.each(_watchAll, _followProvider);
+  }
+
+  void _followProvider(_ProviderProxy proxy) {
+    _syncProvidedLods(proxy);
+    _poseOf(proxy, _scratch);
+    final moved = !_same(_scratch, proxy.world);
+    if (moved) proxy.world.setFrom(_scratch);
+    for (var k = 0; k < proxy.instances.length; k++) {
+      final instance = proxy.instances[k]..visible = true;
+      if (moved) {
+        instance.world.setProduct(proxy.world, proxy.locals[k]);
+        instance.markMoved();
+      }
+      _keepStill(proxy, instance, changed: moved);
+    }
+    for (var k = 0; k < proxy.batches.length; k++) {
+      final batch = proxy.batches[k]..visible = true;
+      if (moved) batch.setInstances(proxy.placeBatch(k));
+    }
+  }
+
+  /// [instance], of [f], is among the scene's stills when [f] stays; told
+  /// when it [changed] its place or its mesh.
+  void _keepStill(_Follower f, MeshInstance instance, {required bool changed}) {
+    if (!f.stays) return;
+    if (changed || !scene.stills.contains(instance)) scene.stills.add(instance);
   }
 
   /// Shows again what the editor's aids hid for the last view: the next
@@ -999,14 +1198,14 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
       }
     }
 
-    for (final p in _proxies) {
+    for (final p in _modelled.all) {
       hide(p.entity, p.instances);
     }
-    for (final p in _shapeProxies) {
+    for (final p in _shaped.all) {
       final instance = p.instance;
       if (instance != null) hide(p.entity, [instance]);
     }
-    for (final p in _providerProxies) {
+    for (final p in _provided.all) {
       hide(p.entity, p.instances);
       final entity = p.entity;
       final shown = entity == null || filter == null || filter(entity);
@@ -1048,183 +1247,238 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
       }
     }
 
-    for (final p in _proxies) {
+    for (final p in _modelled.all) {
       if (selected.contains(p.entity)) outline(p.instances);
     }
-    for (final p in _shapeProxies) {
+    for (final p in _shaped.all) {
       final instance = p.instance;
       if (instance != null && selected.contains(p.entity)) outline([instance]);
     }
-    for (final p in _providerProxies) {
+    for (final p in _provided.all) {
       if (selected.contains(p.entity)) outline(p.instances);
     }
   }
 
-  /// Brings each shape's instance up to date: its mesh when its sizes (or,
-  /// for a texture tiled per metre, its entity's scale) changed, its
-  /// material when its look did, and where it is.
+  /// Brings the shapes' instances up to date.
   void _followShapes() {
-    final refresh = shapes.revision != _shapeRevision;
-    _shapeRevision = shapes.revision;
-    for (final proxy in _shapeProxies) {
-      final shape = proxy.shape;
-      final scale = proxy.transform.scale;
-      // Its values against the last frame's: plain numbers, nothing made.
-      final sizes = proxy.sizes..begin();
-      shape.writeShapeValues(sizes);
-      final reshaped = sizes.end();
-      final look = proxy.look..begin();
-      shape.writeMaterialValues(look);
-      var restyled = look.end();
-      final overrides = proxy.entity
-          ?.getComponent<MaterialOverrides3DComponent>();
-      final overridesKey = overrides == null
-          ? 0
-          : Object.hash(identityHashCode(overrides), overrides.revision);
-      if (overridesKey != proxy.overridesKey) {
-        proxy.overridesKey = overridesKey;
-        restyled = true;
-      }
-      final metres = shapes.tilesInMetres(shape);
-      var instance = proxy.instance;
-      if (reshaped ||
-          metres != proxy.metres ||
-          (metres &&
-              (scale.x != proxy.sx ||
-                  scale.y != proxy.sy ||
-                  scale.z != proxy.sz))) {
-        proxy
-          ..metres = metres
-          ..sx = scale.x
-          ..sy = scale.y
-          ..sz = scale.z;
-        // The mesh it had goes as soon as no other shape draws it.
-        final mesh = shapes.meshFor(shape, scale), was = proxy.mesh;
-        if (!identical(mesh, was)) {
-          if (mesh != null) shapes.hold(mesh);
-          if (was != null) shapes.release(was);
-          proxy.mesh = mesh;
-        }
-        if (mesh != null) {
-          if (instance == null) {
-            final made = _materialOf(shape, overrides);
-            shapes.hold(made);
-            instance = proxy.instance = MeshInstance(
-              mesh,
-              made,
-              Matrix4.zero(),
-            )..lod = proxy.lod;
-            restyled = false;
-            scene.instances.add(instance);
-          } else {
-            instance.primitive = mesh;
-          }
-        }
-      }
-      if (instance == null) continue;
-      if (refresh || restyled) {
-        final made = _materialOf(shape, overrides), was = instance.material;
-        if (!identical(made, was)) {
-          shapes
-            ..hold(made)
-            ..release(was);
-          instance.material = made;
-        }
-      }
-      instance
-        ..visible = shape.visible && proxy.mesh != null
-        ..castShadows = shape.castShadows
-        ..occludesWhileHidden = false;
-      _syncLod(proxy);
-      _syncShapeOccluder(proxy, instance);
-      _poseOf(proxy, _scratch);
-      if (!_same(_scratch, instance.world)) {
-        instance.world.setFrom(_scratch);
-        instance.markMoved();
-        proxy.still = 0;
-      } else if (reshaped || restyled || refresh) {
-        proxy.still = 0;
-      } else {
-        proxy.still++;
-      }
-    }
+    _shaped.each(_watchAll, _followShape);
     shapes.endFrame();
   }
 
-  /// [shape]'s material, with [overrides]' values on top: read only when a
-  /// material is made, which most frames make none of.
-  GpuMaterial _materialOf(
+  /// Brings a shape's instance up to date: its mesh when its sizes (or,
+  /// for a texture tiled per metre, its entity's scale) changed, its
+  /// material when its look did, and where it is.
+  void _followShape(_ShapeProxy proxy) {
+    final revision = shapes.revision;
+    final refresh = proxy.revision != revision;
+    proxy.revision = revision;
+    final shape = proxy.shape;
+    final scale = proxy.transform.scale;
+    // Its values against the last frame's: plain numbers, nothing made.
+    final sizes = proxy.sizes..begin();
+    shape.writeShapeValues(sizes);
+    final reshaped = sizes.end();
+    final look = proxy.look..begin();
+    shape.writeMaterialValues(look);
+    var restyled = look.end();
+    final overrides = proxy.entity
+        ?.getComponent<MaterialOverrides3DComponent>();
+    final overridesKey = overrides == null
+        ? 0
+        : Object.hash(identityHashCode(overrides), overrides.revision);
+    if (overridesKey != proxy.overridesKey) {
+      proxy.overridesKey = overridesKey;
+      restyled = true;
+    }
+    final layout = shapes.layoutOf(shape);
+    var instance = proxy.instance;
+    // Whether its mesh, material or place is another one, or it shows now
+    // and didn't.
+    var changed = false;
+    if (reshaped ||
+        layout != proxy.layout ||
+        (layout == ShapeLayout3D.ownMetres &&
+            (scale.x != proxy.sx ||
+                scale.y != proxy.sy ||
+                scale.z != proxy.sz))) {
+      proxy
+        ..layout = layout
+        ..sx = scale.x
+        ..sy = scale.y
+        ..sz = scale.z;
+      // One mesh for every size where that can be: its size is then in its
+      // instance's transform. The mesh it had goes as soon as no other
+      // shape draws it.
+      final shared = shapes.sharedMeshFor(shape, proxy.size);
+      if (shared == null) proxy.size.setValues(1, 1, 1);
+      final mesh = shared ?? shapes.meshFor(shape, scale), was = proxy.mesh;
+      if (!identical(mesh, was)) {
+        if (mesh != null) shapes.hold(mesh);
+        if (was != null) shapes.release(was);
+        proxy.mesh = mesh;
+        changed = true;
+      }
+      if (mesh != null) {
+        if (instance == null) {
+          final (made, tint) = _materialOf(shape, overrides);
+          shapes.hold(made);
+          instance = proxy.instance =
+              MeshInstance(mesh, made, Matrix4.zero())
+                ..tint = tint
+                ..lod = proxy.lod;
+          restyled = false;
+          if (!proxy.stays) scene.instances.add(instance);
+        } else {
+          instance.primitive = mesh;
+        }
+        final metres = layout == ShapeLayout3D.metres;
+        if (metres != instance.uvInMetres) {
+          instance.uvInMetres = metres;
+          changed = true;
+        }
+      }
+    }
+    if (instance == null) return;
+    if (refresh || restyled) {
+      final (made, tint) = _materialOf(shape, overrides);
+      final was = instance.material;
+      if (!identical(made, was)) {
+        shapes
+          ..hold(made)
+          ..release(was);
+        instance.material = made;
+        changed = true;
+      }
+      if (tint != instance.tint) {
+        instance.tint = tint;
+        changed = true;
+      }
+    }
+    final visible = shape.visible && proxy.mesh != null;
+    if (visible != proxy.shown) {
+      proxy.shown = visible;
+      changed = true;
+    }
+    instance
+      ..visible = visible
+      ..castShadows = shape.castShadows
+      ..occludesWhileHidden = false;
+    _syncLod(proxy);
+    _syncShapeOccluder(proxy, instance);
+    _poseOf(proxy, _scratch);
+    // An occluder box is in its entity's space, not its mesh's.
+    instance.occluderWorld?.setFrom(_scratch);
+    _scale(_scratch, proxy.size);
+    final moved = !_same(_scratch, instance.world);
+    if (moved) {
+      instance.world.setFrom(_scratch);
+      instance.markMoved();
+      changed = true;
+    }
+    if (moved || reshaped || restyled || refresh) {
+      proxy.rested = 0;
+    } else {
+      proxy.rested++;
+    }
+    if (changed) {
+      proxy.altered = true;
+      if (proxy.stays && proxy.member != null) _memberVersion++;
+    }
+    _keepStill(proxy, instance, changed: changed);
+  }
+
+  /// [m] of something [size] times as big, each way of its own.
+  static void _scale(Matrix4 m, Vector3 size) {
+    final s = m.storage;
+    for (var i = 0; i < 4; i++) {
+      s[i] *= size.x;
+      s[4 + i] *= size.y;
+      s[8 + i] *= size.z;
+    }
+  }
+
+  /// [shape]'s material and tint, with [overrides]' values on top: read only
+  /// when a material is made, which most frames make none of.
+  (GpuMaterial, int?) _materialOf(
     Primitive3DComponent shape,
     MaterialOverrides3DComponent? overrides,
-  ) => shapes.materialFor(
+  ) => shapes.tintedFor(
     shape,
     overrides: overrides?.values ?? const <String, Object>{},
   );
 
-  void _follow() {
-    for (final proxy in _proxies) {
-      _applyMaterials(proxy);
-      final visible = proxy.component.visible;
-      final shadows = proxy.component.castShadows;
-      final layer = proxy.component.layer == Model3DLayer.viewmodel
-          ? MeshLayer.viewmodel
-          : MeshLayer.world;
-      final shadowOnly = proxy.component.shadowOnly;
-      final posed = proxy.posed;
-      final lod = _syncLod(proxy);
-      _syncModelOccluder(proxy);
-      if (posed != null) {
-        // Sampled and skinned only when its pose changed (an idle or held
-        // model does not), placed only when it or its entity moved. Where
-        // it stands is known first: its pose's modifiers (IK, a look-at)
-        // aim from there.
-        _poseOf(proxy, _scratch);
-        final moved = !_same(_scratch, proxy.world);
-        if (moved) proxy.world.setFrom(_scratch);
-        _root
-          ..setFrom(proxy.world)
-          ..multiply(gltfToEngine);
-        // A far (or unseen) character's pose: worked out only as often as
-        // its Level of Detail says, its modifiers left out when small.
-        final sample = lod == null || lod.samplesAt(_lodTick, proxy.entity.hashCode & 15);
-        final reposed =
-            sample &&
-            samplePlayer(
-              proxy.player!,
-              posed.model,
-              posed.pose,
-              proxy.scratch!,
-              alpha: _alpha,
-              skipUnchanged: true,
-              modelRoot: _root,
-              modifiers: lod?.modifiersOn ?? true,
-            );
-        if (reposed) posed.update();
-        if (reposed || moved) posed.place(_root);
-        for (final instance in proxy.instances) {
-          instance
-            ..visible = visible
-            ..castShadows = shadows
-            ..layer = layer
-            ..shadowOnly = shadowOnly;
-        }
-        continue;
-      }
+  void _follow() => _modelled.each(_watchAll, _followModel);
+
+  void _followModel(_Proxy proxy) {
+    final restyled = _applyMaterials(proxy);
+    final visible = proxy.component.visible;
+    final shadows = proxy.component.castShadows;
+    final layer = proxy.component.layer == Model3DLayer.viewmodel
+        ? MeshLayer.viewmodel
+        : MeshLayer.world;
+    final shadowOnly = proxy.component.shadowOnly;
+    final posed = proxy.posed;
+    final lod = _syncLod(proxy);
+    _syncModelOccluder(proxy);
+    if (posed != null) {
+      // Sampled and skinned only when its pose changed (an idle or held
+      // model does not), placed only when it or its entity moved. Where
+      // it stands is known first: its pose's modifiers (IK, a look-at)
+      // aim from there.
       _poseOf(proxy, _scratch);
       final moved = !_same(_scratch, proxy.world);
       if (moved) proxy.world.setFrom(_scratch);
-      for (var i = 0; i < proxy.instances.length; i++) {
-        final instance = proxy.instances[i]
+      _root
+        ..setFrom(proxy.world)
+        ..multiply(gltfToEngine);
+      // A far (or unseen) character's pose: worked out only as often as
+      // its Level of Detail says, its modifiers left out when small.
+      final sample = lod == null || lod.samplesAt(_lodTick, proxy.entity.hashCode & 15);
+      final reposed =
+          sample &&
+          samplePlayer(
+            proxy.player!,
+            posed.model,
+            posed.pose,
+            proxy.scratch!,
+            alpha: _alpha,
+            skipUnchanged: true,
+            modelRoot: _root,
+            modifiers: lod?.modifiersOn ?? true,
+          );
+      if (reposed) posed.update();
+      if (reposed || moved) posed.place(_root);
+      for (final instance in proxy.instances) {
+        instance
           ..visible = visible
           ..castShadows = shadows
           ..layer = layer
           ..shadowOnly = shadowOnly;
-        if (moved) {
-          instance.world.setProduct(proxy.world, proxy.locals[i]);
-          instance.markMoved();
-        }
       }
+      return;
     }
+    _poseOf(proxy, _scratch);
+    final moved = !_same(_scratch, proxy.world);
+    if (moved) proxy.world.setFrom(_scratch);
+    final shown = visible && !shadowOnly;
+    for (var i = 0; i < proxy.instances.length; i++) {
+      final instance = proxy.instances[i]
+        ..visible = visible
+        ..castShadows = shadows
+        ..layer = layer
+        ..shadowOnly = shadowOnly;
+      if (moved) {
+        instance.world.setProduct(proxy.world, proxy.locals[i]);
+        instance.markMoved();
+      }
+      _keepStill(proxy, instance, changed: moved);
+    }
+    if (proxy.stays &&
+        proxy.member != null &&
+        (moved || restyled || shown != proxy.shown)) {
+      _memberVersion++;
+    }
+    proxy.shown = shown;
   }
 
   /// Gives [f]'s group its entity's [Lod3DComponent] settings (the
@@ -1232,7 +1486,14 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
   /// the component, or null.
   Lod3DComponent? _syncLod(_Follower f) {
     final g = f.lod;
-    final c = f.entity?.getComponent<Lod3DComponent>();
+    final c = f.lodSettings = f.entity?.getComponent<Lod3DComponent>();
+    if (f.stays) {
+      if (c == null) {
+        _lodStills.remove(f);
+      } else {
+        _lodStills.add(f);
+      }
+    }
     if (c == null) {
       g
         ..bias = 1
@@ -1256,12 +1517,19 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
       ..drawDistance = c.drawDistance > 0 ? c.drawDistance : double.infinity
       ..shadowDistance = c.shadowDistance > 0 ? c.shadowDistance : double.infinity
       ..shadowLevelOffset = c.shadowLevelOffset;
+    _tellLod(f, c);
+    return c;
+  }
+
+  /// Tells [c], [f]'s entity's, what the renderer last saw of it.
+  void _tellLod(_Follower f, Lod3DComponent c) {
+    final g = f.lod;
     c
       ..level = g.level
       ..screenSize = g.screenSize * g.bias * renderer.lod.bias
-      ..inView = g.inView
+      // What stays is only gone through where a view looks.
+      ..inView = f.stays ? renderer.sees(g) : g.inView
       ..culled = g.culled;
-    return c;
   }
 
   /// Gives each of [proxy]'s meshes with levels of their own its entity's
@@ -1306,6 +1574,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
       case OccluderMode.box:
         instance
           ..occluder = proxy.boxOf(c!)
+          ..occluderWorld = proxy.pose ??= Matrix4.zero()
           ..occluderCullBack = true;
       case OccluderMode.auto || OccluderMode.mesh:
         instance
@@ -1370,13 +1639,13 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
 
   /// [proxy]'s material files, where its component names them: swapped
   /// in for its own once read — with its entity's [MaterialOverrides3DComponent] on
-  /// top — and its own back where they go.
-  void _applyMaterials(_Proxy proxy) {
+  /// top — and its own back where they go. Whether any changed.
+  bool _applyMaterials(_Proxy proxy) {
     final model = proxy.model;
-    if (model == null) return;
+    if (model == null) return false;
     final wanted = proxy.component.materials;
     final drawn = proxy.wanted;
-    if (wanted.isEmpty && drawn.isEmpty) return;
+    if (wanted.isEmpty && drawn.isEmpty) return false;
     final overrides = proxy.entity
         ?.getComponent<MaterialOverrides3DComponent>();
     final overridesKey = overrides == null
@@ -1387,7 +1656,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
     if (proxy.libraryRevision == materials.revision &&
         proxy.overridesKey == overridesKey &&
         _sameEntries(wanted, drawn)) {
-      return;
+      return false;
     }
     proxy
       ..libraryRevision = materials.revision
@@ -1397,6 +1666,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
       ..addAll(wanted);
     final values = overrides?.values ?? const <String, Object>{};
     final named = model.data.materials;
+    var changed = false;
     for (final instance in proxy.instances) {
       final index = instance.primitive.material;
       final path = index == null
@@ -1414,7 +1684,9 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
         ..hold(material)
         ..release(was);
       instance.material = material;
+      changed = true;
     }
+    return changed;
   }
 
   static bool _sameEntries(Map<String, String> a, Map<String, String> b) {
@@ -1431,13 +1703,14 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
     final updates = world.updateCount;
     if (updates == _seenUpdates) return;
     _seenUpdates = updates;
-    for (final f in _proxies) {
+    // What stays has no pose to be drawn between.
+    for (final f in _modelled.moving) {
       f.check();
     }
-    for (final f in _shapeProxies) {
+    for (final f in _shaped.moving) {
       f.check();
     }
-    for (final f in _providerProxies) {
+    for (final f in _provided.moving) {
       f.check();
     }
   }
@@ -1737,20 +2010,20 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
   /// The models drawn, for tests: path → instance count.
   @visibleForTesting
   Map<String, int> get debugInstances => {
-    for (final p in _proxies) p.path: p.instances.length,
+    for (final p in _modelled.all) p.path: p.instances.length,
   };
 
   /// The models drawn, for tests: every instance of every one.
   @visibleForTesting
   List<MeshInstance> get debugModelInstances => [
-    for (final p in _proxies) ...p.instances,
+    for (final p in _modelled.all) ...p.instances,
   ];
 
   /// The shapes drawn, for tests: each one's instance (null while it has
   /// no triangles).
   @visibleForTesting
   List<MeshInstance?> get debugShapeInstances => [
-    for (final p in _shapeProxies) p.instance,
+    for (final p in _shaped.all) p.instance,
   ];
 
   // What is drawn where, by entity; each entity's followers; the frame it
@@ -1775,9 +2048,9 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
         if (e != null) (_byEntity[e] ??= []).add(f);
       }
 
-      _proxies.forEach(add);
-      _shapeProxies.forEach(add);
-      _providerProxies.forEach(add);
+      _modelled.all.forEach(add);
+      _shaped.all.forEach(add);
+      _provided.all.forEach(add);
       _byEntity.removeWhere((_, list) => list.isEmpty);
       _spatial.sync(_byEntity.keys, _drawnBounds);
     }
@@ -1793,7 +2066,7 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
         }
       case _ShapeProxy():
         final i = f.instance;
-        if (i != null && (i.visible || f.batch != null)) yield i;
+        if (i != null && (i.visible || f.batched)) yield i;
       case _ProviderProxy():
         for (final i in f.instances) {
           if (i.visible) yield i;
@@ -1929,10 +2202,186 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
 
   /// The GPU models in use.
   Iterable<GpuModel> get modelsInUse sync* {
-    for (final p in _proxies) {
+    for (final p in _modelled.all) {
       final model = p.path.isEmpty ? null : models.get(p.path);
       if (model != null) yield model;
     }
+  }
+}
+
+/// The colour (linear) [i]'s material is multiplied by.
+(double, double, double) _linearTint(MeshInstance i) => switch (i.tint) {
+  null => (1.0, 1.0, 1.0),
+  final rgb => LinearColor.of(Color(0xff000000 | rgb)),
+};
+
+/// [i]'s look with its tint in it.
+Material3DData _lookOf(MeshInstance i) {
+  final data = i.material.data;
+  if (i.tint == null) return data;
+  final (r, g, b) = _linearTint(i);
+  final (br, bg, bb, a) = data.baseColor;
+  return data.copyWith(baseColor: (br * r, bg * g, bb * b, a));
+}
+
+/// One archetype's rows, and what follows each.
+final class _Segment<T extends _Follower> {
+  _Segment(this.archetype, Type type, this.source)
+    : transforms = archetype.getColumn(TransformComponent)!,
+      column = archetype.getColumn(type)!,
+      isStatic = archetype.types.contains(Static3DComponent);
+
+  final Archetype archetype;
+
+  /// The provider that draws them, or null for models and shapes.
+  final Object? source;
+
+  /// The archetype's columns: its own lists, as they stand.
+  final List<Component> transforms, column;
+
+  /// Whether its entities say they stay as they are.
+  final bool isStatic;
+
+  /// The archetype's version when it was last gone through.
+  int version = -1;
+
+  /// The look over the world it was last part of.
+  int pass = 0;
+
+  /// By row; null where the entity is switched off.
+  final List<T?> rows = [];
+}
+
+/// What follows the entities with one kind of drawn component, by
+/// archetype: a look over the world goes through those whose rows changed
+/// and leaves the others alone.
+final class _Followers<T extends _Follower> {
+  /// By what draws them (null for models and shapes) and archetype.
+  final Map<(Object?, Archetype), _Segment<T>> _segments = {};
+  final List<_Segment<T>> _order = [];
+  int _pass = 0;
+
+  /// Every one, in the order the world's queries give.
+  final List<T> all = [];
+
+  /// Those that may move or change unsaid: followed every frame.
+  final List<T> moving = [];
+
+  /// The others to look at this frame: new, touched, or waiting for
+  /// something that arrived.
+  final List<T> _due = [];
+
+  /// Rows without a follower, as [scan] finds them.
+  final List<(_Segment<T>, int)> open = [];
+
+  /// Followers whose row went to another (or whose entity moved to another
+  /// archetype), by their transform and what they draw.
+  final Map<(TransformComponent, Type), T> loose = {};
+
+  /// A look over the world begins: [scan] every archetype, then [end].
+  void begin() {
+    _pass++;
+    _order.clear();
+  }
+
+  /// Goes through [archetype]'s rows if they changed (or [stands] is given:
+  /// it says which followers are still right).
+  void scan(
+    Archetype archetype,
+    Type type, {
+    Object? source,
+    bool Function(T follower)? stands,
+  }) {
+    final s = _segments[(source, archetype)] ??= _Segment(archetype, type, source);
+    s.pass = _pass;
+    _order.add(s);
+    if (s.version == archetype.version && stands == null) return;
+    s.version = archetype.version;
+    final rows = s.rows, transforms = s.transforms, column = s.column;
+    final n = archetype.length;
+    for (var row = n; row < rows.length; row++) {
+      _loosen(rows[row]);
+    }
+    rows.length = n;
+    for (var row = 0; row < n; row++) {
+      final on = archetype.entityAt(row).isActiveInHierarchy;
+      final f = rows[row];
+      if (f != null) {
+        if (on &&
+            identical(f.transform, transforms[row]) &&
+            identical(f.part, column[row]) &&
+            (stands == null || stands(f))) {
+          continue;
+        }
+        _loosen(f);
+        rows[row] = null;
+      }
+      if (on) open.add((s, row));
+    }
+  }
+
+  /// Every archetype was scanned: those no longer there let go of theirs.
+  void end() => _segments.removeWhere((_, s) {
+    if (s.pass == _pass) return false;
+    s.rows.forEach(_loosen);
+    return true;
+  });
+
+  void _loosen(T? f) {
+    if (f != null) loose[(f.transform, f.part.componentType)] = f;
+  }
+
+  /// Every open row has its follower.
+  void settled() {
+    open.clear();
+    loose.clear();
+    list();
+  }
+
+  /// Lists them again: some came, went, or stopped staying.
+  void list() {
+    all.clear();
+    moving.clear();
+    for (final s in _order) {
+      for (final f in s.rows) {
+        if (f == null) continue;
+        all.add(f);
+        if (!f.stays) moving.add(f);
+      }
+    }
+  }
+
+  /// Who follows [row] of [archetype], drawn by [source].
+  T? at(Object? source, Archetype archetype, int row) {
+    final rows = _segments[(source, archetype)]?.rows;
+    return rows == null || row >= rows.length ? null : rows[row];
+  }
+
+  /// Has [f] looked at this frame, if it isn't in every one.
+  void ask(T f) {
+    if (!f.stays || f.asked) return;
+    f.asked = true;
+    _due.add(f);
+  }
+
+  /// Gives [look] those to look at this frame: every one with [whole].
+  void each(bool whole, void Function(T f) look) {
+    if (whole) {
+      all.forEach(look);
+      return;
+    }
+    moving.forEach(look);
+    for (final f in _due) {
+      if (f.stays && !f.gone) look(f);
+    }
+  }
+
+  /// This frame's look is over.
+  void looked() {
+    for (final f in _due) {
+      f.asked = false;
+    }
+    _due.clear();
   }
 }
 
@@ -1942,6 +2391,67 @@ abstract class _Follower {
   _Follower(this.transform) : captures = transform.captureCount;
 
   final TransformComponent transform;
+
+  /// The component it draws.
+  Component get part;
+
+  /// Its instances.
+  Iterable<MeshInstance> get drawn;
+
+  /// Whether its entity has a [Static3DComponent].
+  bool onStatic = false;
+
+  /// Whether it is left alone until it is asked about, its instances among
+  /// the scene's stills.
+  bool stays = false;
+
+  /// Whether it is to be looked at this frame, though it stays.
+  bool asked = false;
+
+  /// Whether it follows nothing any more.
+  bool gone = false;
+
+  /// Whether it was drawn when last looked at.
+  bool shown = true;
+
+  /// Its entity's [Lod3DComponent] when last looked at.
+  Lod3DComponent? lodSettings;
+
+  /// What it is to HLOD as last worked out, and for which of its instances'
+  /// places and materials.
+  HlodMember? member;
+  double memberCell = 0;
+  int memberStamp = 0;
+  final List<GpuMaterial> memberLooks = [];
+
+  /// Its instances' places and tints, as a number that changes with them.
+  int get stamp {
+    var sum = 0;
+    for (final i in drawn) {
+      sum = (sum * 31 + i.boundsRevision * 7 + (i.tint ?? -1)) & 0x3fffffff;
+    }
+    return sum;
+  }
+
+  /// Whether [member] is still what it is, for cells of [cellSize].
+  bool isMember(double cellSize) {
+    if (member == null || memberCell != cellSize || memberStamp != stamp) {
+      return false;
+    }
+    var k = 0;
+    for (final i in drawn) {
+      if (k >= memberLooks.length || !identical(memberLooks[k++], i.material)) {
+        return false;
+      }
+    }
+    return k == memberLooks.length;
+  }
+
+  /// The world's origin moved: what it is to HLOD, in true coordinates, did
+  /// not change with its instances' places. ([was]: their stamp before.)
+  void keepMember() {
+    if (member != null && stays) memberStamp = stamp;
+  }
 
   /// Its model's (or shape's) levels of detail and culling: its instances
   /// are one group to the renderer.
@@ -1991,6 +2501,12 @@ final class _Proxy extends _Follower {
 
   final ModelComponent component;
 
+  @override
+  Component get part => component;
+
+  @override
+  Iterable<MeshInstance> get drawn => instances;
+
   /// The path it was built for; a change means a rebuild.
   final String path;
 
@@ -2012,6 +2528,9 @@ final class _Proxy extends _Follower {
 
   /// The entity's transform when last followed; zero forces the first.
   final Matrix4 world = Matrix4.zero();
+
+  /// Whether it has been followed.
+  bool get placed => world.storage[15] != 0;
   final List<MeshInstance> instances = [];
 
   /// The material files last swapped in (empty while it draws its own),
@@ -2032,16 +2551,38 @@ final class _Proxy extends _Follower {
 
 /// What a [RenderProvider] drew for one component.
 final class _ProviderProxy extends _Follower {
-  _ProviderProxy(super.transform, this.component, this.provider, this.revision);
+  _ProviderProxy(super.transform, this.component, this.provider);
 
   final Component component;
   final RenderProvider<Component> provider;
 
+  @override
+  Component get part => component;
+
+  @override
+  Iterable<MeshInstance> get drawn => instances;
+
   /// [provider]'s revision of [component] when it was built.
-  final Object? revision;
+  Object? revision;
 
   /// The entity's transform when last followed; zero forces the first.
   final Matrix4 world = Matrix4.zero();
+
+  /// Whether it has been followed since it was built.
+  bool get placed => world.storage[15] != 0;
+
+  /// Nothing is drawn for it yet.
+  void empty() {
+    world.setZero();
+    instances.clear();
+    locals.clear();
+    meshLods.clear();
+    batches.clear();
+    batchLocals.clear();
+    _batchWorlds.clear();
+    modelsAsked.clear();
+    materialsAsked.clear();
+  }
 
   final List<MeshInstance> instances = [];
 
@@ -2095,6 +2636,15 @@ final class _ShapeProxy extends _Follower {
 
   final Primitive3DComponent shape;
 
+  @override
+  Component get part => shape;
+
+  @override
+  Iterable<MeshInstance> get drawn => switch (instance) {
+    final i? => [i],
+    null => const [],
+  };
+
   /// Its instance, once it has a mesh.
   MeshInstance? instance;
 
@@ -2104,17 +2654,33 @@ final class _ShapeProxy extends _Follower {
   /// Its entity's [MaterialOverrides3DComponent] as last drawn; 0 for none.
   int overridesKey = 0;
 
+  /// [Graphics3DShapes.revision] when it was last looked at.
+  int revision = -1;
+
   // What its mesh and material were made from.
   final ShapeValues sizes = ShapeValues();
   final ShapeValues look = ShapeValues();
-  bool metres = false;
+  ShapeLayout3D layout = ShapeLayout3D.natural;
   double sx = 0, sy = 0, sz = 0;
 
-  /// Frames it has stayed as it is: put, sized and coloured.
-  int still = 0;
+  /// How big its mesh is drawn: its size, for a mesh it shares with shapes
+  /// of others; else 1.
+  final Vector3 size = Vector3(1, 1, 1);
 
-  /// The batch it is drawn in; null while it draws on its own.
+  /// Where its entity is, for an occluder box of its own; null without.
+  Matrix4? pose;
+
+  /// Frames it has stayed as it is: put, sized and coloured.
+  int rested = 0;
+
+  /// Whether its place, mesh or material changed since the batches last
+  /// looked at it.
+  bool altered = true;
+
+  /// The batch it belongs to, and whether that batch's mesh draws it (it
+  /// draws itself until the mesh is made).
   _BatchCell? batch;
+  bool batched = false;
 }
 
 /// Where a batch is: its material, whether it casts shadows, its square.
@@ -2125,9 +2691,19 @@ typedef _CellKey = (GpuMaterial, bool, int, int);
 final class _BatchCell {
   _BatchCell(this.key);
 
-  final _CellKey key;
+  _CellKey key;
+
+  /// Every shape of it.
   final Set<_ShapeProxy> shapes = {};
-  bool dirty = true;
+
+  /// Where each shape's indices are in the mesh (those in it): from, count.
+  final Map<_ShapeProxy, (int, int)> spans = {};
+
+  /// Whether shapes joined since the mesh was made, and the frame one last
+  /// did; whether shapes in it left.
+  bool grown = false;
+  int grownAt = 0;
+  bool cut = false;
 
   /// The merged mesh's instance; null until it is made (or for none).
   MeshInstance? instance;
@@ -2136,19 +2712,40 @@ final class _BatchCell {
 /// Merges still shapes into batches ([Graphics3DSceneRenderer.staticBatching]):
 /// each frame after the shapes follow their entities, shapes still long
 /// enough join the batch of their material and square, shapes that moved
-/// (or changed) leave theirs, batches that changed are made again, and the
-/// shapes in a batch are hidden (the batch draws them).
+/// (or changed) leave theirs, and the shapes in a batch's mesh are hidden
+/// (the mesh draws them).
+///
+/// A shape leaving takes its triangles out of the mesh at once: the mesh's
+/// indices are written again, its vertices kept. A shape joining draws
+/// itself until the mesh is made again, which waits until nothing has
+/// joined for a while, and a frame makes only so much: things put down one
+/// after another don't have it made each time.
 final class _StaticBatcher {
   final Map<_CellKey, _BatchCell> cells = {};
 
+  /// Those whose shapes and mesh differ.
+  final Set<_BatchCell> _due = {};
+
+  /// Frames a mesh waits, once made, after a shape joined.
+  static const int _settleFrames = 30;
+
+  /// Vertices merged a frame, about.
+  static const int _verticesPerFrame = 24000;
+
+  /// Whether it was on last frame, and with squares of which side.
+  double _size = 0;
+
   /// Bumped whenever a batch is made, changed or let go: what HLOD watches.
   int version = 0;
+
+  /// How many shapes the meshes draw.
   int members = 0;
 
   /// White materials, one for each kind of untextured surface: shapes that
   /// differ only in colour share one in a batch, their colours in its
   /// vertices.
   final Map<Object, GpuMaterial> _white = {};
+  final Set<GpuMaterial> _whites = Set.identity();
 
   /// What [material] is batched under: a shared white one when it has no
   /// texture (its colour then goes in the vertices), else itself.
@@ -2173,7 +2770,9 @@ final class _StaticBatcher {
       d.unlit,
       d.uvMode,
     );
-    return _white[key] ??= r.renderer.uploader.material(
+    final known = _white[key];
+    if (known != null) return known;
+    final made = _white[key] = r.renderer.uploader.material(
       Material3DData(
         name: 'batch',
         metallic: d.metallic,
@@ -2187,105 +2786,153 @@ final class _StaticBatcher {
         uvMode: d.uvMode,
       ),
     );
+    _whites.add(made);
+    return made;
   }
 
-  /// The world moved back by [by]: each batch's instance with it, filed
+  /// The world moved back by [by], and each batch's instance with it: filed
   /// under its square ([size] metres) now — when [by] is whole squares;
-  /// otherwise each is made again as its shapes are filed anew.
-  void shiftOrigin(Vector3 by, double size, void Function(MeshInstance) move) {
+  /// otherwise its shapes are filed anew.
+  void shiftOrigin(Vector3 by, double size) {
     final dx = by.x / size, dz = by.z / size;
-    final whole = dx == dx.roundToDouble() && dz == dz.roundToDouble();
-    final moved = <_CellKey, _BatchCell>{};
-    for (final cell in cells.values) {
-      final i = cell.instance;
-      if (i != null) move(i);
-      if (!whole) {
-        cell.dirty = true;
-        moved[cell.key] = cell;
-        continue;
-      }
-      final (material, shadows, cx, cz) = cell.key;
-      final next = _BatchCell((material, shadows, cx - dx.round(), cz - dz.round()))
-        ..dirty = cell.dirty
-        ..instance = cell.instance;
-      for (final p in cell.shapes) {
-        next.shapes.add(p);
-        p.batch = next;
-      }
-      moved[next.key] = next;
+    if (dx != dx.roundToDouble() || dz != dz.roundToDouble()) {
+      _size = 0;
+      return;
     }
-    cells
-      ..clear()
-      ..addAll(moved);
+    final moved = cells.values.toList();
+    cells.clear();
+    for (final cell in moved) {
+      final (material, shadows, cx, cz) = cell.key;
+      cell.key = (material, shadows, cx - dx.round(), cz - dz.round());
+      cells[cell.key] = cell;
+    }
   }
 
   void update(Graphics3DSceneRenderer r) {
     if (!r.staticBatching) {
       if (cells.isNotEmpty) clear(r);
+      _size = 0;
       return;
     }
     final size = r.staticBatchCell <= 0 ? 16.0 : r.staticBatchCell;
-    final centre = Vector3.zero();
-    for (final p in r._shapeProxies) {
-      final i = p.instance;
-      _CellKey? key;
-      if (i != null &&
-          p.still >= r.staticBatchFrames &&
-          i.visible &&
-          !i.shadowOnly &&
-          i.layer == MeshLayer.world &&
-          i.primitive.data != null &&
-          i.material.data.alphaMode != AlphaMode.blend &&
-          // a shape told how to block (or not to) keeps its own occluder
-          (p.entity?.getComponent<Occluder3DComponent>()?.mode ?? OccluderMode.auto) == OccluderMode.auto) {
-        i.bounds.centerInto(centre);
-        key = (_shared(i.material, r), i.castShadows, (centre.x / size).floor(), (centre.z / size).floor());
-      }
-      final was = p.batch;
-      if (was != null && (key == null || was.key != key)) {
-        was
-          ..shapes.remove(p)
-          ..dirty = true;
-        p.batch = null;
-      }
-      if (key != null && p.batch == null) {
-        final cell = cells.putIfAbsent(key, () => _BatchCell(key!));
-        cell
-          ..shapes.add(p)
-          ..dirty = true;
-        p.batch = cell;
-      }
+    // Just turned on, or its squares are others: everything is filed.
+    final whole = size != _size;
+    _size = size;
+    r._shaped.each(whole || r._watchAll, (p) => _file(p, r, size));
+    if (_due.isNotEmpty) _makeDue(r);
+  }
+
+  final Vector3 _centre = Vector3.zero();
+
+  /// Puts [p], just followed, in the batch it belongs in now, if any.
+  void _file(_ShapeProxy p, Graphics3DSceneRenderer r, double size) {
+    final i = p.instance;
+    _CellKey? key;
+    if (i != null &&
+        (p.stays || p.rested >= r.staticBatchFrames) &&
+        p.shown &&
+        !i.shadowOnly &&
+        i.layer == MeshLayer.world &&
+        i.primitive.data != null &&
+        i.material.data.alphaMode != AlphaMode.blend &&
+        // a shape told how to block (or not to) keeps its own occluder
+        (p.entity?.getComponent<Occluder3DComponent>()?.mode ?? OccluderMode.auto) == OccluderMode.auto) {
+      i.bounds.centerInto(_centre);
+      key = (_shared(i.material, r), i.castShadows, (_centre.x / size).floor(), (_centre.z / size).floor());
     }
-    members = 0;
-    final empty = <_CellKey>[];
-    for (final cell in cells.values) {
+    final was = p.batch;
+    if (was != null && (p.altered || key == null || was.key != key)) leave(p);
+    p.altered = false;
+    if (key != null && p.batch == null) {
+      final cell = cells.putIfAbsent(key, () => _BatchCell(key!));
+      cell
+        ..shapes.add(p)
+        ..grown = true
+        ..grownAt = r._lodTick;
+      p.batch = cell;
+      _due.add(cell);
+    }
+    if (p.batched) _hide(p);
+  }
+
+  /// The mesh draws [p]; it still blocks with its own shape (a wall's
+  /// twelve triangles, not the batch's many).
+  void _hide(_ShapeProxy p) => p.instance
+    ?..visible = false
+    ..occludesWhileHidden = true;
+
+  /// [p] draws itself, or nothing any more.
+  void leave(_ShapeProxy p) {
+    final cell = p.batch;
+    if (cell == null) return;
+    p.batch = null;
+    cell.shapes.remove(p);
+    if (p.batched) {
+      p.batched = false;
+      members--;
+      cell
+        ..spans.remove(p)
+        ..cut = true;
+    }
+    _due.add(cell);
+  }
+
+  void _makeDue(Graphics3DSceneRenderer r) {
+    var budget = _verticesPerFrame;
+    for (final cell in _due.toList()) {
       if (cell.shapes.isEmpty) {
-        empty.add(cell.key);
+        _due.remove(cell);
+        if (identical(cells[cell.key], cell)) cells.remove(cell.key);
+        final i = cell.instance;
+        if (i != null) r.scene.stills.remove(i);
+        cell.instance = null;
+        version++;
         continue;
       }
-      if (cell.dirty) _make(cell, r);
-      members += cell.shapes.length;
-      // the batch draws them; each still blocks with its own shape (a
-      // wall's twelve triangles, not the batch's many)
-      for (final p in cell.shapes) {
-        p.instance
-          ?..visible = false
-          ..occludesWhileHidden = true;
+      final waits =
+          cell.instance != null && r._lodTick - cell.grownAt < _settleFrames;
+      if (cell.grown && !waits && budget > 0) {
+        budget -= _make(cell, r);
+      } else if (cell.cut) {
+        _cut(cell, r);
       }
+      if (!cell.grown) _due.remove(cell);
     }
-    for (final key in empty) {
-      final cell = cells.remove(key)!;
-      version++;
-      final i = cell.instance;
-      if (i != null) r.scene.instances.remove(i);
+  }
+
+  /// [cell]'s mesh without the shapes that left it: the same vertices.
+  void _cut(_BatchCell cell, Graphics3DSceneRenderer r) {
+    cell.cut = false;
+    version++;
+    final instance = cell.instance!;
+    final old = instance.primitive.data!.indices;
+    var count = 0;
+    for (final (_, n) in cell.spans.values) {
+      count += n;
     }
+    final indices = Uint32List(count);
+    var to = 0;
+    for (final p in cell.spans.keys.toList()) {
+      final (from, n) = cell.spans[p]!;
+      indices.setRange(to, to + n, old, from);
+      cell.spans[p] = (to, n);
+      to += n;
+    }
+    instance
+      ..visible = count > 0
+      ..primitive = r.renderer.uploader.withIndices(instance.primitive, indices);
+    r.scene.stills.changed(instance);
   }
 
   /// [cell]'s shapes as one mesh, in world space: positions, normals and
   /// tangents turned by each one's transform (a mirrored one's triangles
-  /// turned round), its texture coordinates and colours as they were.
-  void _make(_BatchCell cell, Graphics3DSceneRenderer r) {
-    cell.dirty = false;
+  /// turned round), its texture coordinates and colours as they were. How
+  /// many vertices that was.
+  int _make(_BatchCell cell, Graphics3DSceneRenderer r) {
+    cell
+      ..grown = false
+      ..cut = false
+      ..spans.clear();
     version++;
     var vertexCount = 0, indexCount = 0;
     var tangents = true;
@@ -2297,7 +2944,7 @@ final class _StaticBatcher {
     }
     final vertices = Float32List(vertexCount * kVertexFloats);
     final indices = Uint32List(indexCount);
-    final tinted = _white.containsValue(cell.key.$1);
+    final tinted = _whites.contains(cell.key.$1);
     final bounds = Aabb3()..setEmpty();
     var vo = 0, io = 0;
     final m = Matrix4.zero(), n = Matrix4.zero();
@@ -2313,7 +2960,14 @@ final class _StaticBatcher {
       final mirrored = m.determinant() < 0;
       final base = vo;
       // its colour, when the batch draws it with a shared white material
-      final tint = tinted ? instance.material.data.baseColor : (1.0, 1.0, 1.0, 1.0);
+      final own = tinted ? instance.material.data.baseColor : (1.0, 1.0, 1.0, 1.0);
+      final (tr, tg, tb) = _linearTint(instance);
+      final tint = (own.$1 * tr, own.$2 * tg, own.$3 * tb, own.$4);
+      // its texture coordinates, when they are worked out as it is drawn
+      final metres = instance.uvInMetres;
+      final lx = metres ? math.sqrt(ms[0] * ms[0] + ms[1] * ms[1] + ms[2] * ms[2]) : 1.0;
+      final ly = metres ? math.sqrt(ms[4] * ms[4] + ms[5] * ms[5] + ms[6] * ms[6]) : 1.0;
+      final lz = metres ? math.sqrt(ms[8] * ms[8] + ms[9] * ms[9] + ms[10] * ms[10]) : 1.0;
       final src = d.vertices;
       for (var v = 0; v < d.vertexCount; v++) {
         final si = v * kVertexFloats, di = vo * kVertexFloats;
@@ -2355,9 +3009,20 @@ final class _StaticBatcher {
           ..[di + 7] = by
           ..[di + 8] = bz
           ..[di + 9] = mirrored ? -src[si + 9] : src[si + 9];
+        var u = src[si + 10], w = src[si + 11];
+        if (metres) {
+          // as instance.glsl's instance_uv
+          if (ny.abs() >= 0.9) {
+            u = ny < 0 ? x * lx : -x * lx;
+            w = -z * lz;
+          } else {
+            u = z * lz * nx - x * lx * nz;
+            w = y * ly;
+          }
+        }
         vertices
-          ..[di + 10] = src[si + 10]
-          ..[di + 11] = src[si + 11]
+          ..[di + 10] = u
+          ..[di + 11] = w
           ..[di + 12] = src[si + 12] * tint.$1
           ..[di + 13] = src[si + 13] * tint.$2
           ..[di + 14] = src[si + 14] * tint.$3
@@ -2365,6 +3030,7 @@ final class _StaticBatcher {
         vo++;
       }
       final idx = d.indices;
+      final from = io;
       for (var t = 0; t + 2 < idx.length; t += 3) {
         indices[io] = base + idx[t];
         // a mirror turns the winding round: turn it back
@@ -2372,6 +3038,12 @@ final class _StaticBatcher {
         indices[io + 2] = base + (mirrored ? idx[t + 1] : idx[t + 2]);
         io += 3;
       }
+      cell.spans[p] = (from, io - from);
+      if (!p.batched) {
+        p.batched = true;
+        members++;
+      }
+      _hide(p);
     }
     final primitive = r.renderer.uploader.uploadPrimitive(
       PrimitiveData(
@@ -2383,45 +3055,37 @@ final class _StaticBatcher {
       ),
     );
     final (material, shadows, _, _) = cell.key;
-    var instance = cell.instance;
-    if (instance == null) {
-      instance = cell.instance = MeshInstance(primitive, material, Matrix4.identity())..lod = LodGroup();
-      r.scene.instances.add(instance);
-    } else {
-      instance.primitive = primitive;
-    }
+    final instance = cell.instance ??= MeshInstance(primitive, material, Matrix4.identity())..lod = LodGroup();
     // its shapes block each with its own: none here
     instance
+      ..primitive = primitive
+      ..visible = true
       ..castShadows = shadows
       ..occluder = null
+      // the vertices are where the world is now, whatever it moved since
+      ..world.setIdentity()
       ..markMoved();
-  }
-
-  /// After the scene was built again: the batches back in it, without the
-  /// shapes that went.
-  void afterRebuild(Graphics3DSceneRenderer r) {
-    final alive = r._shapeProxies.toSet();
-    for (final cell in cells.values) {
-      final gone = cell.shapes.where((p) => !alive.contains(p)).toList();
-      if (gone.isNotEmpty) {
-        cell.shapes.removeAll(gone);
-        cell.dirty = true;
-      }
-      final i = cell.instance;
-      if (i != null && !r.scene.instances.contains(i)) r.scene.instances.add(i);
-    }
+    r.scene.stills.add(instance);
+    return vertexCount;
   }
 
   /// Every batch gone: each shape draws on its own again.
   void clear(Graphics3DSceneRenderer r) {
     for (final cell in cells.values) {
       for (final p in cell.shapes) {
-        p.batch = null;
+        p
+          ..batch = null
+          ..batched = false;
+        p.instance
+          ?..visible = p.shown
+          ..occludesWhileHidden = false;
       }
       final i = cell.instance;
-      if (i != null) r.scene.instances.remove(i);
+      if (i != null) r.scene.stills.remove(i);
     }
+    version++;
     cells.clear();
+    _due.clear();
     members = 0;
   }
 }

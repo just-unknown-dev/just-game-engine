@@ -63,28 +63,88 @@ void main() {
     for (var i = 0; i < 5; i++) {
       add('crate $i', Cube3DComponent(), at: Vector3(i * 2.0, 0, 0));
     }
-    add('other', Cube3DComponent(width: 3));
+    // Another size or colour changes nothing about that.
+    add('other', Cube3DComponent(width: 3, color: const ui.Color(0xFF102030)));
+    add('stairs', Stairs3DComponent());
+    add('more stairs', Stairs3DComponent(width: 3));
     final renderer = service.sceneRenderer..update(view);
     final instances = renderer.debugShapeInstances.cast<MeshInstance>();
-    expect(instances.take(5).map((i) => i.primitive).toSet(), hasLength(1));
-    expect(instances.take(5).map((i) => i.material).toSet(), hasLength(1));
-    expect(instances.last.primitive, isNot(same(instances.first.primitive)));
-    expect(instances.last.material, same(instances.first.material), reason: 'the same look');
-    expect(renderer.shapes.counts.$1, 2);
+    expect(instances.take(6).map((i) => i.primitive).toSet(), hasLength(1));
+    expect(instances.map((i) => i.material).toSet(), hasLength(1));
+    expect(instances[5].tint, 0x102030);
+    expect(instances[5].bounds.max.x, 1.5);
+    expect(renderer.shapes.counts.$1, 3, reason: 'stairs of each size have their own');
+  });
+
+  test('sizes, colours and a texture by the metre need no mesh of their own: what is drawn is the same', () {
+    final shapes = service.sceneRenderer.shapes;
+    for (final (shape, scale) in <(Primitive3DComponent, Vector3)>[
+      (Cube3DComponent(width: 2, height: 3, depth: 0.5), Vector3(1, 1, 1)),
+      (Cube3DComponent(width: 2, height: 3, depth: 0.5, texture: gridPath, tileInMetres: true), Vector3(2, -1, 3)),
+      (Plane3DComponent(width: 4, depth: 7), Vector3(1, 1, 1)),
+      (Plane3DComponent(width: 4, depth: 7, texture: gridPath, tileInMetres: true), Vector3(0.5, 1, 2)),
+      (Sphere3DComponent(radius: 2.5), Vector3(1, 1, 1)),
+      (Sphere3DComponent(radius: 0.5, segments: 9, rings: 5, smooth: false), Vector3(1, 1, 1)),
+      (Cylinder3DComponent(radius: 0.3, height: 4), Vector3(1, 1, 1)),
+      (Cylinder3DComponent(radius: 3, height: 0.2, segments: 7, smooth: false), Vector3(1, 1, 1)),
+      (Cone3DComponent(radius: 0.4, height: 5), Vector3(1, 1, 1)),
+      (Cone3DComponent(radius: 4, height: 1, segments: 6, smooth: false), Vector3(1, 1, 1)),
+    ]) {
+      final size = Vector3.zero();
+      final shared = shapes.sharedMeshFor(shape, size)!.data!;
+      final own = shapes.meshFor(shape, scale)!.data!;
+      final metres = shapes.layoutOf(shape) == ShapeLayout3D.metres;
+      expect(metres, shape.tileInMetres);
+      final name = '${shape.shapeKey}';
+      expect(shared.indices, own.indices, reason: name);
+      for (var v = 0; v < own.vertexCount; v++) {
+        final o = v * 16;
+        final a = shared.vertices, b = own.vertices;
+        void same(double x, double y, String what) => expect(x, closeTo(y, 1e-4), reason: '$name vertex $v $what');
+        same(a[o] * size.x, b[o], 'x');
+        same(a[o + 1] * size.y, b[o + 1], 'y');
+        same(a[o + 2] * size.z, b[o + 2], 'z');
+        // normals by the inverse transpose, as the GPU turns them
+        final n = Vector3(a[o + 3] / size.x, a[o + 4] / size.y, a[o + 5] / size.z)..normalize();
+        same(n.x, b[o + 3], 'normal x');
+        same(n.y, b[o + 4], 'normal y');
+        same(n.z, b[o + 5], 'normal z');
+        if (!metres) {
+          same(a[o + 10], b[o + 10], 'u');
+          same(a[o + 11], b[o + 11], 'v');
+        }
+      }
+    }
+    // What has no one mesh for every size.
+    for (final shape in [Capsule3DComponent(), Torus3DComponent(), Ramp3DComponent(), Stairs3DComponent()]) {
+      expect(shapes.sharedMeshFor(shape, Vector3.zero()), isNull);
+    }
+    expect(shapes.sharedMeshFor(_OddCube(), Vector3.zero()), isNull, reason: "a game's own shape builds its own");
   });
 
   test('a change of size swaps the mesh, a change of look the material', () {
     final cube = Cube3DComponent();
     add('box', cube);
     final renderer = service.sceneRenderer..update(view);
-    final instance = renderer.debugShapeInstances.single!;
-    final mesh = instance.primitive, look = instance.material;
+    final stairs = Stairs3DComponent();
+    add('stairs', stairs);
+    renderer.update(view);
+    final [instance!, steps!] = renderer.debugShapeInstances;
+    final mesh = instance.primitive, look = instance.material, first = steps.primitive;
 
     cube.height = 4;
+    stairs.height = 4;
     renderer.update(view);
-    expect(instance.primitive, isNot(same(mesh)));
-    expect(instance.bounds.max.y, 2, reason: 'bounds follow the new mesh');
+    expect(instance.primitive, same(mesh), reason: 'one mesh for every size');
+    expect(instance.bounds.max.y, 2, reason: 'bounds follow the new size');
     expect(instance.material, same(look));
+    expect(steps.primitive, isNot(same(first)));
+    expect(steps.bounds.max.y, 2);
+
+    cube.color = const ui.Color(0xFF00FF00);
+    renderer.update(view);
+    expect(instance.material, same(look), reason: 'its colour is a tint');
+    expect(instance.tint, 0x00FF00);
 
     cube
       ..color = const ui.Color(0xFFFF0000)
@@ -92,6 +152,7 @@ void main() {
     renderer.update(view);
     expect(instance.material, isNot(same(look)));
     expect(instance.material.data.baseColor, (1.0, 0.0, 0.0, 0.5));
+    expect(instance.tint, isNull, reason: 'its colour is in its material');
     expect(instance.material.data.alphaMode, AlphaMode.blend);
 
     cube
@@ -139,7 +200,16 @@ void main() {
     b.getComponent<TransformComponent>()!.scale = Vector3(3, 1, 1);
     renderer.update(view);
     expect(first.primitive, same(plainMesh));
-    expect(second.primitive, isNot(same(tiledMesh)));
+    expect(second.primitive, same(tiledMesh));
+    expect((first.uvInMetres, second.uvInMetres), (false, true), reason: 'laid out as it is drawn');
+    // One that can't be is made for its scale.
+    final ramp = add('ramp', Ramp3DComponent(texture: gridPath, tileInMetres: true));
+    renderer.update(view);
+    final third = renderer.debugShapeInstances.last!;
+    final rampMesh = third.primitive;
+    ramp.getComponent<TransformComponent>()!.scale = Vector3(3, 1, 1);
+    renderer.update(view);
+    expect(third.primitive, isNot(same(rampMesh)));
   });
 
   test('an outline of fewer than three points draws nothing, until it has three', () {
@@ -176,4 +246,10 @@ void main() {
     final renderer = service.sceneRenderer..update(view);
     expect(renderer.debugShapeInstances.whereType<MeshInstance>(), hasLength(3));
   });
+}
+
+/// A box a game shapes its own way.
+class _OddCube extends Cube3DComponent {
+  @override
+  Shape3DMesh buildMesh([Shape3DUv uv = Shape3DUv.natural]) => Sphere3DComponent().buildMesh(uv);
 }

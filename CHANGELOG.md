@@ -9,13 +9,27 @@ All notable changes to the Just Game Engine will be documented in this file.
 - The floating origin no longer moves a 2-D scene in a game with 3-D graphics started: the engine's `FloatingOriginSystem` followed the camera whenever 3-D graphics ran, so a 2-D level loaded alongside them shifted by thousands of pixels once its camera passed x 2000, while its level bounds and parallax stayed where they were. It now follows the camera only outside a scene whose file says `"mode": "2d"`.
 - `shaders/material_2d_normals.frag` no longer returns early from `main()`, which Flutter 3.50 warns can fail to compile on Windows.
 
+- A static batch made again after the floating origin moved is drawn where its shapes are.
+- HLOD stand-ins no longer wanted are not drawn over the things they stood for.
+
 ### Added
 
+- `Static3DComponent`: says its entity stays where it is and as it is (a building, a tree, a stretch of road). The 3-D scene then looks at it when it comes and not again, so ten thousand of them cost a frame next to nothing; changed all the same, it is drawn as it was until `touch()`. Adding, removing or replacing components, switching it on or off and destroying it need no call. Under 3D in the editor, which goes on showing every change as it is made.
 - 3-D graphics on the web, drawn with WebGL 2 (with the next just_graphics_engine): until now `Graphics3D` showed a note there. Nothing to turn on. Verified in Chrome on Windows.
 - 3-D physics on the web (with the next just_physics_engine and just_jolt): `Physics3D` runs Jolt there as WebAssembly, with every component, event and query it has natively. The browser downloads it (406 KB gzipped) while the engine initializes, and only for a game with a `Physics3D`. Until now `initialize()` failed there. `Physics3D.isSupported` is now true on the web, so a game that left 3-D physics out by asking it gets it. Verified in Chrome on Windows.
 - 3-D on Android devices without Vulkan, drawn with OpenGL ES 3 (with the next just_graphics_engine): until now `Graphics3D` turned 3-D off there. Verified on an emulator, not yet on a phone. Devices with only OpenGL ES 2, and MediaTek MT6762 and MT6765 devices on Android 10 or older, still run without the 3-D view.
 - `World.sceneMode`: how the scene in a world was authored, from the `mode` of the first scene file loaded into it since it was last cleared (`SceneLoader.load`); null for a world built in code or a file with no mode.
 - `TilesetData.smooth`: a tileset whose tiles are sampled smoothly when drawn bigger or smaller than they are, for painted (HD) tiles; saved as `"smooth": true`. Off (the default), tiles are drawn pixel by pixel as before, which keeps pixel art crisp.
+
+### Performance
+
+- 3-D boxes, planes, spheres, cylinders and cones of every size draw one mesh each, and those that differ only in colour one material: a street of buildings of every size and colour is one draw, not one each. A box or a plane textured by the metre too. `Graphics3DShapes` has `sharedMeshFor`, `tintedFor`, `layoutOf` and `dataFor` beside `meshFor` and `materialFor`, which are as they were. An instance's `primitive` is then a unit mesh, its size in its `world`, and its colour its `tint`.
+- 3-D physics: a static or sleeping body whose entity has a `Static3DComponent` costs a step nothing, and a body that comes or goes no longer has every other one looked over.
+- A change to a 3-D world (something spawned, picked up or destroyed) looks over only the archetypes that changed, not every model and shape.
+- Static batching: a shape that leaves a batch only has its triangles taken out of it, one that joins waits for others before the batch is made again, and a frame merges only so much. Entities with a `Static3DComponent` join at once.
+- HLOD works out what a thing is to it once, not again each time the level's structure changes.
+- Streaming's `loadAround(fast: true)` (a loading screen) reads 24 files at a time, not `maxLoading`: a big level stands in a fraction of the time.
+- `Decals3D` goes through the scene only while some decal rides on something that moves.
 
 ## [2.2.0] - 2026-12-11
 

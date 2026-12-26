@@ -22,6 +22,7 @@ export 'root_motion_movers.dart';
 export 'system_priorities.dart';
 export 'transform/transform_component.dart';
 export 'transform/euler_rotation.dart';
+export 'transform/static_3d_component.dart' hide StaticTouches;
 export 'transform/parent_component.dart';
 export 'transform/children_component.dart';
 export 'transform/transform_hierarchy.dart';

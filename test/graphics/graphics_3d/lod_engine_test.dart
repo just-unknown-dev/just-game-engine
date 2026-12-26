@@ -70,8 +70,9 @@ void main() {
       }
       expect(renderer.staticBatches, 2, reason: 'one a kind of surface');
       expect(renderer.staticBatchedShapes, 8);
-      final merged = renderer.scene.instances.where((i) => i.visible).toList();
+      final merged = renderer.scene.stills.where((i) => i.visible).toList();
       expect(merged, hasLength(2));
+      expect(renderer.scene.instances.where((i) => i.visible), isEmpty);
       expect(merged.map((i) => i.primitive.indexCount).toSet(), {7 * 36, 36});
       final big = merged.firstWhere((i) => i.primitive.indexCount == 7 * 36).primitive.data!;
       final colours = <String>{
@@ -91,7 +92,7 @@ void main() {
       expect(renderer.staticBatchedShapes, 7);
       expect(instanceOf(cubes[2]).visible, isTrue);
       expect(
-        renderer.scene.instances.where((i) => i.visible && i.primitive.indexCount == 6 * 36),
+        renderer.scene.stills.where((i) => i.visible && i.primitive.indexCount == 6 * 36),
         hasLength(1),
       );
 
@@ -118,7 +119,7 @@ void main() {
       for (var f = 0; f <= renderer.staticBatchFrames; f++) {
         renderer.update(view);
       }
-      final merged = renderer.scene.instances.singleWhere((i) => i.visible);
+      final merged = renderer.scene.stills.singleWhere((i) => i.visible);
       expect(merged.bounds.min.x, closeTo(3.5, 1e-5));
       expect(merged.bounds.max.x, closeTo(5.5, 1e-5));
       final data = merged.primitive.data!;

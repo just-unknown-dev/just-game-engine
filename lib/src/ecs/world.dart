@@ -25,6 +25,7 @@ import 'floating_origin.dart';
 import 'system_priorities.dart';
 import 'transform/children_component.dart';
 import 'transform/parent_component.dart';
+import 'transform/static_3d_component.dart';
 import 'transform/transform_component.dart';
 import 'transform/transform_hierarchy.dart';
 
@@ -254,6 +255,10 @@ class World {
   /// `ChildrenComponent`'s `childIds` reordered in place.
   void markStructureChanged() => _structureVersion++;
 
+  /// The static entities that were touched ([Static3DComponent.touch]).
+  @internal
+  final StaticTouches staticTouches = StaticTouches();
+
   int _updateCount = 0;
 
   /// How many times [update] has run. A renderer drawing between fixed
@@ -303,6 +308,7 @@ class World {
   /// and their versions move on, with [structureVersion].
   void _touch(Archetype archetype) {
     _structureVersion++;
+    archetype._version++;
     for (final entry in archetype._queries) {
       entry.entities = null;
       entry.version = ++_versionClock;
@@ -416,6 +422,7 @@ class World {
   void _attached(Entity entity, Component component) {
     if (component is TagComponent) _tagIndex.attach(entity, component);
     if (component is TransformComponent) component.bindWorld(this);
+    if (component is Static3DComponent) component.bindEntity(this, entity);
     if (component is ParentComponent) {
       component.bindRelink(
         (from, to) => _relinkChild(entity, from, to),
@@ -431,6 +438,7 @@ class World {
   void _detached(Entity entity, Component component, {Component? replacedBy}) {
     if (component is TagComponent) _tagIndex.detach(entity, component);
     if (component is TransformComponent) component.bindWorld(null);
+    if (component is Static3DComponent) component.bindEntity(null, null);
     if (component is ParentComponent) {
       component.bindRelink(null);
       // A new link to the same parent keeps the child's place in its list.
@@ -852,6 +860,7 @@ class World {
     _queryCache.clear();
     _queryEntries.clear();
     _tagIndex.clear();
+    staticTouches.clear();
 
     for (var i = 0; i < gone.length; i++) {
       for (final component in parts[i]) {
@@ -861,6 +870,7 @@ class World {
         // No longer this world's to keep in step.
         if (component is ParentComponent) component.bindRelink(null);
         if (component is TransformComponent) component.bindWorld(null);
+        if (component is Static3DComponent) component.bindEntity(null, null);
         final id = gone[i].id;
         failures.run(() => component.onDetach(id));
       }

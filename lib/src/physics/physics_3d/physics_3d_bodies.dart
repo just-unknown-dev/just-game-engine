@@ -6,6 +6,7 @@ import 'package:just_physics_engine/physics_3d.dart';
 import 'package:meta/meta.dart' show internal;
 
 import '../../ecs/ecs.dart';
+import '../../ecs/transform/static_3d_component.dart' show StaticTouches;
 import '../../foundation/solid_shape.dart';
 import '../body_rebuild.dart';
 import 'collider_3d_shapes.dart';
@@ -23,6 +24,11 @@ import 'physics_3d_components.dart';
 /// [readBack] writes the moved bodies' poses back into their
 /// [TransformComponent]s, after `capturePrevious()` so the renderer
 /// interpolates between steps.
+///
+/// A static body whose entity has a [Static3DComponent] is brought up to
+/// date once and then left alone, until its components change or it is
+/// touched ([Static3DComponent.touch]): a level's thousands of buildings
+/// cost a step nothing here.
 @internal
 final class Physics3DBodies {
   /// Bodies in the world [physics] gives (made the first time it is asked
@@ -48,6 +54,19 @@ final class Physics3DBodies {
   onBodyGone;
 
   final Map<Entity, _BodyLink> _bodies = {};
+
+  /// The entities by archetype, as last gone through.
+  final Map<Archetype, _BodySegment> _segments = {};
+  int _pass = 0;
+
+  /// Those to look at before every step: all but the ones that stay.
+  final List<_BodyLink> _followed = [];
+
+  /// Whether some of [_followed] stay now.
+  bool _settled = false;
+
+  /// How far the world's touched entities were read.
+  int _touchesRead = 0;
   final Map<int, _BodyLink> _linkByBody = {};
   final Body3DPoses _moved = Body3DPoses();
   final Quaternion _q = Quaternion.identity();
@@ -63,34 +82,98 @@ final class Physics3DBodies {
   /// Whether [entity]'s rigid body is a sensor.
   bool isSensor(Entity entity) => _bodies[entity]?.rigid?.isSensor ?? false;
 
+  /// How many bodies are looked at before every step (tests).
+  int get followed => _followed.length;
+
   /// Brings the links up to date with [world] at structure [version]: new
   /// colliders are linked, and the bodies of entities destroyed or without
-  /// their collider go.
+  /// their collider go. Only the archetypes that changed are gone through.
   void refresh(World world, int version) {
+    _pass++;
+    final left = <_BodyLink>[];
     for (final archetype in world.queryArchetypes(const [
       TransformComponent,
       Collider3DComponent,
     ])) {
-      final ids = archetype.entityIds;
+      final segment = _segments[archetype] ??= _BodySegment(archetype);
+      segment.pass = _pass;
+      if (segment.version == archetype.version) continue;
+      segment.version = archetype.version;
+      left.addAll(segment.links);
+      segment.links.clear();
       final transforms = archetype.getColumn(TransformComponent)!;
       final colliders = archetype.getColumn(Collider3DComponent)!;
       final rigids = archetype.getColumn(RigidBody3DComponent);
-      for (var row = 0; row < ids.length; row++) {
+      final looks = segment.looks();
+      for (var row = 0; row < archetype.length; row++) {
         final entity = archetype.entityAt(row);
-        final link = _bodies[entity] ??= _BodyLink(entity);
+        final transform = transforms[row] as TransformComponent;
+        final collider = colliders[row] as Collider3DComponent;
+        final rigid = rigids?[row] as RigidBody3DComponent?;
+        final look = looks == null ? null : looks[row];
+        final known = _bodies[entity];
+        final link = known ?? (_bodies[entity] = _BodyLink(entity));
+        final same =
+            known != null &&
+            identical(known.transform, transform) &&
+            identical(known.collider, collider) &&
+            identical(known.rigid, rigid) &&
+            identical(known.look, look) &&
+            known.onStatic == segment.isStatic &&
+            known.active == entity.isActiveInHierarchy &&
+            !segment.severalLooks;
         link
-          ..transform = transforms[row] as TransformComponent
-          ..collider = colliders[row] as Collider3DComponent
-          ..rigid = rigids?[row] as RigidBody3DComponent?
-          ..version = version;
+          ..transform = transform
+          ..collider = collider
+          ..rigid = rigid
+          ..look = look
+          ..onStatic = segment.isStatic
+          ..active = entity.isActiveInHierarchy
+          ..version = version
+          ..pass = _pass;
+        segment.links.add(link);
+        if (known == null) {
+          _followed.add(link);
+        } else if (!same) {
+          _follow(link);
+        }
       }
     }
-    // Destroyed, or no longer carrying the components.
-    _bodies.removeWhere((_, link) {
-      if (link.version == version) return false;
-      _removeBody(link);
+    _segments.removeWhere((_, segment) {
+      if (segment.pass == _pass) return false;
+      left.addAll(segment.links);
       return true;
     });
+    // Destroyed, or no longer carrying the components.
+    var gone = false;
+    for (final link in left) {
+      if (link.pass == _pass || link.gone) continue;
+      link.gone = gone = true;
+      _bodies.remove(link.entity);
+      _removeBody(link);
+    }
+    if (gone) _followed.removeWhere((link) => link.gone);
+  }
+
+  /// [link] is looked at before the next step.
+  void _follow(_BodyLink link) {
+    if (!link.stays) return;
+    link.stays = false;
+    _followed.add(link);
+  }
+
+  /// Has the static entities touched since the last step looked at again
+  /// (all of them while an editor watches).
+  void _readTouches(StaticTouches touches) {
+    final since = _touchesRead;
+    _touchesRead = touches.mark();
+    if (touches.watched ||
+        !touches.forEachSince(since, (entity) {
+          final link = _bodies[entity];
+          if (link != null) _follow(link);
+        })) {
+      _bodies.values.forEach(_follow);
+    }
   }
 
   /// [model] was loaded again: its mesh and hull colliders take its new
@@ -103,69 +186,83 @@ final class Physics3DBodies {
           (c.shape == Collider3DShape.mesh ||
               c.shape == Collider3DShape.convexHull)) {
         link.reloading = true;
+        _follow(link);
       }
     }
   }
 
   /// Brings every body up to date with its components before a step of
-  /// [dt] seconds.
-  void sync(double dt) {
-    for (final link in _bodies.values) {
-      if (!link.entity.isActiveInHierarchy) {
-        _removeBody(link);
-        continue;
+  /// [dt] seconds; [touches] says which static ones changed.
+  void sync(double dt, StaticTouches touches) {
+    _readTouches(touches);
+    for (final link in _followed) {
+      _syncLink(link, dt);
+      if (link.mayStay) {
+        link.stays = true;
+        _settled = true;
       }
-      final transform = link.transform;
-      final rigid = link.rigid;
-      // The collider is turned into a shape again only when it, the
-      // entity's scale or (matching it) the entity's shape changed — or
-      // while its triangles are loading.
-      final source = link.collider.shape == Collider3DShape.matchShape
-          ? link.source()
-          : null;
-      final solidKey = source?.solidKey;
-      final colliderChanged = !link.colliderMatches(
-        link.collider,
-        transform.scale,
-        solidKey,
-      );
-      var shape = colliderChanged || link.shape == null || link.reloading
-          ? shapes.build(link.collider, transform.scale, source: source)
-          : link.shape;
-      if (link.reloading) {
-        // Its model is loading again: its old shape until the new is there.
-        if (shape == null && !colliderChanged) {
-          shape = link.shape;
-        } else {
-          link.reloading = false;
-        }
-      }
-      if (colliderChanged) {
-        link.rememberCollider(link.collider, transform.scale, solidKey);
-      }
-      if (link.body != 0 && (shape != link.shape || !link.matches(rigid))) {
-        // The shape or something fixed at creation changed: made again,
-        // moving as it was.
-        if (rigid != null) {
-          link.keepVelocity = Vector3.copy(rigid.linearVelocity);
-          link.keepSpin = Vector3.copy(rigid.angularVelocity);
-        }
-        _removeBody(link, rebuilt: true);
-      }
-      if (shape == null) continue; // Triangles still loading.
-      if (link.body == 0) {
-        // One that could not be made is tried again only once it changes.
-        if (link.failed && !colliderChanged && link.failedWith(rigid)) {
-          continue;
-        }
-        _createBody(link, shape);
-        if (link.body == 0) continue;
-      } else {
-        _applySettings(link);
-        _followTransform(link, dt);
-      }
-      if (rigid != null) _flushCommands(link.body, rigid);
     }
+    if (_settled) {
+      _settled = false;
+      _followed.removeWhere((link) => link.stays);
+    }
+  }
+
+  void _syncLink(_BodyLink link, double dt) {
+    if (!link.entity.isActiveInHierarchy) {
+      _removeBody(link);
+      return;
+    }
+    final transform = link.transform;
+    final rigid = link.rigid;
+    // The collider is turned into a shape again only when it, the
+    // entity's scale or (matching it) the entity's shape changed — or
+    // while its triangles are loading.
+    final source = link.collider.shape == Collider3DShape.matchShape
+        ? link.source()
+        : null;
+    final solidKey = source?.solidKey;
+    final colliderChanged = !link.colliderMatches(
+      link.collider,
+      transform.scale,
+      solidKey,
+    );
+    var shape = colliderChanged || link.shape == null || link.reloading
+        ? shapes.build(link.collider, transform.scale, source: source)
+        : link.shape;
+    if (link.reloading) {
+      // Its model is loading again: its old shape until the new is there.
+      if (shape == null && !colliderChanged) {
+        shape = link.shape;
+      } else {
+        link.reloading = false;
+      }
+    }
+    if (colliderChanged) {
+      link.rememberCollider(link.collider, transform.scale, solidKey);
+    }
+    if (link.body != 0 && (shape != link.shape || !link.matches(rigid))) {
+      // The shape or something fixed at creation changed: made again,
+      // moving as it was.
+      if (rigid != null) {
+        link.keepVelocity = Vector3.copy(rigid.linearVelocity);
+        link.keepSpin = Vector3.copy(rigid.angularVelocity);
+      }
+      _removeBody(link, rebuilt: true);
+    }
+    if (shape == null) return; // Triangles still loading.
+    if (link.body == 0) {
+      // One that could not be made is tried again only once it changes.
+      if (link.failed && !colliderChanged && link.failedWith(rigid)) {
+        return;
+      }
+      _createBody(link, shape);
+      if (link.body == 0) return;
+    } else {
+      _applySettings(link);
+      _followTransform(link, dt);
+    }
+    if (rigid != null) _flushCommands(link.body, rigid);
   }
 
   /// [rigid]'s motion quality as the physics engine takes it: continuous
@@ -367,8 +464,9 @@ final class Physics3DBodies {
       }
     }
     // What did not move keeps its previous pose equal to its pose, or the
-    // renderer would draw it between a stale pose and this one.
-    for (final link in _bodies.values) {
+    // renderer would draw it between a stale pose and this one. (What stays
+    // is not drawn between poses.)
+    for (final link in _followed) {
       if (link.body == 0 || link.movedAt == stepIndex) continue;
       if (link.prevFromLast) {
         link
@@ -411,7 +509,48 @@ final class Physics3DBodies {
       }
     }
     _bodies.clear();
+    _segments.clear();
+    _followed.clear();
+    _touchesRead = 0;
     _linkByBody.clear();
+  }
+}
+
+/// One archetype's entities with a collider.
+final class _BodySegment {
+  _BodySegment(this.archetype)
+    : isStatic = archetype.types.contains(Static3DComponent);
+
+  final Archetype archetype;
+
+  /// Whether its entities say they stay as they are.
+  final bool isStatic;
+
+  /// The archetype's version when it was last gone through.
+  int version = -1;
+
+  /// The look over the world it was last part of.
+  int pass = 0;
+
+  /// By row.
+  final List<_BodyLink> links = [];
+
+  /// Whether its entities have more than one component a collider could
+  /// match: which one is each entity's own order to say.
+  bool severalLooks = false;
+
+  /// The column of the components a collider matching a shape takes its
+  /// shape from; null when there is none.
+  List<Component>? looks() {
+    List<Component>? found;
+    severalLooks = false;
+    for (final type in archetype.types) {
+      final column = archetype.getColumn(type)!;
+      if (column.isEmpty || column.first is! SolidShapeSource) continue;
+      if (found != null) severalLooks = true;
+      found ??= column;
+    }
+    return found;
   }
 }
 
@@ -420,6 +559,28 @@ final class _BodyLink {
   _BodyLink(this.entity);
 
   final Entity entity;
+
+  /// The shape its collider would match, when it was last gone through.
+  Component? look;
+
+  /// Whether its entity has a [Static3DComponent], and was switched on.
+  bool onStatic = false, active = true;
+
+  /// The look over the world it was last found in.
+  int pass = 0;
+
+  /// Whether its entity (or its collider) is gone.
+  bool gone = false;
+
+  /// Whether it is left alone until it changes or is touched.
+  bool stays = false;
+
+  /// Whether it can be: static, and nothing about it still loading.
+  bool get mayStay =>
+      onStatic &&
+      !reloading &&
+      (rigid?.bodyType ?? Body3DType.static) == Body3DType.static &&
+      (body != 0 || failed || !active);
   late TransformComponent transform;
   late Collider3DComponent collider;
   RigidBody3DComponent? rigid;

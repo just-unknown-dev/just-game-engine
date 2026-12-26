@@ -406,15 +406,18 @@ final class Decals3D {
   /// changed, keeps those on moving things on them, and puts every decal
   /// mesh in [scene]'s decals: what the scene renderer does once a frame.
   void writeScene(Render3DScene scene, DecalSurfaces3D surfaces) {
-    _drawn
-      ..clear()
-      ..addAll(scene.instances);
     if (_pending.isNotEmpty) _layPending(surfaces);
+    // Only what decals move with is looked for: most scenes have none, and
+    // a big one's every instance is a lot to go through each frame.
+    _drawn.clear();
+    if (_groups.values.any((g) => g.source != null)) _drawn.addAll(scene.instances);
     final out = scene.decals..clear();
     final emptied = <(MeshInstance?, String)>[];
     for (final MapEntry(key: key, value: group) in _groups.entries) {
       final source = group.source;
-      if (source != null && !_drawn.contains(source)) {
+      if (source != null &&
+          !_drawn.contains(source) &&
+          !scene.stills.contains(source)) {
         // What they lay on is gone: so are they.
         for (final c in group.chunks) {
           for (final p in List.of(c.parts)) {

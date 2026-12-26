@@ -81,6 +81,7 @@ abstract final class BuiltInComponents {
     'Socket3DComponent',
     'Lod3DComponent',
     'Occluder3DComponent',
+    'Static3DComponent',
     'Hlod3DComponent',
     'TwoBoneIK3DComponent',
     'ChainIK3DComponent',

@@ -162,7 +162,7 @@ Eleven shapes build their own meshes from their sizes, in metres, centred on the
 
 Every shape also carries its material: `color`, `metallic` (0 to 1), `roughness` (0 a mirror, 1 chalk), `emission` and `emissionStrength` for a glow, `opacity` (below 1 draws blended), `unlit`, and a `texture` repeated `tiling` times per face, or per metre with `tileInMetres`. `castShadows` and `visible` switch it, and round shapes take `smooth: false` for a faceted look.
 
-An entity has at most one shape: find it with `entity.getComponent<Primitive3DComponent>()`. Equal shapes share a mesh and a material, so a hundred equal crates are one draw. In [3D physics](/docs/physics-3d), `Collider3DComponent(shape: Collider3DShape.matchShape)` gives a body the same shape.
+An entity has at most one shape: find it with `entity.getComponent<Primitive3DComponent>()`. Shapes share meshes and materials, so a hundred crates are one draw: boxes, planes, spheres, cylinders and cones whatever their sizes and colours, the other shapes when their sizes are equal. What does make another draw is another texture, `metallic`, `roughness` or glow, or an `opacity` below 1. In [3D physics](/docs/physics-3d), `Collider3DComponent(shape: Collider3DShape.matchShape)` gives a body the same shape.
 
 ## Decals
 
@@ -199,6 +199,19 @@ The built-in decals are made by the engine, colour, relief (a normal map) and ro
 **Projected decals.** Set `projected: true` in a decal file and, where `DecalQuality3D.projected` allows (`high`: desktops; phones and the web cut as usual), the decal is not cut at all: each frame it is drawn onto whatever lies in its box, found from the scene's depth. Nothing is cut, so it is as cheap to place on terrain, grass or tiles drawn as instance batches (which cut decals cannot lie on), or on a mesh of a million triangles, as on a wall, and all of a frame's projected decals are one draw call. What it costs: the scene's depth drawn again in frames that have one in view (a pass of about as many draw calls as the opaque meshes behind them — Flutter GPU cannot read the depth buffer itself; soft particles share the pass); it only darkens (its colour multiplied in — no relief, roughness or metal, so a bullet hole's crater reads flatter than a cut one's); it lies on anything passing through its box (keep `depth` small); and it needs a built-in `sprite`. A projected decal over something moving or skinned is cut instead, so it rides along; one over nothing drawn yet is kept (it lies on whatever is drawn there later). `Decal3D.isProjected` says which way one went, `Decals3D.projectedDecals` how many are; `Renderer3D.projectedDecals` turns them off in a view.
 
 ## Performance and stats
+
+- Give what never moves a `Static3DComponent`: buildings, trees, roads, the ground. The scene and the physics then look at it when it comes and not again, so thousands cost a frame next to nothing. If you change one all the same (its place, its size, its colour), call `touch()` on the component, or it is drawn as it was. Adding or removing components, switching it on or off and destroying it need no call, and the editor shows every change as you make it.
+
+  ```dart
+  final house = world.createEntityWithComponents([
+    TransformComponent(position: Vector3(20, -3, 5)),
+    Cube3DComponent(width: 8, height: 6, depth: 10),
+    Static3DComponent(),
+  ]);
+  // Later, a change:
+  house.getComponent<TransformComponent>()!.position.x += 2;
+  house.getComponent<Static3DComponent>()!.touch();
+  ```
 
 - `Graphics3D(renderScale: 0.75)` renders fewer pixels, and `engine.graphics3D!.sceneRenderer.renderScale` changes it later. The scene renderer's `dynamicResolution` lowers the resolution while frames run slow: set `enabled` and `targetFps`, with `minScale` and `maxScale` as limits.
 - `engine.graphics3D!.renderer.stats` says what the last frame did: `drawCalls`, `shadowDrawCalls`, `instances`, `skinnedInstances`, `shadowCasters`, `triangles`, `culled`, `lights` and `joints`.

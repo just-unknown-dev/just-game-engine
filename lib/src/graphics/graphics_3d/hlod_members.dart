@@ -44,16 +44,36 @@ final class HlodPart {
 /// model, its cell, a hash of what it is and where (stable between runs:
 /// the bake's and the game's must agree), and its parts.
 final class HlodMember {
-  /// [entity] in cell ([cx], [cz]).
+  /// [entity] in cell ([cx], [cz]), its parts as given.
   HlodMember({
+    required Entity entity,
+    required int cx,
+    required int cz,
+    required int hash,
+    required Aabb3 bounds,
+    required List<MeshInstance> instances,
+    required List<HlodPart> parts,
+  }) : this.lazy(
+         entity: entity,
+         cx: cx,
+         cz: cz,
+         hash: hash,
+         bounds: bounds,
+         instances: instances,
+         parts: () => parts,
+       );
+
+  /// [entity] in cell ([cx], [cz]), its parts put together when they are
+  /// first asked for: only a bake does.
+  HlodMember.lazy({
     required this.entity,
     required this.cx,
     required this.cz,
     required this.hash,
     required this.bounds,
     required this.instances,
-    required this.parts,
-  });
+    required List<HlodPart> Function() parts,
+  }) : _parts = parts;
 
   /// Whose it is.
   final Entity entity;
@@ -71,7 +91,8 @@ final class HlodMember {
   final List<MeshInstance> instances;
 
   /// What the baker merges.
-  final List<HlodPart> parts;
+  late final List<HlodPart> parts = _parts();
+  final List<HlodPart> Function() _parts;
 }
 
 /// A stable hash: FNV-1a over 32 bits, the same on every run and platform

@@ -20,35 +20,41 @@ extension Graphics3DSceneHlod on Graphics3DSceneRenderer {
     final out = <HlodMember>[];
     final centre = Vector3.zero();
     final origin = world().floatingOrigin.offset;
-    final toTrue = Matrix4.translationValues(origin.x, origin.y, origin.z);
     final shifted = origin.x != 0 || origin.y != 0 || origin.z != 0;
-    HlodMember? member(Entity e, List<MeshInstance> instances, void Function(HlodHash h) what, String? modelPath, GpuModel? model) {
+    // where an instance is, in true coordinates, as the origin is now: for a
+    // shape its entity's place, whatever mesh it is drawn with
+    Matrix4 placeOf(MeshInstance i, _ShapeProxy? shape) {
+      final at = world().floatingOrigin.offset;
+      final Matrix4 place;
+      if (shape == null) {
+        place = Matrix4.copy(i.world);
+      } else {
+        _poseOf(shape, place = Matrix4.zero());
+      }
+      return at.x != 0 || at.y != 0 || at.z != 0
+          ? Matrix4.translationValues(at.x, at.y, at.z).multiplied(place)
+          : place;
+    }
+
+    HlodMember? member(
+      Entity e,
+      List<MeshInstance> instances,
+      void Function(HlodHash h) what, {
+      String? modelPath,
+      GpuModel? model,
+      _ShapeProxy? shape,
+    }) {
       if (instances.isEmpty) return null;
       final box = Aabb3()..setEmpty();
-      final parts = <HlodPart>[];
       final h = HlodHash();
       what(h);
       for (final i in instances) {
-        final data = i.primitive.data;
-        if (data == null || i.primitive.skin != null) return null;
-        final look = i.material.data;
-        if (look.alphaMode == AlphaMode.blend) return null;
+        if (i.primitive.data == null || i.primitive.skin != null) return null;
+        if (i.material.data.alphaMode == AlphaMode.blend) return null;
         box.addBox(i.bounds);
-        final index = model == null ? -1 : model.materials.indexOf(i.material);
-        final place = shifted ? toTrue.multiplied(i.world) : Matrix4.copy(i.world);
-        parts.add(
-          HlodPart(
-            data: data,
-            world: place,
-            material: look,
-            gpuMaterial: i.material,
-            modelPath: modelPath,
-            modelMaterial: index < 0 ? null : index,
-          ),
-        );
         h
-          ..material(look)
-          ..matrix(place);
+          ..material(_lookOf(i))
+          ..matrix(placeOf(i, shape));
       }
       if (box.max.x - box.min.x > 2 * cellSize || box.max.z - box.min.z > 2 * cellSize) return null;
       if (shifted) {
@@ -57,35 +63,75 @@ extension Graphics3DSceneHlod on Graphics3DSceneRenderer {
           ..max.add(origin);
       }
       box.centerInto(centre);
-      return HlodMember(
+      return HlodMember.lazy(
         entity: e,
         cx: (centre.x / cellSize).floor(),
         cz: (centre.z / cellSize).floor(),
         hash: h.value,
         bounds: box,
         instances: instances,
-        parts: parts,
+        // only a bake asks
+        parts: () => [
+          for (final i in instances)
+            HlodPart(
+              data: shape == null ? i.primitive.data! : shapes.dataFor(shape.shape, shape.transform.scale),
+              world: placeOf(i, shape),
+              material: _lookOf(i),
+              gpuMaterial: i.material,
+              modelPath: modelPath,
+              modelMaterial: switch (model?.materials.indexOf(i.material) ?? -1) {
+                < 0 => null,
+                final index => index,
+              },
+            ),
+        ],
       );
     }
 
-    for (final p in _proxies) {
+    /// [f] as it was last worked out, while it still is that; else anew.
+    void take(_Follower f, HlodMember? Function() work) {
+      if (f.isMember(cellSize)) {
+        out.add(f.member!);
+        return;
+      }
+      final m = f.member = work();
+      if (m == null) return;
+      f
+        ..memberCell = cellSize
+        ..memberStamp = f.stamp
+        ..memberLooks.clear();
+      for (final i in f.drawn) {
+        f.memberLooks.add(i.material);
+      }
+      out.add(m);
+    }
+
+    for (final p in _modelled.all) {
       final e = p.entity;
       final model = p.model;
       if (e == null || model == null || !_hlodMay(e)) continue;
       if (p.player != null || p.posed != null) continue;
       final c = p.component;
       if (!c.visible || c.shadowOnly || c.layer == Model3DLayer.viewmodel) continue;
-      final m = member(e, p.instances, (h) => h..text('model')..text(p.path), p.path, model);
-      if (m != null) out.add(m);
+      take(p, () => member(e, p.instances, (h) => h..text('model')..text(p.path), modelPath: p.path, model: model));
     }
-    for (final p in _shapeProxies) {
+    for (final p in _shaped.all) {
       final e = p.entity;
       final i = p.instance;
       if (e == null || i == null || !p.shape.visible || !_hlodMay(e)) continue;
-      final m = member(e, [i], (h) => h..text('shape')..text(p.shape.runtimeType.toString())..text('${p.shape.shapeKey}'), null, null);
-      if (m != null) out.add(m);
+      take(
+        p,
+        () => member(e, [i], (h) => h..text('shape')..text(p.shape.runtimeType.toString())..text('${p.shape.shapeKey}'), shape: p),
+      );
     }
     return out;
+  }
+
+  /// Whether HLOD may stand for what [f] draws, as far as its entity says.
+  bool _mayBeMember(_Follower f) {
+    final e = f.entity;
+    if (e == null || !_hlodMay(e)) return false;
+    return f is _ShapeProxy || (f is _Proxy && f.player == null);
   }
 
   bool _hlodMay(Entity e) {
@@ -144,12 +190,13 @@ extension Graphics3DSceneHlod on Graphics3DSceneRenderer {
       }
     }
     final streamed = streaming?.state;
+    _hlodLive = c != null;
     final key = (
       identityHashCode(c),
       c?.enabled,
       c?.clusters.length,
       identityHashCode(model),
-      _structureVersion,
+      _memberVersion,
       _batches.version,
       streamed?.version,
       // shifted: its proxies and bounds move back with the world
@@ -211,7 +258,7 @@ extension Graphics3DSceneHlod on Graphics3DSceneRenderer {
       }
       if (one && at != null) (batchesOf[at] ??= []).add(instance);
     }
-    // the proxies, a node each
+    // the proxies, a node each: they stay where they are
     final proxiesOf = <int, List<MeshInstance>>{};
     final origin = world.floatingOrigin.offset;
     final back = Vector3(-origin.x, -origin.y, -origin.z);
@@ -219,7 +266,7 @@ extension Graphics3DSceneHlod on Graphics3DSceneRenderer {
     Aabb3 local(Aabb3 baked) => Aabb3.copy(baked)
       ..min.add(back)
       ..max.add(back);
-    for (final i in scene.addModel(model, Matrix4.translationValues(back.x, back.y, back.z))) {
+    for (final i in scene.addModel(model, Matrix4.translationValues(back.x, back.y, back.z), still: true)) {
       i
         ..castShadows = true
         ..occludable = true;
@@ -279,9 +326,11 @@ extension Graphics3DSceneHlod on Graphics3DSceneRenderer {
     }
     // proxies of clusters not used: not drawn
     for (final MapEntry(key: node, value: list) in proxiesOf.entries) {
-      if (!usedNodes.contains(node)) continue;
-      scene.instances.addAll(list);
-      _hlodProxies.addAll(list);
+      if (usedNodes.contains(node)) {
+        _hlodProxies.addAll(list);
+      } else {
+        list.forEach(scene.stills.remove);
+      }
     }
     // regions before their cells: each asks its parent first anyway, and
     // the cells' word on their members is the last
@@ -290,7 +339,8 @@ extension Graphics3DSceneHlod on Graphics3DSceneRenderer {
       ..addAll(cellClusters);
     for (final cluster in scene.hlodClusters) {
       for (final m in cluster.members) {
-        _hlodWatched.add((m, m.boundsRevision));
+        // a static one says when it changes, and so do the batches
+        if (!scene.stills.contains(m)) _hlodWatched.add((m, m.boundsRevision));
       }
     }
     c
@@ -299,11 +349,9 @@ extension Graphics3DSceneHlod on Graphics3DSceneRenderer {
   }
 
   void _clearHlod() {
-    if (_hlodProxies.isNotEmpty) {
-      final gone = Set<MeshInstance>.identity()..addAll(_hlodProxies);
-      scene.instances.removeWhere(gone.contains);
-      _hlodProxies.clear();
-    }
+    _hlodProxies
+      ..forEach(scene.stills.remove)
+      ..clear();
     scene.hlodClusters.clear();
     _hlodWatched.clear();
   }

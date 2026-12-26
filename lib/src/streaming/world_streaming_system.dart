@@ -58,6 +58,9 @@ class WorldStreamingSystem extends System implements OriginShiftListener {
   /// Reads models before a cell's entities are made, so they appear whole.
   Future<void> Function(List<String> models)? prefetch;
 
+  /// How many files are read at a time while a place is waited on fast.
+  static const int _fastLoading = 24;
+
   /// What persists while its cell is unloaded, and the places waited on.
   final StreamingStore store = StreamingStore();
 
@@ -181,8 +184,11 @@ class WorldStreamingSystem extends System implements OriginShiftListener {
     }
 
     toLoad.sort((a, b) => a.nearness.compareTo(b.nearness));
+    // Behind a loading screen, many side by side: each wait for the disk
+    // there is a wait for the next frame.
+    final most = fast ? math.max(maxLoading, _fastLoading) : math.max(maxLoading, 1);
     for (final cell in toLoad) {
-      if (reading >= math.max(maxLoading, 1)) break;
+      if (reading >= most) break;
       reading++;
       _startLoad(cell);
     }

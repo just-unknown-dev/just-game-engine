@@ -161,7 +161,7 @@ class Physics3DSystem extends System implements OriginShiftListener {
     // Nothing 3-D yet: no world to make, step or read.
     if (_physics == null && _bodies.isEmpty && _characters.isEmpty) return;
     _followLayers();
-    _bodies.sync(deltaTime);
+    _bodies.sync(deltaTime, world.staticTouches);
     _joints.sync(world);
     _vehicles.sync();
     if (deltaTime > 0) _characters.move(deltaTime);

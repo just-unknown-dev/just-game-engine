@@ -47,6 +47,14 @@ class Archetype {
   /// Number of entities stored in this archetype.
   int get length => _entityIds.length;
 
+  /// Moves on whenever its rows change: an entity comes or goes, one of its
+  /// components is replaced, or it is switched on or off. For code that
+  /// keeps something for each row: only an archetype whose version moved is
+  /// gone through again.
+  @internal
+  int get version => _version;
+  int _version = 0;
+
   /// Create an archetype for the given component [types].
   Archetype(Set<Type> types) : this._(types.toList(growable: false));
 
@@ -135,6 +143,7 @@ class Archetype {
 
   /// Empty every row (the world is being cleared).
   void _clearRows() {
+    _version++;
     _entityIds.clear();
     _entities.clear();
     for (final col in _columnList) {

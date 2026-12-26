@@ -6,6 +6,7 @@
 // persist comes back as the game left it (or stays destroyed), and
 // loadAround waits for a place to be loaded.
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -218,6 +219,28 @@ void main() {
       expect([barrel.x, barrel.y], [301 - 1024, -7], reason: 'where it truly was, as left');
       expect(world.findEntityByName('Prop 6')!.getComponent<TransformComponent>()!.position.x, 301 - 1024);
       expect(world.findEntityByName('Lid')!.getComponent<TransformComponent>()!.position.x, closeTo(301 - 1024, 1e-9));
+    });
+
+    test('a place waited on fast is read many cells at a time, otherwise as many as the level says', () async {
+      final read = system.read;
+      var open = 0, most = 0;
+      system.read = (path) async {
+        most = math.max(most, ++open);
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+        open--;
+        return read(path);
+      };
+      await run(60);
+      expect(most, 2);
+      most = 0;
+      var done = false;
+      unawaited(state().loadAround(Vector3(700, 0, 0), fast: true).then((_) => done = true));
+      for (var i = 0; i < 100 && !done; i++) {
+        await run(1);
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      expect(done, isTrue);
+      expect(most, greaterThan(4));
     });
 
     test('loadAround completes once a far place has loaded', () async {

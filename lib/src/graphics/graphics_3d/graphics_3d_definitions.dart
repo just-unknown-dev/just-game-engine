@@ -414,6 +414,27 @@ abstract final class Graphics3DDefinitions {
         ],
       );
 
+  /// An entity that stays as it is ([Static3DComponent]).
+  static ComponentDefinition<Static3DComponent> get still =>
+      ComponentDefinition<Static3DComponent>(
+        type: 'Static3DComponent',
+        id: 'static_3d_c40e9b16',
+        create: Static3DComponent.new,
+        hints: const ComponentHints(
+          dimensions: Dimensions.threeD,
+          name: 'Static',
+          group: '3D',
+          description:
+              'This entity never moves or changes in the game: a building, a '
+              'tree, a rock. The engine stops looking at it each frame, so a '
+              'large level costs what is in view. Code that changes it all '
+              'the same calls touch().',
+          icon: Icons.push_pin_outlined,
+          accentColor: Color(0xFF78909C),
+        ),
+        fields: const [],
+      );
+
   /// A scene's baked HLOD ([Hlod3DComponent]).
   static ComponentDefinition<Hlod3DComponent> get hlod => ComponentDefinition<Hlod3DComponent>(
     type: 'Hlod3DComponent',
@@ -498,7 +519,7 @@ abstract final class Graphics3DDefinitions {
   );
 
   /// Every model component.
-  static List<ComponentDefinition> get all => [model, animationPlayer, socket, lod, occluder, hlod];
+  static List<ComponentDefinition> get all => [model, animationPlayer, socket, lod, occluder, still, hlod];
 
   static FieldDefinition _decimal(
     String name,

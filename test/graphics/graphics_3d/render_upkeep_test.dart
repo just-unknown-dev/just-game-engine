@@ -120,25 +120,29 @@ void main() {
       expect(renderer.shapes.counts.$1, 1);
     });
 
-    test('one whose size or colour animates keeps one mesh and one material', () {
+    test('one whose size or look animates keeps one mesh and one material', () {
       final renderer = service.sceneRenderer;
       add('stays', Cube3DComponent());
-      final ball = Sphere3DComponent();
+      final ball = Sphere3DComponent(), ring = Torus3DComponent();
       add('pulse', ball, at: Vector3(3, 0, 0));
+      add('ring', ring, at: Vector3(-3, 0, 0));
       renderer.update(view);
       for (var i = 0; i < 400; i++) {
         ball
           ..radius = 0.5 + i / 1000
           ..color = ui.Color(0xFF000000 + i);
+        ring
+          ..radius = 0.5 + i / 1000
+          ..roughness = i / 1000;
         renderer.update(view);
       }
-      expect(renderer.shapes.counts.$1, 2, reason: "the cube's mesh and the ball's now");
-      expect(renderer.shapes.counts.$2, 2);
+      expect(renderer.shapes.counts.$1, 3, reason: "the cube's mesh, the ball's and the ring's now");
+      expect(renderer.shapes.counts.$2, 2, reason: "the cube's and the ball's, and the ring's now");
     });
 
     test('two alike share a mesh, kept while either draws it', () {
       final renderer = service.sceneRenderer;
-      final a = Cube3DComponent(), b = Cube3DComponent();
+      final a = Ramp3DComponent(), b = Ramp3DComponent();
       add('a', a);
       add('b', b, at: Vector3(2, 0, 0));
       renderer.update(view);

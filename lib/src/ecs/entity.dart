@@ -27,6 +27,13 @@ class Entity {
   /// Row index within [_archetype]'s dense arrays.
   int _archetypeRow = -1;
 
+  /// Where its components are kept: which archetype, and which row of it.
+  /// Null and -1 with none.
+  @internal
+  Archetype? get archetype => _archetype;
+  @internal
+  int get archetypeRow => _archetypeRow;
+
   /// This entity's component types in its own order: as they were added,
   /// unless [reorderComponents] said otherwise. Its archetype is shared with
   /// every entity of the same types, so it cannot keep one entity's order.
