@@ -26,6 +26,8 @@ import 'finish/post_process_volumes.dart';
 import 'lighting/environment_component.dart';
 import 'lighting/light_3d_component.dart';
 import 'graphics_3d_models.dart';
+import 'scene_models_3d.dart';
+import '../../scenes/scene_needs.dart';
 import 'graphics_3d_shapes.dart';
 import 'materials/linear_color.dart';
 import 'materials/material_3d_library.dart';
@@ -180,6 +182,11 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
     models.read,
     readMap: models.readMap,
   );
+
+  /// The models and material files the level will draw with as it plays
+  /// ([SceneNeeds]): read as it loads, and kept with it.
+  @internal
+  late final SceneModels3D needed = SceneModels3D(models, materials);
 
   /// The meshes and materials the shapes are drawn with now.
   Iterable<Object> _shapesInUse() sync* {
@@ -1114,8 +1121,9 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
   }
 
   /// The models the world's entities draw with — the switched-off ones'
-  /// too — what the kits asked for, and the scene's HLOD proxies; their
-  /// material files into [materials].
+  /// too — what the kits asked for, what the level will spawn as it plays
+  /// ([SceneNeedsRegistry]), and the scene's HLOD proxies; their material
+  /// files into [materials].
   Set<String> _usedModels(World world, {Set<String>? materials}) {
     final modelPaths = <String>{};
     final materialPaths = materials ?? <String>{};
@@ -1132,6 +1140,14 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
       modelPaths.addAll(proxy.modelsAsked);
       materialPaths.addAll(proxy.materialsAsked);
     }
+    // What the level goes on to spawn: its traffic, its crowd.
+    final context = world.context;
+    needed.addTo(
+      context,
+      context.sceneNeeds.ofWorld(world),
+      modelPaths,
+      materialPaths,
+    );
     // the scene's HLOD proxies
     for (final archetype in world.queryArchetypes(const [Hlod3DComponent])) {
       final column = archetype.getColumn(Hlod3DComponent)!;

@@ -1377,7 +1377,7 @@ abstract final class Physics3DDefinitions {
       name: 'Camera Collision 3D',
       group: _group,
       description:
-          'Keeps a virtual camera out of walls: pulled in towards its target when something is in the way, eased back out once clear.',
+          'Keeps a virtual camera out of walls: pulled in towards its target when something is in the way, eased back out once clear. What only passes by does not move it.',
       icon: Icons.videocam_off_outlined,
       accentColor: const Color(0xFF40E0D0),
       fields: {
@@ -1392,6 +1392,17 @@ abstract final class Physics3DDefinitions {
         'recover': const FieldHint(
           label: 'Ease out',
           description: 'Seconds to move back out once the way is clear.',
+          scrub: ScrubHint(step: 0.05, fractionDigits: 2, suffix: 's'),
+        ),
+        'patience': const FieldHint(
+          label: 'Lets pass',
+          description:
+              'Seconds something that moves (a car, a person) or is thin (a lamp post) stays in the way before the camera comes in for it. A wall brings it in at once.',
+          scrub: ScrubHint(step: 0.05, fractionDigits: 2, suffix: 's'),
+        ),
+        'easeIn': const FieldHint(
+          label: 'Ease in',
+          description: 'Seconds to come in for it.',
           scrub: ScrubHint(step: 0.05, fractionDigits: 2, suffix: 's'),
         ),
         'layerMask': const FieldHint(label: 'Blocked by'),
@@ -1418,6 +1429,18 @@ abstract final class Physics3DDefinitions {
         'recover',
         (c) => c.recover,
         (c, v) => c.recover = v,
+        min: 0,
+      ),
+      _decimal<CameraCollision3DComponent>(
+        'patience',
+        (c) => c.patience,
+        (c, v) => c.patience = v,
+        min: 0,
+      ),
+      _decimal<CameraCollision3DComponent>(
+        'easeIn',
+        (c) => c.easeIn,
+        (c, v) => c.easeIn = v,
         min: 0,
       ),
       FieldDefinition(

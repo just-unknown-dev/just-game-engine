@@ -83,6 +83,34 @@ Future<void> changeLevel(
 
 Loading decodes every component before it creates anything, so a scene that fails to load leaves the world untouched.
 
+### What a level spawns later
+
+Something that spawns as the level plays (enemies, traffic, a crowd) would read its files when it first spawns, and turn up late. Say what a component will need, and `SceneLoader.loadAsset` reads it before the level starts; the editor does the same as it opens the scene:
+
+```dart
+import 'package:just_game_engine/just_game_engine.dart';
+
+class WaveComponent extends Component {
+  List<String> enemies = ['assets/prefabs/soldier.prefab.json'];
+}
+
+final class WavesExtension implements ContextExtension {
+  const WavesExtension();
+
+  @override
+  String get id => 'waves';
+
+  @override
+  void install(EngineContext context) {
+    context.sceneNeeds.register<WaveComponent>((wave, needs) {
+      needs.prefabs.addAll(wave.enemies); // their models come with them
+    });
+  }
+}
+```
+
+`needs` also takes 3D `models` and `materials` by path. A file that cannot be read holds nothing up. For a level made in code, `await engine.context.sceneNeeds.loadFor(world)`.
+
 ## Your own components in scenes
 
 A scene can only hold components the engine has a `ComponentDefinition` for. The engine's own are always known. For your own component, write a definition and install it through an extension:

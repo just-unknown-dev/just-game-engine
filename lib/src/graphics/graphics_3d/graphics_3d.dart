@@ -6,6 +6,7 @@ import 'package:just_graphics_engine/renderer.dart';
 import '../../ecs/ecs.dart';
 import '../../memory/memory.dart';
 import '../../assets/assets.dart';
+import '../../scenes/scene_needs.dart';
 import '../../services/services.dart';
 import '../../timeline/timeline.dart';
 import 'animation_3d_system.dart';
@@ -325,6 +326,11 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
     }
     context.context.outdoors3D = outdoors;
     engine.rendering.addSceneRenderer(scene);
+    // The models a level spawns as it plays, read as it loads.
+    context.context.sceneNeeds.addReader(
+      _needsId,
+      (needs) => scene.needed.load(context.context, needs),
+    );
     final profiler = scene.profiler = context.context.profiler;
     renderer.trace = ProfiledRendering(profiler);
     profiler.about['Graphics'] = renderer.device.caps.api.name;
@@ -365,6 +371,9 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
     engine.assets.notifyReloaded(path);
   }
 
+  // The reader of a level's models ([SceneNeedsRegistry.addReader]).
+  static const String _needsId = 'graphics 3D';
+
   /// Takes out what [start] put in — the scene renderer, the animation
   /// system, the model loader — and lets go of the renderer and the
   /// models, the GPU models they hold among them: [isStarted] is false
@@ -381,6 +390,7 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
       ?..answers.remove('gpu')
       ..about.remove('Graphics');
     if (scene != null) {
+      engine?.context.sceneNeeds.removeReader(_needsId);
       engine?.rendering.removeSceneRenderer(scene);
       scene.dispose();
     }
