@@ -344,11 +344,13 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
   // Static followers with a Level of Detail component, told every frame
   // what was seen of them.
   final Set<_Follower> _lodStills = Set.identity();
-  // Static followers still to look at since a texture or a material file
-  // arrived, where that has got to, and for which revision.
-  int _sweepLeft = 0;
-  int _sweepAt = 0;
+  // Since a texture or a material file arrived: which revision the static
+  // followers are gone through for, whether that is over, where it has got
+  // to, and whether any had to be asked since it last began.
   int _sweptRevision = -1;
+  bool _swept = true;
+  int _sweepAt = 0;
+  bool _sweepAsked = false;
 
   /// How many static shapes and models a frame are given what has arrived
   /// for them (a texture, a material file) at most.
@@ -874,35 +876,55 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
   }
 
   /// A texture or a material file arrived: the static shapes and models it
-  /// may be for are looked at again, some each frame.
+  /// may be for are looked at again, some each frame. Followers come, go and
+  /// change places meanwhile, so it is over once a look through all of them,
+  /// in one frame, finds none still to ask.
   void _sweepStills() {
     final revision = shapes.revision;
-    final shaped = _shaped.all, modelled = _modelled.all;
-    final total = shaped.length + modelled.length;
     if (revision != _sweptRevision) {
       _sweptRevision = revision;
-      _sweepLeft = total;
+      _swept = false;
+      // On from where it was, so that arrivals frame after frame still
+      // reach the last ones.
+      _sweepAsked = true;
     }
-    if (_sweepLeft > total) _sweepLeft = total;
+    if (_swept) return;
+    final shaped = _shaped.all, modelled = _modelled.all;
+    final total = shaped.length + modelled.length;
+    final fromStart = _sweepAt == 0;
+    if (fromStart) _sweepAsked = false;
     var asked = 0;
-    while (_sweepLeft > 0 && asked < _sweepPerFrame) {
-      _sweepLeft--;
-      if (_sweepAt >= total) _sweepAt = 0;
+    while (_sweepAt < total && asked < _sweepPerFrame) {
       final at = _sweepAt++;
+      final _Follower f;
       if (at < shaped.length) {
-        final f = shaped[at];
-        if (!f.stays || f.revision == revision) continue;
-        _shaped.ask(f);
-      } else {
-        final f = modelled[at - shaped.length];
-        if (!f.stays ||
-            f.component.materials.isEmpty ||
-            f.libraryRevision == materials.revision) {
+        final shape = shaped[at];
+        if (!shape.stays ||
+            shape.sweptRevision == revision ||
+            shape.revision == revision) {
           continue;
         }
-        _modelled.ask(f);
+        _shaped.ask(shape);
+        f = shape;
+      } else {
+        final model = modelled[at - shaped.length];
+        if (!model.stays ||
+            model.sweptRevision == revision ||
+            model.component.materials.isEmpty ||
+            model.libraryRevision == materials.revision) {
+          continue;
+        }
+        _modelled.ask(model);
+        f = model;
       }
+      f.sweptRevision = revision;
+      _sweepAsked = true;
       asked++;
+    }
+    if (_sweepAt >= total) {
+      _swept = fromStart && !_sweepAsked;
+      // Now, not next frame: the list may be longer by then, every frame.
+      _sweepAt = 0;
     }
   }
 
@@ -1771,7 +1793,11 @@ final class Graphics3DSceneRenderer extends SceneRenderer implements OriginShift
           ..intensity = light.intensity
           ..range = light.range > 0 ? light.range : null
           ..innerConeAngle = light.innerConeAngle
-          ..outerConeAngle = light.outerConeAngle;
+          ..outerConeAngle = light.outerConeAngle
+          ..castShadows = light.castShadows
+          // Lights take the pool's as they come: their shadow maps are
+          // known by the component.
+          ..shadowKey = light;
         p.position.setValues(m[12], m[13], m[14]);
         p.direction
           ..setValues(m[8], m[9], m[10])
@@ -2407,6 +2433,10 @@ abstract class _Follower {
 
   /// Whether it is to be looked at this frame, though it stays.
   bool asked = false;
+
+  /// The revision of the textures and materials it was last asked about for
+  /// ([Graphics3DSceneRenderer._sweepStills]).
+  int sweptRevision = -1;
 
   /// Whether it follows nothing any more.
   bool gone = false;

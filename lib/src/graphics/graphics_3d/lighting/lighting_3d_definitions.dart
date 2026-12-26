@@ -50,6 +50,14 @@ abstract final class Lighting3DDefinitions {
               visibleWhen: (c) =>
                   (c as Light3DComponent).kind == Light3DKind.spot,
             ),
+            'castShadows': FieldHint(
+              label: 'Casts shadows',
+              description:
+                  'A spot light draws one shadow map, a point light six, '
+                  'when something in its reach moves.',
+              visibleWhen: (c) =>
+                  (c as Light3DComponent).kind != Light3DKind.directional,
+            ),
           },
         ),
         fields: [
@@ -92,6 +100,12 @@ abstract final class Lighting3DDefinitions {
             (c) => (c as Light3DComponent).outerConeAngle,
             (c, v) => (c as Light3DComponent).outerConeAngle = v,
             min: 0,
+          ),
+          FieldDefinition(
+            name: 'castShadows',
+            kind: FieldTypes.boolean,
+            read: (c) => (c as Light3DComponent).castShadows,
+            write: (c, v) => (c as Light3DComponent).castShadows = v as bool,
           ),
         ],
       );

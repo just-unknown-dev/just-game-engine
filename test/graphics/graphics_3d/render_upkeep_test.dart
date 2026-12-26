@@ -107,6 +107,33 @@ void main() {
       expect(second.material.textures.first.$1, isNot(same(material.textures.first.$1)));
     });
 
+    test('static ones all get it once it arrives, though others come and go meanwhile', () async {
+      final renderer = service.sceneRenderer;
+      // Listed before the static ones, so each that comes moves those along.
+      final others = [add('car', Cube3DComponent())];
+      for (var i = 0; i < 2000; i++) {
+        add('house', Cube3DComponent(texture: _gridPath), at: Vector3(i * 2.0, 0, 0)).addComponent(Static3DComponent());
+      }
+      renderer.update(view);
+      final untextured = renderer.scene.stills.first.material;
+      Iterable<MeshInstance> without() => renderer.scene.stills.where((i) => i.material.textures.first.$1 == untextured.textures.first.$1);
+      expect(without(), hasLength(2000));
+      await engine.context.bundle.load(_gridPath);
+      for (var i = 0; i < 50 && without().length == 2000; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        renderer.update(view);
+      }
+      expect(without(), isNotEmpty, reason: 'a part of them a frame');
+      for (var frame = 0; frame < 20; frame++) {
+        for (var i = 0; i < 60; i++) {
+          others.add(add('car', Cube3DComponent()));
+        }
+        if (frame > 3) engine.world.destroyEntity(others.removeAt(0));
+        renderer.update(view);
+      }
+      expect(without(), isEmpty);
+    });
+
     test('what is no longer drawn is still let go', () {
       final renderer = service.sceneRenderer;
       add('stays', Cube3DComponent());

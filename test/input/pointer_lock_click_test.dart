@@ -18,12 +18,23 @@ void main() {
       calls.add(call.method);
       return call.method == 'lock' ? true : null;
     });
+    // Its events are listened to as well: unanswered, that is an error
+    // which may or may not come while the test still runs.
+    const events = MethodChannel('just_inputs/pointer_lock/events');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      events,
+      (_) async => null,
+    );
     addTearDown(() async {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         channel,
         null,
       );
       await tester.runAsync(PointerLock.instance.dispose);
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        events,
+        null,
+      );
     });
 
     final engine = Engine();

@@ -22,6 +22,7 @@ class Light3DComponent extends Component {
     this.range = 0.0,
     this.innerConeAngle = 0.0,
     this.outerConeAngle = 0.7853981633974483,
+    this.castShadows = false,
   });
 
   /// Directional, point or spot.
@@ -41,4 +42,11 @@ class Light3DComponent extends Component {
 
   /// Spot: no light outside this angle (radians).
   double outerConeAngle;
+
+  /// Point and spot: whether things in its way cast shadows. A spot light
+  /// draws one shadow map, a point light six, and only when something in
+  /// its reach moves; the renderer's `lightShadows` says how many lights
+  /// have them at once. A directional light's shadows are the renderer's
+  /// `shadows`.
+  bool castShadows;
 }

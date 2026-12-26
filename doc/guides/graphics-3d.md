@@ -134,11 +134,26 @@ Clips from other models (retargeted as they load), layers through bone masks, IK
 
 `Light3DComponent` lights the scene from its entity:
 
-- `Light3DKind.directional`: a sun, shining along the entity's +Z axis; turn the entity to aim it. The first one is the sun the renderer uses, and it casts the shadows.
+- `Light3DKind.directional`: a sun, shining along the entity's +Z axis; turn the entity to aim it. The first one is the sun the renderer uses, and it casts shadows without being asked.
 - `Light3DKind.point`, the default: shines every way from the entity, out to `range` metres (0 for no limit).
 - `Light3DKind.spot`: a cone along +Z, at full brightness inside `innerConeAngle` and dark outside `outerConeAngle` (radians).
 
-`color` is sRGB, as picked, and `intensity` (10 by default) is lux-like for a directional light and candela-like for the others. The renderer takes up to 8 point and spot lights. A scene with no lights at all gets a default sun, so a model you drop in is never black.
+`color` is sRGB, as picked, and `intensity` (10 by default) is lux-like for a directional light and candela-like for the others. A scene with no lights at all gets a default sun, so a model you drop in is never black.
+
+**Many lights.** Up to 256 point and spot lights in view light a frame, 64 on a phone, the brightest at the camera first. A light costs what it reaches of the picture, so give each a `range`: a street of a hundred lamps then costs about what eight do. Without a range a light reaches everything, and only the eight brightest of those are used. `renderer.lights` holds the limits.
+
+**Shadows.** `castShadows: true` on a point or spot light makes what stands in its way cast shadows. A spot light needs one shadow map and a point light six, and there is room for 16 spot lights or 8 point lights at once (4 spot lights or 2 point lights on a phone), the brightest at the camera first: use spots for street lamps. A map is drawn again only when something in the light's reach moves. The sun's shadows reach 40 m; for an open world, send them further:
+
+```dart
+final renderer = engine.graphics3D!.renderer;
+renderer.shadows
+  ..cascades = 4 // 2 by default
+  ..distance = 240
+  ..filter = ShadowFilter.contact; // sharp at the caster, softer further off
+renderer.lightShadows.maxLights = 8;
+```
+
+`ShadowFilter.quick` is the default and what a phone should keep; `soft` smooths edges a little more, and `contact` is for desktops.
 
 `EnvironmentComponent` sets the sky and ambient light; the first enabled one in the scene is used. It draws a gradient sky (`zenith`, `horizon`, `ground`) or, with `sky: false`, a flat `background`, and a `skybox` (an equirectangular `.hdr`) replaces the gradient and lights the scene. `ambientSky` and `ambientGround` set the ambient light, `reflections` and `reflectionStrength` the reflections, `exposure` the brightness, and `fog`, `fogColor`, `fogDensity` and `fogStart` the distance fog.
 
@@ -214,7 +229,7 @@ The built-in decals are made by the engine, colour, relief (a normal map) and ro
   ```
 
 - `Graphics3D(renderScale: 0.75)` renders fewer pixels, and `engine.graphics3D!.sceneRenderer.renderScale` changes it later. The scene renderer's `dynamicResolution` lowers the resolution while frames run slow: set `enabled` and `targetFps`, with `minScale` and `maxScale` as limits.
-- `engine.graphics3D!.renderer.stats` says what the last frame did: `drawCalls`, `shadowDrawCalls`, `instances`, `skinnedInstances`, `shadowCasters`, `triangles`, `culled`, `lights` and `joints`.
+- `engine.graphics3D!.renderer.stats` says what the last frame did: `drawCalls`, `shadowDrawCalls`, `instances`, `skinnedInstances`, `shadowCasters`, `triangles`, `culled`, `lights`, `shadowedLights` and `joints`.
 - Physics bodies and characters are drawn between their last two poses, so they move smoothly at any frame rate.
 
 ## Where 3D can't draw

@@ -1,4 +1,5 @@
-import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugPrint, defaultTargetPlatform, kDebugMode, kIsWeb;
 import 'package:just_graphics_engine/gpu.dart';
 import 'package:just_graphics_engine/renderer.dart';
 
@@ -237,6 +238,12 @@ final class Graphics3D implements RefreshableExtension, SceneCacheService {
       onUnsupported?.call(why);
     }
     _renderer = renderer..uploader.keepEdges = keepEdges;
+    if (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS)) {
+      renderer.lights.phone();
+      renderer.lightShadows.phone();
+    }
     final models = _models = Graphics3DModels(
       engine.assets.bundle,
       renderer.uploader,
