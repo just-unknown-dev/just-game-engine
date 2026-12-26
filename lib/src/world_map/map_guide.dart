@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:just_dart/just_dart.dart' show Vector3;
 
 import '../ecs/ecs.dart';
+import 'map_space.dart';
 import 'world_map_component.dart';
 import 'world_map_picture.dart';
 import 'world_markers.dart';
@@ -104,7 +105,7 @@ final class MapGuide {
   /// A step of play; `WorldMapSystem` calls it.
   void update(double deltaTime) {
     _wait -= deltaTime;
-    final player = world.allTagged(who).where((e) => e.isActive).firstOrNull;
+    final player = MapSpace(world).find(who);
     final position = player?.getComponent<TransformComponent>()?.position;
     if (position != null) _follows(world.floatingOrigin.toTrue(position));
     final marker = _wanted();

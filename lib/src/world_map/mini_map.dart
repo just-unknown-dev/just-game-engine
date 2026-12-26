@@ -154,7 +154,7 @@ class _MiniMapPainter extends WorldMapPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (space.world.context.isDisposed) return;
-    final player = space.world.allTagged(who).firstOrNull;
+    final player = space.find(who);
     final at = player?.getComponent<TransformComponent>()?.position;
     if (at != null) sight.center = space.toMap(at);
     sight

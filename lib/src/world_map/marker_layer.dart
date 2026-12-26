@@ -9,6 +9,7 @@ import 'package:just_dart/just_dart.dart' show Ray3D, Vector3;
 
 import '../camera/output_camera.dart';
 import '../ecs/ecs.dart';
+import 'map_space.dart';
 import 'marker_icons.dart';
 import 'world_map_painter.dart';
 import 'world_markers.dart';
@@ -115,11 +116,9 @@ class _MarkerLayerPainter extends CustomPainter {
     final world = layer.world, camera = layer.camera;
     final view = camera.viewportSize;
     if (world.context.isDisposed || view.isEmpty || size.isEmpty) return;
-    final player = world
-        .allTagged(layer.who)
-        .firstOrNull
-        ?.getComponent<TransformComponent>()
-        ?.position;
+    final player = MapSpace(
+      world,
+    ).find(layer.who)?.getComponent<TransformComponent>()?.position;
     final sx = size.width / view.width, sy = size.height / view.height;
     final m = layer.margin;
     final inner = Rect.fromLTRB(

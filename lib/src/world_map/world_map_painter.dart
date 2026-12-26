@@ -249,7 +249,7 @@ class WorldMapPainter extends CustomPainter {
   }
 
   void _paintPlayer(Canvas canvas, Size size) {
-    final player = space.world.allTagged(who).firstOrNull;
+    final player = space.find(who);
     final at = player?.getComponent<TransformComponent>()?.position;
     if (player == null || at == null) return;
     final place = sight.toView(space.toMap(at), size);

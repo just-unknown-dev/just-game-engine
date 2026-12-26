@@ -36,6 +36,12 @@ final class MapSpace {
     null => camera?.isPlanar ?? false,
   };
 
+  /// Whom a map follows: the entity tagged [who] that is switched on (of a
+  /// player put away in a car that is tagged too, the car); null when there
+  /// is none.
+  Entity? find(String who) =>
+      world.allTagged(who).where((e) => e.isActive).firstOrNull;
+
   /// Where [at], a place in the world, is on the map.
   Offset toMap(Vector3 at) {
     final origin = world.floatingOrigin.offset;

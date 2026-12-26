@@ -98,6 +98,23 @@ void main() {
   });
 
   group('the guide', () {
+    test('follows the one of the player and their car that is on', () {
+      final player = world.allTagged('player').first;
+      final car = world.createEntityWithComponents([
+        TransformComponent(position: Vector3(500, 0, 0)),
+        TagComponent('player'),
+      ])..isActive = false;
+      final space = MapSpace(world);
+      expect(space.find('player'), player);
+      player.isActive = false;
+      expect(space.find('player'), isNull);
+      car.isActive = true;
+      expect(space.find('player'), car);
+      world.markers.setWaypoint(Vector3(560, 0, 0));
+      world.update(1 / 60);
+      expect(world.guide.distance, closeTo(60, 0.1));
+    });
+
     test('goes to the waypoint, and takes it away on arrival', () {
       final router = _Corner();
       world.guide.router = router;
@@ -427,8 +444,11 @@ void main() {
       final middle = tester.getCenter(find.byType(WorldMapView));
       final scale = controller.scale!;
       expect(controller.center, Offset.zero);
+      world.guide.router = _Corner();
       await tester.tapAt(middle + const Offset(80, -40));
       await tester.pump();
+      await tester.pump();
+      expect(world.guide.hasPath, isTrue, reason: 'the game stands still');
       Vector3? own() => switch (world.markers['waypoint']) {
         null => null,
         final m => world.markers.placeOf(m),

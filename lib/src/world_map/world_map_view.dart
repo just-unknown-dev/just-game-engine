@@ -132,8 +132,12 @@ class _WorldMapViewState extends State<WorldMapView>
   @override
   void initState() {
     super.initState();
-    // The game may go on behind it.
-    _ticker = createTicker((_) => _frame.value++)..start();
+    // The game may go on behind it; and while it is paused a new waypoint
+    // has its way as well.
+    _ticker = createTicker((_) {
+      if (!widget.world.context.isDisposed) widget.world.guide.update(0);
+      _frame.value++;
+    })..start();
   }
 
   @override
@@ -144,11 +148,8 @@ class _WorldMapViewState extends State<WorldMapView>
     super.dispose();
   }
 
-  Vector3? get _player => widget.world
-      .allTagged(widget.who)
-      .firstOrNull
-      ?.getComponent<TransformComponent>()
-      ?.position;
+  Vector3? get _player =>
+      _space.find(widget.who)?.getComponent<TransformComponent>()?.position;
 
   /// The first look: the player in the middle, and all of the map or 500
   /// units of it across.

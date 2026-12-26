@@ -78,6 +78,8 @@ class Trails implements MapRouter {
 world.guide.router = Trails();
 ```
 
+While the player drives, tag the car `player` as well and switch the character off: maps, missions and the guide follow the tagged entity that is on.
+
 In a [streamed level](https://pub.dev/packages/just_streaming_kit) only loaded roads are known, so keep the road network in the part that is always loaded.
 
 The waypoint is kept in a saved game.
