@@ -477,14 +477,21 @@ final class FootPlacement3DModifier extends IKModifier3D {
   /// not found.
   final List<int> upper = [-1, -1], lower = [-1, -1], foot = [-1, -1];
 
+  /// Each foot's toes; -1 when the model has none.
+  final List<int> toe = [-1, -1];
+
   /// The hips node.
   int hips = -1;
 
   /// The model's up, in its own space.
   IKVec up = (0, 1, 0);
 
-  /// Each foot's height over its sole at rest, metres in the model.
-  final List<double> footHeight = [0, 0];
+  /// Each foot's height over its sole at rest, metres in the model; and
+  /// its toes'.
+  final List<double> footHeight = [0, 0], toeHeight = [0, 0];
+
+  /// Whether there is ground under each foot.
+  final List<bool> grounded = [false, false];
 
   /// Where each foot was drawn last, before this moved it: the world
   /// point the ground is looked for under.
@@ -518,8 +525,26 @@ final class FootPlacement3DModifier extends IKModifier3D {
   bool get isReady =>
       hips >= 0 && foot[0] >= 0 && foot[1] >= 0 && lower[0] >= 0;
 
+  /// How far under the ground foot [s] is as the clips have it, model
+  /// metres: its ankle or its toes lower than they are at rest. Two poses
+  /// blended leave a foot there — half way from a crouch to standing the
+  /// legs are longer than the hips are high — and it is lifted at once: the
+  /// eased [offset] would be late.
+  double _sunk(PoseModifier3DContext c, int s) {
+    if (!grounded[s]) return 0;
+    var sunk = footHeight[s] - IKVecs.dot(ikPositionOf(c, foot[s]), up);
+    if (toe[s] >= 0) {
+      sunk = math.max(
+        sunk,
+        toeHeight[s] - IKVecs.dot(ikPositionOf(c, toe[s]), up),
+      );
+    }
+    return math.max(0, sunk);
+  }
+
   @override
   void apply(PoseModifier3DContext c) {
+    final sunk = (_sunk(c, 0), _sunk(c, 1));
     // Where the feet are before anything moves them: the next step looks
     // for the ground under them.
     for (var s = 0; s < 2; s++) {
@@ -555,14 +580,14 @@ final class FootPlacement3DModifier extends IKModifier3D {
     for (var s = 0; s < 2; s++) {
       if (upper[s] < 0 || lower[s] < 0 || foot[s] < 0) continue;
       // Where the foot goes: as animated (before the hips moved), lifted
-      // by its offset.
+      // by its offset and out of the ground.
       final want = IKVecs.add(
         ikFromWorld(c.modelRootInverse, (
           lastFoot[s]!.x,
           lastFoot[s]!.y,
           lastFoot[s]!.z,
         )),
-        IKVecs.scale(up, offset[s] * weight),
+        IKVecs.scale(up, (offset[s] + (s == 0 ? sunk.$1 : sunk.$2)) * weight),
       );
       final ag = Float64List(4), bg = Float64List(4);
       ikRotationOf(c, upper[s], ag, 0);

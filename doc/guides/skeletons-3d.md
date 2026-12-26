@@ -70,7 +70,7 @@ Pose modifiers run after the clips. Each one is a component on the model's entit
 | `TwoBoneIK3DComponent` | A limb (`bone`: its last bone) reaches `target`. A child entity's own transform can be the goal. `pole` aims the knee or elbow. With `rotationWeight` the last bone turns as the target does: a target with a `Socket3DComponent` on a node gives the bone that node's frame (a hand on a grip). |
 | `ChainIK3DComponent` | A chain from `rootBone` to `tipBone` follows `target`, solved with FABRIK or CCD. |
 | `LookAt3DComponent` | `bones` (spine first) share a turn toward `target`, never more than `clampDegrees`. |
-| `FootPlacement3DComponent` | Feet rest on the ground below them, and the pelvis drops to reach. Needs 3D physics. |
+| `FootPlacement3DComponent` | Feet rest on the ground below them, and the pelvis drops to reach. A foot or toes that two blended clips leave under the ground are lifted out of it at once. Needs 3D physics. |
 | `SpringBones3DComponent` | The rig's `springs` swing as the model moves, kept out of its `colliders`. |
 | `MorphTargets3DComponent` | Sets face shapes by weight, by an expression from the rig, or from animator parameters. |
 | `Ragdoll3DComponent` | `goLimp(impulse:)` turns the body into Jolt ragdoll parts; `recover()` gets it up again. Needs `Physics3D` on Jolt. |

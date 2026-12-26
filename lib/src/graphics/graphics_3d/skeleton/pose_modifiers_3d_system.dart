@@ -608,11 +608,13 @@ final class PoseModifiers3DSystem extends System implements OriginShiftListener 
         HumanoidBone.leftUpperLeg,
         HumanoidBone.leftLowerLeg,
         HumanoidBone.leftFoot,
+        HumanoidBone.leftToes,
       ),
       (
         HumanoidBone.rightUpperLeg,
         HumanoidBone.rightLowerLeg,
         HumanoidBone.rightFoot,
+        HumanoidBone.rightToes,
       ),
     ];
     final rest = SkeletonTopology.of(data).restModelSpace;
@@ -621,16 +623,18 @@ final class PoseModifiers3DSystem extends System implements OriginShiftListener 
       ..hips = ikNodeOf(data, rig, HumanoidBone.hips.key)
       ..up = (ux, uy, uz);
     for (var s = 0; s < 2; s++) {
-      final (u, l, f) = legs[s];
+      final (u, l, f, t) = legs[s];
       mod.upper[s] = ikNodeOf(data, rig, u.key);
       mod.lower[s] = ikNodeOf(data, rig, l.key);
       mod.foot[s] = ikNodeOf(data, rig, f.key);
-      final n = mod.foot[s];
-      mod.footHeight[s] = n < 0
+      mod.toe[s] = ikNodeOf(data, rig, t.key);
+      double height(int n) => n < 0
           ? 0
           : rest[n * 16 + 12] * ux +
                 rest[n * 16 + 13] * uy +
                 rest[n * 16 + 14] * uz;
+      mod.footHeight[s] = height(mod.foot[s]);
+      mod.toeHeight[s] = height(mod.toe[s]);
     }
   }
 
@@ -669,22 +673,19 @@ final class PoseModifiers3DSystem extends System implements OriginShiftListener 
           ignore: owner,
         );
         if (hit != null) {
-          // In the model: how high the ground is under the foot, and so
-          // where the foot's joint goes over it.
+          // In the model: how high the ground is under the foot. The foot
+          // keeps its height over it as the clip has it (and is lifted out
+          // of it where the clip has it lower: see the modifier).
           final ground = ikToModel(modelRoot, (
             hit.point.x,
             hit.point.y,
             hit.point.z,
           ));
-          final animated = ikToModel(modelRoot, (foot.x, foot.y, foot.z));
-          final groundUp = IKVecs.dot(ground, up);
-          final footUp = IKVecs.dot(animated, up);
-          // The foot keeps its height over its sole as the clip has it.
-          final over = math.max(footUp, mod.footHeight[s]) - mod.footHeight[s];
-          target = groundUp + mod.footHeight[s] + over - footUp;
+          target = IKVecs.dot(ground, up);
           normal = hit.normal;
         }
       }
+      mod.grounded[s] = normal != null;
       mod.offsetTarget[s] = target;
       mod.offset[s] += (target - mod.offset[s]) * ease;
       mod.normal[s] = normal;

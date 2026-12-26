@@ -30,6 +30,9 @@ final class _Floor implements GroundProbe3D {
   static const double y = 0;
   int casts = 0;
 
+  /// Whether there is no floor at all.
+  bool gone = false;
+
   @override
   GroundHit3D? cast(
     Vector3 from,
@@ -39,10 +42,28 @@ final class _Floor implements GroundProbe3D {
     int layerMask = 0xFFFF,
   }) {
     casts++;
+    if (gone) return null;
     final ground = from.x > stepX ? y - stepHeight : y;
     final t = (ground - from.y) / direction.y;
     if (t < 0 || t > distance) return null;
     return (point: Vector3(from.x, ground, from.z), normal: Vector3(0, -1, 0));
+  }
+}
+
+/// Lowers [node] by [by] metres, as a clip blended into another might.
+final class _Lower implements PoseModifier3D {
+  _Lower(this.node, this.by);
+
+  final int node;
+  final double by;
+
+  @override
+  bool get isActive => true;
+
+  @override
+  void apply(PoseModifier3DContext context) {
+    context.pose.translations[node * 3 + 1] -= by;
+    context.changed(node);
   }
 }
 
@@ -74,8 +95,14 @@ void main() {
 
   /// [player]'s pose, as drawn at the origin: each node's model-space
   /// matrix.
-  Float32List posed(GpuModel model, AnimationPlayerComponent player) {
+  Float32List posed(
+    GpuModel model,
+    AnimationPlayerComponent player, {
+    PoseModifier3D? first,
+  }) {
     final pose = Pose.rest(model.data);
+    final modifiers = player.modifiers?.modifiers;
+    if (first != null) modifiers!.insert(0, first);
     samplePlayer(
       player,
       model,
@@ -83,6 +110,7 @@ void main() {
       PlayerScratch(model.data.nodes.length),
       modelRoot: Matrix4.identity()..multiply(gltfToEngine),
     );
+    if (first != null) modifiers!.remove(first);
     final m = Float32List(model.data.nodes.length * 16);
     SkeletonTopology.of(model.data).evaluate(pose, m);
     return m;
@@ -372,5 +400,45 @@ void main() {
         expect(at(model, down, 'foot.R').$2, closeTo(left0.$2, 0.02));
       },
     );
+
+    test('a foot blended into the ground is lifted out of it at once', () {
+      figure.addComponent(FootPlacement3DComponent());
+      final model = service.models.get(_figurePath)!;
+      engine.context.groundProbe3D = _Floor();
+      final topology = SkeletonTopology.of(model.data);
+      final hips = topology.indexOf('hips');
+      final lower = _Lower(hips, 0.1);
+      final sole = at(model, posed(model, player), 'foot.L').$2;
+      for (var i = 0; i < 2; i++) {
+        ik().update(1 / 60);
+        posed(model, player);
+      }
+      // Standing on it, nothing moves; the very frame the hips are 10 cm
+      // lower, the feet stay on the ground and the knees bend.
+      expect(at(model, posed(model, player), 'foot.L').$2, closeTo(sole, 1e-3));
+      final low = posed(model, player, first: lower);
+      expect(at(model, low, 'hips').$2, closeTo(0.85, 1e-3));
+      for (final foot in ['foot.L', 'foot.R']) {
+        expect(at(model, low, foot).$2, closeTo(sole, 2e-3), reason: foot);
+      }
+
+      // Toes lower than they rest lift the foot too. (This figure has none:
+      // its foot stands in, as a toe that rests 4 cm higher.)
+      final feet = player.modifiers!.modifiers
+          .whereType<FootPlacement3DModifier>()
+          .single;
+      feet
+        ..toe[0] = topology.indexOf('foot.L')
+        ..toeHeight[0] = sole + 0.04;
+      final tiptoe = posed(model, player, first: lower);
+      expect(at(model, tiptoe, 'foot.L').$2, closeTo(sole + 0.04, 2e-3));
+      expect(at(model, tiptoe, 'foot.R').$2, closeTo(sole, 2e-3));
+
+      // No ground in reach: in the air a foot hangs as it is.
+      engine.context.groundProbe3D = _Floor()..gone = true;
+      ik().update(1 / 60);
+      final hangs = posed(model, player, first: lower);
+      expect(at(model, hangs, 'foot.R').$2, closeTo(sole - 0.1, 0.02));
+    });
   });
 }
