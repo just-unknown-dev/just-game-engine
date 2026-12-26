@@ -79,7 +79,7 @@ Give the entity a `SaveIdComponent` and a saved game keeps its blackboard.
 
 ## Senses
 
-`SensesComponent` looks for entities with a tag. It sees in a cone, not through walls (3-D or 2-D physics), needs a moment to be sure, and remembers for a while.
+`SensesComponent` looks for entities with a tag. It sees in a cone, not through walls (3-D or 2-D physics), needs a moment to be sure, and remembers for a while. Set `closeRange` to have it notice what is right behind it too. What has a `HealthComponent` with none left is forgotten.
 
 | On the blackboard | What it is |
 |---|---|

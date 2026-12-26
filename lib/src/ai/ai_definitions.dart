@@ -110,6 +110,7 @@ abstract final class AiDefinitions {
               'looksFor',
               'sightRange',
               'sightAngle',
+              'closeRange',
               'eyeHeight',
               'targetHeight',
               'noticeTime',
@@ -123,6 +124,11 @@ abstract final class AiDefinitions {
             'sightAngle': FieldHint(
               label: 'Angle',
               scrub: ScrubHint(fractionDigits: 0, suffix: '°'),
+            ),
+            'closeRange': FieldHint(
+              label: 'All round within',
+              description: 'How near it notices what is behind it too.',
+              scrub: ScrubHint(step: 0.5),
             ),
             'eyeHeight': FieldHint(
               label: 'Eyes at',
@@ -168,6 +174,7 @@ abstract final class AiDefinitions {
             (c, v) => c.sightAngle = v,
             max: 360,
           ),
+          _sense('closeRange', (c) => c.closeRange, (c, v) => c.closeRange = v),
           _sense('eyeHeight', (c) => c.eyeHeight, (c, v) => c.eyeHeight = v),
           _sense(
             'targetHeight',

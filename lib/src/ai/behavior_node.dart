@@ -113,10 +113,15 @@ abstract class BtNode {
         s._start(run);
       }
     } else {
-      for (final d in decorators) {
-        if (d.mayGoOn(run)) continue;
+      for (var i = 0; i < decorators.length; i++) {
+        if (decorators[i].mayGoOn(run)) continue;
         abort(run);
-        return lastStatus = BtStatus.failure;
+        // Those before it have their say in what that counts as.
+        var status = BtStatus.failure;
+        for (var j = i - 1; j >= 0; j--) {
+          status = decorators[j].result(run, status);
+        }
+        return lastStatus = status;
       }
     }
     for (final s in services) {

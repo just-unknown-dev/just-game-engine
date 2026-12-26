@@ -244,6 +244,18 @@ void main() {
       );
     });
 
+    test('what cuts a node short is for the decorators before it to judge', () {
+      final node = BtWait(1e9)
+        ..decorators = [BtAlwaysSucceed(), BtTimeLimit(0.5)];
+      expect(tick(node), BtStatus.running);
+      expect(tick(node, 1), BtStatus.success);
+      expect(node.isActive, isFalse);
+      final other = BtWait(1e9)
+        ..decorators = [BtTimeLimit(0.5), BtAlwaysSucceed()];
+      expect(tick(other), BtStatus.running);
+      expect(tick(other, 1), BtStatus.failure);
+    });
+
     test('repeat runs it again, once a tick', () {
       final root = _Probe('a', log)..decorators = [BtRepeat(times: 3)];
       expect(tick(root), BtStatus.running);
@@ -472,6 +484,41 @@ void main() {
       blocked = true;
       _steps(world, 2);
       expect(s.target, isNull);
+    });
+
+    test('what is close it notices all round', () {
+      hero.getComponent<TransformComponent>()!.position.z = 3;
+      _steps(world, 2);
+      expect(s.target, isNull, reason: 'behind it');
+      s.closeRange = 5;
+      _steps(world, 1);
+      expect(s.target?.target, same(hero));
+    });
+
+    test('forgets the dead, and does not look for them', () {
+      final health = HealthComponent(maxHealth: 10);
+      hero.addComponent(health);
+      _steps(world, 1.5);
+      expect(c.blackboard['target'], same(hero));
+      health.damage(10);
+      _steps(world, 0.3);
+      expect(c.blackboard.has('target'), isFalse);
+      _steps(world, 2);
+      expect(s.percepts, isEmpty);
+      health.reset();
+      _steps(world, 1.5);
+      expect(c.blackboard['target'], same(hero));
+    });
+
+    test('a noise from what it knows of only tells where that is now', () {
+      _steps(world, 1.5);
+      blocked = true;
+      _steps(world, 0.5);
+      world.events.fire(AiNoiseEvent(Vector3(8, 0, 0), reach: 20, by: hero));
+      _steps(world, 0.5);
+      expect(s.noiseAt, isNull);
+      expect(c.blackboard.has('noiseAt'), isFalse);
+      expect(c.blackboard.place('targetAt')!.x, 8);
     });
 
     test('remembers it a while, and where', () {

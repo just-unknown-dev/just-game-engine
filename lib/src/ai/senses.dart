@@ -8,6 +8,7 @@ import 'package:just_dart/just_dart.dart' show Vector3;
 
 import '../ecs/ecs.dart';
 import '../foundation/dimensions.dart';
+import '../gameplay/health_component.dart';
 import '../physics/physics.dart';
 import 'ai_context.dart';
 import 'ai_events.dart';
@@ -44,12 +45,16 @@ final class Percept {
 /// What it notices goes on the entity's blackboard, for its behaviour tree:
 /// `target` (the entity, once known), `targetSeen` (whether it sees it now),
 /// `targetAt` (where it last was) and `noiseAt` (the last noise).
+///
+/// What has a [HealthComponent] with none left is not looked for, and is
+/// forgotten.
 class SensesComponent extends Component implements ShiftsWithOrigin {
   /// Eyes and ears for things tagged [looksFor].
   SensesComponent({
     this.looksFor = 'player',
     this.sightRange = 30,
     this.sightAngle = 120,
+    this.closeRange = 0,
     this.eyeHeight = 1.6,
     this.targetHeight = 1.2,
     this.noticeTime = 0.6,
@@ -66,6 +71,10 @@ class SensesComponent extends Component implements ShiftsWithOrigin {
   /// How wide it sees, in degrees; 360 for all round. Once it knows of
   /// something it looks for it all round.
   double sightAngle;
+
+  /// Within this it notices all round, in the world's units: a step right
+  /// behind it. 0 for never.
+  double closeRange;
 
   /// How far its eyes are above its position.
   double eyeHeight;
@@ -230,6 +239,12 @@ class SensesSystem extends System {
         if (identical(n.by, entity)) continue;
         final reach = n.reach * s.hearing;
         if (at.distanceToSquared(n.at) > reach * reach) continue;
+        final known = s.percepts[n.by];
+        if (known != null && known.known) {
+          // No news, but where that is now.
+          if (!known.seen) known.lastAt.setFrom(n.at);
+          continue;
+        }
         (s.noiseAt ??= Vector3.zero()).setFrom(n.at);
         entity.getComponent<BehaviorTreeComponent>()?.blackboard['noiseAt'] =
             n.at;
@@ -248,7 +263,7 @@ class SensesSystem extends System {
         ..sinceSeen += dt;
     }
     for (final target in world.allTagged(s.looksFor)) {
-      if (identical(target, entity)) continue;
+      if (identical(target, entity) || _isDead(target)) continue;
       final at = target.getComponent<TransformComponent>()?.position;
       if (at == null) continue;
       final dx = at.x - t.position.x;
@@ -262,7 +277,7 @@ class SensesSystem extends System {
             ? dx * _faces.x + dz * _faces.z
             : dx * _faces.x + dy * _faces.y;
         final flat = deep ? math.sqrt(dx * dx + dz * dz) : far;
-        if (flat > 1e-3 &&
+        if (flat > math.max(s.closeRange, 1e-3) &&
             along / flat < math.cos(s.sightAngle / 2 * math.pi / 180)) {
           continue;
         }
@@ -286,7 +301,7 @@ class SensesSystem extends System {
       }
     }
     s.percepts.removeWhere((target, p) {
-      if (!target.isAlive) return true;
+      if (!target.isAlive || _isDead(target)) return true;
       if (p.known) {
         if (p.sinceSeen <= s.memory) return false;
         // It was there: still wary for a while.
@@ -301,6 +316,9 @@ class SensesSystem extends System {
     });
     _choose(entity, s, t.position);
   }
+
+  static bool _isDead(Entity target) =>
+      target.getComponent<HealthComponent>()?.isDead ?? false;
 
   /// Puts what [entity] goes after on its blackboard.
   void _choose(Entity entity, SensesComponent s, Vector3 at) {
