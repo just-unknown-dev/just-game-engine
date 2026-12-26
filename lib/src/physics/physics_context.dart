@@ -6,7 +6,9 @@ import 'dart:convert' show jsonDecode;
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart' show AssetManifest;
 
-import '../ecs/engine_context.dart';
+import 'package:just_dart/just_dart.dart' show Vector3;
+
+import '../ecs/ecs.dart';
 import 'physics_layers.dart';
 
 /// The physics state of one [EngineContext]; read it through
@@ -22,6 +24,22 @@ final class PhysicsContextState {
 
   /// See [ContextPhysics.physicsLayers].
   PhysicsLayers layers = PhysicsLayers.defaults;
+
+  /// See [ContextPhysics.physics3DAccess].
+  Physics3DAccess? access3D;
+}
+
+/// What 3-D physics does for a feature that works in 2-D games too and so
+/// does not import it: a character's eyes look through it, and its feet
+/// walk by it.
+abstract interface class Physics3DAccess {
+  /// The first entity whose body lies between [from] and [to] in [world],
+  /// null for none.
+  Entity? firstBetween(World world, Vector3 from, Vector3 to, {Entity? ignore});
+
+  /// Has [entity]'s character body walk at this speed; false when it has
+  /// none.
+  bool walk(Entity entity, double x, double z);
 }
 
 /// An engine's collision layers, on its [EngineContext].
@@ -37,6 +55,12 @@ extension ContextPhysics on EngineContext {
   PhysicsLayers get physicsLayers => PhysicsContextState.of(this).layers;
   set physicsLayers(PhysicsLayers value) =>
       PhysicsContextState.of(this).layers = value;
+
+  /// The 3-D physics of its worlds, for features that do not import it;
+  /// null in a game without.
+  Physics3DAccess? get physics3DAccess => PhysicsContextState.of(this).access3D;
+  set physics3DAccess(Physics3DAccess? value) =>
+      PhysicsContextState.of(this).access3D = value;
 
   /// Reads [path] from [bundle] into [physicsLayers]. A project without the
   /// file keeps the defaults; one whose file cannot be read keeps them too,

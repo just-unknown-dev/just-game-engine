@@ -128,6 +128,9 @@ export 'package:just_inputs/just_inputs.dart'
         rebindPlayer;
 export 'src/input/input.dart';
 
+// AI - behaviour trees, senses and squads
+export 'src/ai/ai.dart';
+
 // Audio - Sound effects, music, and ECS audio integration
 export 'src/audio/audio.dart';
 
@@ -144,6 +147,9 @@ export 'src/ecs/ecs.dart';
 export 'src/skeleton/skeleton.dart';
 export 'src/gameplay/gameplay.dart';
 export 'src/navigation/navigation.dart';
+
+// Saved games - slots, a level's saved state, the game's variables
+export 'src/persistence/persistence.dart';
 export 'src/scenes/scenes.dart';
 export 'src/streaming/streaming.dart';
 

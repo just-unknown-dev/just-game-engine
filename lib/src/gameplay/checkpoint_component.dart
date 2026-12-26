@@ -16,7 +16,7 @@ import 'package:just_dart/just_dart.dart';
 ///   CheckpointComponent(respawnPosition: Vector3.fromXY(400, 260)),
 /// ]);
 /// ```
-class CheckpointComponent extends Component implements ShiftsWithOrigin {
+class CheckpointComponent extends Component implements ShiftsWithOrigin, SavesState {
   /// World-space position the player is moved to on respawn.
   Vector3 respawnPosition;
 
@@ -36,6 +36,14 @@ class CheckpointComponent extends Component implements ShiftsWithOrigin {
     this.radius = 48.0,
     this.isActivated = false,
   });
+
+  /// Whether it was reached, for a saved game.
+  @override
+  Map<String, dynamic> saveState() => {'activated': isActivated};
+
+  @override
+  void restoreState(Map<String, dynamic> state) =>
+      isActivated = state['activated'] == true;
 
   @override
   String toString() =>

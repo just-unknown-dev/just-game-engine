@@ -10,6 +10,7 @@ import '../interfaces/game_camera.dart';
 import '../ecs/ecs.dart';
 import '../foundation/dimensions.dart' show SceneMode;
 import 'register_sprite_systems.dart';
+import '../ai/ai.dart';
 import '../audio/audio_system.dart';
 import '../camera/camera_brain_system.dart';
 import '../camera/register_camera_systems.dart';
@@ -76,6 +77,10 @@ enum DefaultSystem {
   /// `FloatingOriginSystem`: the world shifted back near (0, 0, 0) once the
   /// player (or the camera) is far from it; the engine's camera with it.
   floatingOrigin,
+
+  /// `SensesSystem` and `BehaviorTreeSystem`: what characters see and hear,
+  /// and the behaviour trees they decide with, oftener near the camera.
+  ai,
 }
 
 /// Sets of [DefaultSystem]s.
@@ -96,6 +101,7 @@ abstract final class DefaultSystems {
     DefaultSystem.cameras,
     DefaultSystem.streaming,
     DefaultSystem.floatingOrigin,
+    DefaultSystem.ai,
   };
 
   /// [all] but what draws and plays: a server, a simulation, a test.
@@ -112,6 +118,7 @@ abstract final class DefaultSystems {
     DefaultSystem.cameras,
     DefaultSystem.streaming,
     DefaultSystem.floatingOrigin,
+    DefaultSystem.ai,
   };
 }
 
@@ -174,6 +181,16 @@ void registerDefaultSystems(
         final loader = world.context.graphics3DModels;
         if (loader == null) return;
         await Future.wait([for (final m in models) loader.load(m).then<void>((_) {}, onError: (_) {})]);
+      },
+    ),
+  );
+  add(DefaultSystem.ai, SensesSystem.new);
+  add(
+    DefaultSystem.ai,
+    () => BehaviorTreeSystem(
+      focus: () {
+        final c = engine.rendering.camera;
+        return Vector3(c.position.dx, c.position.dy, c.z);
       },
     ),
   );

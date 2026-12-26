@@ -38,6 +38,7 @@ part 'event_bus.dart';
 part 'entity_prefab.dart';
 part 'tag_component.dart';
 part 'entity_target.dart';
+part 'save_id.dart';
 
 // ════════════════════════════════════════════════════════════════════════════
 // World
@@ -136,6 +137,10 @@ class World {
 
   /// Deferred command buffer for safe structural mutations during iteration.
   late final CommandBuffer commands = CommandBuffer(this);
+
+  /// Its entities by their save IDs ([SaveIdComponent]), and which of them
+  /// were destroyed: what a saved game goes by.
+  late final SaveIds saveIds = SaveIds._(this);
 
   /// Keeps children's world transforms in step with their parents'.
   ///
@@ -421,6 +426,7 @@ class World {
   /// [component] is now [entity]'s.
   void _attached(Entity entity, Component component) {
     if (component is TagComponent) _tagIndex.attach(entity, component);
+    if (component is SaveIdComponent) saveIds._added(entity, component);
     if (component is TransformComponent) component.bindWorld(this);
     if (component is Static3DComponent) component.bindEntity(this, entity);
     if (component is ParentComponent) {
@@ -437,6 +443,9 @@ class World {
   /// [replacedBy]), or its entity destroyed.
   void _detached(Entity entity, Component component, {Component? replacedBy}) {
     if (component is TagComponent) _tagIndex.detach(entity, component);
+    if (component is SaveIdComponent && entity._world == null) {
+      saveIds._gone(entity, component);
+    }
     if (component is TransformComponent) component.bindWorld(null);
     if (component is Static3DComponent) component.bindEntity(null, null);
     if (component is ParentComponent) {
@@ -875,6 +884,7 @@ class World {
         failures.run(() => component.onDetach(id));
       }
     }
+    saveIds._clear();
     return failures;
   }
 

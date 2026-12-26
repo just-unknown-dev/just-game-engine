@@ -102,10 +102,12 @@ lib/
     ├── assets/               AssetManager, assets and loaders, TextReader
     ├── storage/              CacheManager and the engine's storage files
     ├── memory/               MemoryBudget: what holds a game's memory, and who gives some back
+    ├── persistence/          SaveGames: slots, WorldSnapshot, GameVariables, SaveStore
     ├── audio/  input/  localization/  subtitle/  navigation/
     ├── narrative/            dialogue: graph/, parser/, runtime/, widgets/
     ├── animation/            the animator: component, system, bindings, targets
     ├── timeline/             timelines: assets, tracks/, players, triggers, signals
+    ├── ai/                   AI characters: behaviour trees, blackboard, senses, squads, movers
     ├── camera/               virtual cameras, the brain, managers, stages/, the OutputCamera
     ├── effects/              deterministic effects: the player and base types, built_in/
     │                         (the eleven effects), networking/
@@ -163,6 +165,8 @@ core ─────────────────── the composition r
         │                Imports every feature it wires; nothing imports it
 level_map ────────────── level maps: tiles drawn through 2-D materials, tile collision on
         │                2-D physics, layers lit as Lighting2DItems
+ai ───────────────────── behaviour trees, senses and squads: an animate node sets animators,
+        │                the game's values come from persistence
 graphics ─────────────── graphics_2d: the 2-D renderer (RenderSystem, its draw list, batches and
         │                passes, Lighting2DPass) and the shapes, materials and lights it draws;
         │                graphics_3d: Graphics3D, whose skeletal clips play in animator graphs
@@ -176,6 +180,7 @@ sprites, particles, parallax, effects, physics
 rendering, services ──── the contracts: rendering (Renderable, Sprite, the render components,
         │                RenderingEngine and its frame, culling, post-processing); services
         │                (EngineService, ServiceHost, GameEngine), which imports rendering
+persistence ──────────── saved games, of the basics below: scenes, streaming, narrative
 reactive, localization, subtitle, narrative, audio, input, navigation, scenes, camera
         │                basics on the ECS core. subtitle and narrative import localization
 ecs ──────────────────── the ECS core: World, Entity, Component, System, EngineContext, the
@@ -335,10 +340,11 @@ Each feature keeps its own state in a slot and offers it as an extension on `Eng
 | Extension (feature folder) | Members |
 |---|---|
 | `ContextTimeline` (`timeline/`) | `trackKinds` (`TimelineTrackKinds`: the engine's seven, plus packages'), `easings` (`KeyEasings`), `signals` (`TimelineSignals`: named signals for every world on the context), `timelineAudio` (`TimelineAudio.viaAudioSystem` by default), `timelines` (the `TimelineLoader` seam) |
+| `ContextAi` (`ai/`) | `ai` (`AiLibrary`): the kinds of nodes (`nodes`), the trees that are loaded (`trees`), what moves characters (`movers`), the squads' tokens (`squads`) |
 | `ContextAnimation` (`animation/`) | `animatorBindings` (eight built in: `velocityX`, `velocityY`, `speed`, `speedX`, `speedY`, `health`, `healthFraction`, `alive`), `animationTargets`, `animatorGraphs` (the `AnimatorGraphLoader` seam) |
 | `ContextLevelMap` (`level_map/`) | `collisionKinds` (`solid` and `oneWay` always there), `tiles` (`TileAssets`: tileset and map files, what was loaded, the built-in tilesets' pictures; its `readText` is a seam) |
 | `ContextEffects` (`effects/`) | `effectTypes` (eleven built in) |
-| `ContextPhysics` (`physics/`) | `physicsLayers`, `loadPhysicsLayers()` |
+| `ContextPhysics` (`physics/`) | `physicsLayers`, `loadPhysicsLayers()`; `physics3DAccess` (`Physics3DAccess`): what 3-D physics does for a feature that works in 2-D games too and so does not import it, such as a character's eyes; null in a game without |
 | `ContextLocalization` (`localization/`) | `localization` (`LocalizationManager?`; `GameWidget` provides it through a `LocalizationScope`) |
 | `ContextSprites` (`sprites/`) | `sprites` (the `SpriteAssetLoader` seam; a `BundleSpriteAssetLoader` by default) |
 | `ContextPrefabs` (`scenes/`) | `prefabs` (the `PrefabLoader` seam), `prefabLibrary` (the `PrefabLibrary`: prefab files loaded, and instances made at run time) |
@@ -997,6 +1003,16 @@ The key-value store is the engine's own, not the app's:
 | web | browser `localStorage`, every key under the `just_game_engine/` namespace (`storage/engine_storage_web.dart`, `storage/namespaced_storage.dart`) |
 
 `just_storage` rewrites a whole file from the copy each instance loaded, so two instances on one file drop each other's keys; a separate file is the only safe way to share a device with app code. Before 2.0 the engine wrote into the app's file. On the first run, `CacheManager.initialize()` moves the engine's entries (its prefixed keys, and players' bindings saved before 2.0) into its own store, deletes them and any pre-2.0 bundle-asset copies from the app's file, leaves everything else there alone, and writes a marker so it never opens the app's file again. A failed move is retried on the next run.
+
+### 14.4 Saved games
+
+`engine.saves` (`SaveGames`, on the context as `context.saves`) keeps a game in slots. A saved game is one JSON value: the level's name, `context.variables` (`GameVariables`, the dialogue store with watchers), the levels left behind (`goTo`), a `WorldSnapshot` and the parts.
+
+- **`WorldSnapshot`** holds the entities with a `SaveIdComponent` (`World.saveIds` indexes them and remembers the destroyed): each one's components through their definitions, what a component keeps beyond them (`SavesState`), its parent by save ID, and the origin it was at. Restoring sets what differs on the entities the level's file made, makes what is missing, destroys what was destroyed; links first, then places, a parent's before its children's. `ecs/serialization/entity_state.dart` does one entity, for it and for streamed cells: `WorldStreamingSystem.save` gives what cells that went and cells that are loaded keep, and its unloading does not count as destroying (`SaveIds.unloading`).
+- **Parts**: every system of the world that implements `SavePart`, and `SaveGames.parts`.
+- **Writing.** The state is taken in one go between two frames, copied where a component could go on changing it. It becomes JSON a few milliseconds at a time beside the game, then is packed (deflate, base64) in another isolate. Work on the store runs in order, one at a time.
+- **`SaveStore.standard()`** keeps the heads (`SaveSlot`: title, time, picture) in one storage, `just_game_engine/saves/`, and each game in one of its own, `saves/<slot>/`: listing reads no game, and `just_storage` replaces a file whole or not at all. On the web both are prefixes in `localStorage`.
+- **Versions.** The snapshot carries the scene format's version and is migrated as a scene is; the game's own is `gameVersion` with `migrations`.
 
 ---
 

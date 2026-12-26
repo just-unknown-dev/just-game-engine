@@ -6,6 +6,7 @@ import '../../ecs/ecs.dart';
 import '../physics_context.dart';
 import '../physics_layers.dart';
 import 'collider_3d_shapes.dart';
+import 'physics_3d_access.dart';
 import 'physics_3d_bodies.dart';
 import 'physics_3d_characters.dart';
 import 'physics_3d_ragdolls.dart';
@@ -179,7 +180,10 @@ class Physics3DSystem extends System implements OriginShiftListener {
   }
 
   @override
-  void onAddedToWorld() => world.floatingOrigin.addListener(this);
+  void onAddedToWorld() {
+    world.floatingOrigin.addListener(this);
+    world.context.physics3DAccess ??= SystemPhysics3DAccess();
+  }
 
   @override
   void onRemovedFromWorld() {

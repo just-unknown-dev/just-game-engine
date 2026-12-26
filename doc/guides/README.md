@@ -25,6 +25,7 @@ Each guide is `<slug>.md` (the site's page is `/docs/<slug>`): a `# Title`, then
 - [Engine & lifecycle](engine.md): Create an Engine, configure it with EngineConfig, take it through initialize, start and dispose, and reach its subsystems, game loop and context.
 - [World, entities & systems](ecs.md): Model a game as entities that carry components, and its rules as systems that query them every fixed step.
 - [Scenes & saving](scenes.md): Load levels from JSON scene files, describe your own components so scenes can hold them, and handle format versions and loading errors.
+- [Saved games](saves.md): Save and load a game in slots: what the player changed in the level, the game's own values, autosaves, older versions, and going back and forth between levels.
 
 ## Graphics
 
@@ -43,6 +44,7 @@ Each guide is `<slug>.md` (the site's page is `/docs/<slug>`): a `# Title`, then
 - [3D physics](physics-3d.md): Opt into Jolt-based 3D physics with Physics3D, then use RigidBody3DComponent, Collider3DComponent and CharacterBody3DComponent, which mirror the 2D components, and WheeledVehicle3DComponent for cars.
 - [Input](input.md): Read named actions from keyboard, mouse, gamepads and touch through engine.input, with local multiplayer, rebinding and on-screen controls.
 - [Level maps](level-maps.md): Draw tile maps from the scene, a .map.json file or a Tiled .tmx/.tmj with LevelMapComponent, give layers collision, and change tiles while the game runs.
+- [AI characters](ai.md): Have characters think with behaviour trees: what they know, what they see and hear, how they move and hide, and how a squad takes turns.
 - [Tags, targets & spawners](tags-spawners.md): Label entities with tags, point at entities by name or tag with EntityTarget, and create players and enemies at spawn points with your own spawners.
 
 ## Audio & content

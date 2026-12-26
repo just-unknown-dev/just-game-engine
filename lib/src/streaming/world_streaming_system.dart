@@ -9,8 +9,10 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show compute, debugPrint;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:just_dart/just_dart.dart' show Aabb3, Quaternion, Vector3;
+import 'package:meta/meta.dart' show internal;
 
 import '../ecs/ecs.dart';
+import '../ecs/serialization/entity_state.dart';
 import '../scenes/scenes.dart';
 import 'streaming_components.dart';
 import 'world_streaming_state.dart';
@@ -31,8 +33,9 @@ Object? _decodeJson(String text) => jsonDecode(text);
 /// a file decoded off the main thread when big, its prefabs and
 /// [prefetch]ed models read first, its entities made a hierarchy at a time
 /// and removed a few dozen at a time, within the frame budget. Entities
-/// marked to persist ([StreamingComponent.persist]) are kept in [store] as
-/// their cell goes and put back as it comes.
+/// marked to persist ([StreamingComponent.persist]), and those with a
+/// [SaveIdComponent], are kept in [store] as their cell goes and put back as
+/// it comes; [save] gives them all for a saved game.
 ///
 /// The engine adds it with its default systems (`DefaultSystem.streaming`).
 class WorldStreamingSystem extends System implements OriginShiftListener {
@@ -293,7 +296,7 @@ class WorldStreamingSystem extends System implements OriginShiftListener {
     if (old != null) {
       for (final cell in old.cells) {
         for (final e in cell.entities) {
-          if (e.isAlive) world.destroyEntity(e, withChildren: false);
+          if (e.isAlive) world.saveIds.unloading(() => world.destroyEntity(e, withChildren: false));
         }
       }
     }
@@ -391,12 +394,17 @@ class WorldStreamingSystem extends System implements OriginShiftListener {
     for (var k = 0; k < made.length; k++) {
       final e = made[k];
       final s = e.getComponent<StreamingComponent>();
-      if (s == null || !s.persist) {
+      final id = world.saveIds.idOf(e);
+      if (id == null && !(s?.persist ?? false)) {
         cell.entities.add(e);
         continue;
       }
-      // Its key: the build's, or where it is in its file.
-      final key = s.key.isNotEmpty ? s.key : '${cell.info.path}#$index.$k';
+      // Its key: the build's, its save ID, or where it is in its file.
+      final key = s != null && s.key.isNotEmpty
+          ? s.key
+          : id != null
+          ? '${cell.info.path}@$id'
+          : '${cell.info.path}#$index.$k';
       if (!_restore(e, key)) continue;
       cell.entities.add(e);
       _persisted[e] = key;
@@ -445,53 +453,91 @@ class WorldStreamingSystem extends System implements OriginShiftListener {
       world.destroyEntity(e);
       return false;
     }
-    final codecs = world.context.definitions;
-    final kept = <Type>{};
-    // saved at another origin: put back where it truly was
-    final then = saved['origin'];
-    final now = world.floatingOrigin.offset;
-    final moved = then is List && then.length == 3
-        ? Vector3((then[0] as num) - now.x, (then[1] as num) - now.y, (then[2] as num) - now.z)
-        : null;
-    for (final json in (saved['components'] as List? ?? const [])) {
-      final c = codecs.decode((json as Map).cast<String, dynamic>());
-      if (c == null) continue;
-      if (c is TransformComponent && moved != null) {
-        c.position.add(moved);
-        c.prevPosition.setFrom(c.position);
-      }
-      e.addComponent(c);
-      kept.add(c.componentType);
-    }
-    for (final c in [...e.components]) {
-      if (c is ParentComponent || c is ChildrenComponent || kept.contains(c.componentType)) continue;
-      if (codecs.encode(c) == null) continue; // runtime-only: not saved
-      e.removeComponentByType(c.componentType);
-    }
-    if (saved['enabled'] case final bool on) e.isActive = on;
+    EntityState.restore(world, e, saved);
     return true;
   }
 
-  void _beginUnload(StreamingCellState cell) {
-    final codecs = world.context.definitions;
+  /// Whether [entity] came with a cell (or a sub-level) and is kept as it
+  /// goes: marked to persist, or with a [SaveIdComponent].
+  bool keeps(Entity entity) => _persisted[entity] != null;
+
+  /// What persists, of cells that went and of those that are loaded, as JSON
+  /// values: for a saved game. Null when there is nothing.
+  Map<String, dynamic>? save() {
+    final shot = saveShot();
+    if (shot == null) return null;
+    return {
+      'saved': <String, dynamic>{
+        for (final MapEntry(:key, :value) in (shot['saved'] as Map<String, Object?>).entries)
+          key: value is EntityShot ? value.toJson() : value,
+      },
+    };
+  }
+
+  /// [save], with an [EntityShot] for what is loaded: quicker to take, for a
+  /// JSON encoder to put in order later.
+  @internal
+  Map<String, dynamic>? saveShot() {
+    final saved = <String, Object?>{...store.saved};
+    for (final cell in _allCells()) {
+      if (cell.status != StreamingCellStatus.unloading) _keep(cell, saved);
+    }
+    return saved.isEmpty ? null : {'saved': saved};
+  }
+
+  /// Puts back what [save] gave (null: nothing was kept). What is loaded is
+  /// set as it was; a cell that lost something it had then loads again.
+  void restore(Map<String, dynamic>? json) {
+    store.saved.clear();
+    if (json != null) store.restore(json);
+    for (final cell in _allCells()) {
+      var again = false;
+      for (final e in [...cell.entities]) {
+        final key = _persisted[e];
+        if (key == null) continue;
+        final known = store.saved.containsKey(key);
+        if (!known || (!e.isAlive && store.saved[key] != null)) {
+          // As its file has it, or destroyed since.
+          again = true;
+        } else if (e.isAlive) {
+          _restore(e, key);
+        }
+      }
+      if (!again) continue;
+      switch (cell.status) {
+        case StreamingCellStatus.building || StreamingCellStatus.loaded:
+          _beginUnload(cell, keep: false);
+        case _:
+          break;
+      }
+    }
+  }
+
+  /// Every cell of the streamed level, and every sub-level.
+  Iterable<StreamingCellState> _allCells() sync* {
+    for (final e in world.query(const [WorldStreamingComponent])) {
+      if (e.getComponent<WorldStreamingComponent>()!.state case final state?) {
+        yield* state.cells;
+        break; // one streamed level a world
+      }
+    }
+    for (final e in world.query(const [StreamingVolumeComponent])) {
+      if (e.getComponent<StreamingVolumeComponent>()!.state case final state?) yield state;
+    }
+  }
+
+  /// Puts what [cell] made and persists into [saved], as it is.
+  void _keep(StreamingCellState cell, Map<String, Object?> saved) {
     for (final e in cell.entities) {
       final key = _persisted[e];
       if (key == null) continue;
-      if (!e.isAlive) {
-        store.saved[key] = null;
-        continue;
-      }
-      final origin = world.floatingOrigin.offset;
-      store.saved[key] = {
-        'components': [
-          for (final c in e.components)
-            if (c is! ParentComponent && c is! ChildrenComponent) ?codecs.encode(c),
-        ],
-        'enabled': e.isActive,
-        // the world's origin then: its place is kept true
-        'origin': [origin.x, origin.y, origin.z],
-      };
+      final shot = e.isAlive ? EntityShot.of(world, e) : null;
+      saved[key] = identical(saved, store.saved) ? shot?.toJson() : shot;
     }
+  }
+
+  void _beginUnload(StreamingCellState cell, {bool keep = true}) {
+    if (keep) _keep(cell, store.saved);
     cell
       ..pending = null
       ..status = StreamingCellStatus.unloading;
@@ -506,7 +552,8 @@ class WorldStreamingSystem extends System implements OriginShiftListener {
     while (cell.entities.isNotEmpty && n < 32) {
       final e = cell.entities.removeLast();
       if (e.isAlive) {
-        world.destroyEntity(e, withChildren: false);
+        // Gone with its cell, not destroyed by the game.
+        world.saveIds.unloading(() => world.destroyEntity(e, withChildren: false));
         level?.removed++;
       }
       n++;

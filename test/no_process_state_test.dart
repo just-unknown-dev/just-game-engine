@@ -18,6 +18,7 @@ const Map<String, String> _allowed = {
   // registries holding only the engine's own entries.
   'ecs/tag_component.dart:_valid': 'a RegExp',
   'ecs/serialization/tag_library.dart:empty': 'an empty, immutable library',
+  'persistence/save_games.dart:_name': 'a RegExp',
   'physics/physics_layers.dart:defaults': 'the default layers; immutable',
   'animation/animator_bindings.dart:builtIn': 'frozen registry',
   'animation/animator_bindings.dart:_engine':

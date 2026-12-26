@@ -61,6 +61,8 @@ const _layers = [
     'streaming',
     'memory',
   ],
+  // What a game keeps between sessions, of all of those.
+  ['persistence'],
   // Contracts: drawing, and the engine as a service sees it.
   ['rendering', 'services'],
   // What is drawn and simulated.
@@ -68,6 +70,8 @@ const _layers = [
   ['gameplay'],
   // Sequencing.
   ['timeline', 'animation'],
+  // What characters decide, of all of those.
+  ['ai'],
   // The 2-D renderer and what it draws; 3-D graphics.
   ['graphics'],
   ['level_map', 'skeleton2d'],

@@ -24,12 +24,14 @@ import '../input/cache_input_override_store.dart';
 import 'game_layers.dart';
 import 'game_terminal.dart';
 import '../rendering/rendering_engine.dart';
+import '../gameplay/gameplay.dart' show CheckpointActivatedEvent;
 import '../graphics/graphics_2d/materials/material_2d_component.dart';
 import '../graphics/graphics_2d/materials/materials_2d_context.dart';
 import '../graphics/graphics_2d/materials/screen_material_component.dart';
 import '../graphics/graphics_2d/materials/screen_material_pass.dart';
 import '../level_map/level_map_runtime.dart';
 import '../memory/memory.dart';
+import '../persistence/persistence.dart';
 import '../sprites/sprites_context.dart';
 import '../graphics/graphics_2d/lighting_2d_pass.dart';
 import 'engine_config.dart';
@@ -267,6 +269,10 @@ class Engine implements GameEngine {
   /// there before [initialize].
   MemoryBudget get memory => context.memory;
 
+  /// Saves and loads the game, in slots; the engine's world once it is
+  /// [initialize]d.
+  SaveGames get saves => context.saves;
+
   // ── Frame bookkeeping ───────────────────────────────────────────────────
 
   /// The input clock: real seconds, advanced by each fixed step (before time
@@ -454,6 +460,11 @@ class Engine implements GameEngine {
         screen.dispose();
         return null;
       });
+
+      saves.world = _world!;
+      _world!.events.on<CheckpointActivatedEvent>(
+        (_) => saves.checkpointReached(_world!),
+      );
 
       // 8. subsystems and the frame's update tasks
       stage = 'subsystems';
@@ -796,6 +807,7 @@ class Engine implements GameEngine {
     _lastDeltaTime = deltaTime;
 
     systems.runUpdateCycle(deltaTime);
+    saves.update(deltaTime);
     _lastUpdateTotalMs = systems.lastFrameMs;
   }
 

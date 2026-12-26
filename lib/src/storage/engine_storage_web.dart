@@ -21,6 +21,25 @@ import 'namespaced_storage.dart';
 Future<JustStandardStorage> openEngineStorage() async =>
     engineNamespaceOf(_BrowserStorage(_localStorage));
 
+/// The heads of saved games, under a prefix of their own.
+@internal
+Future<JustStandardStorage> openSaves() async => NamespacedStorage(
+  _BrowserStorage(_localStorage),
+  '${engineStorageNamespace}saves/',
+);
+
+/// The game in [slot], under a prefix of its own.
+@internal
+Future<T> withSave<T>(
+  String slot,
+  Future<T> Function(JustStandardStorage storage) use,
+) => use(
+  NamespacedStorage(
+    _BrowserStorage(_localStorage),
+    '${engineStorageNamespace}save/$slot/',
+  ),
+);
+
 @JS('localStorage')
 external _Storage get _localStorage;
 

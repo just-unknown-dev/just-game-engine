@@ -2,6 +2,7 @@
 /// [Engine] installs into its context.
 library;
 
+import '../ai/ai_definitions.dart';
 import '../animation/animation_context.dart';
 import '../animation/animation_definitions.dart';
 import '../audio/audio_definitions.dart';
@@ -194,6 +195,7 @@ abstract final class BuiltInComponents {
     ...AnimationDefinitions.all,
     ...AudioDefinitions.all,
     ...StreamingDefinitions.all,
+    ...AiDefinitions.all,
   ];
 
   static List<ComponentCodec> get _ordered => [

@@ -5,7 +5,8 @@
 /// update order is explicit and discoverable in one place.
 ///
 /// The order per frame, from the constants below: the floating origin (120), streaming (112), level maps (110), map
-/// collision (108), parallax (105), input (100), player control (95),
+/// collision (108), parallax (105), input (100), the senses (97) and
+/// behaviour trees (96) of characters, player control (95),
 /// moving platforms (92), physics (90), movement (80), animation (70),
 /// effects (65), gameplay (60, then genre rules 59, dialogue 59 and
 /// checkpoints 58), the hierarchy (50), particles (48), the camera (45),
@@ -41,6 +42,13 @@ abstract final class SystemPriorities {
   /// The world outdoors — the time of day, the weather and the water moved
   /// on, before anything floats or is lit by them.
   static const int outdoors = 98;
+
+  /// Senses — what each character sees and hears, for [ai] to go by.
+  static const int senses = 97;
+
+  /// Behaviour trees — characters decide, before their movement reads where
+  /// they want to go.
+  static const int ai = 96;
 
   /// Character control — reads input, writes velocity.
   ///

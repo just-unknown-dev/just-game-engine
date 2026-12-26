@@ -6,6 +6,7 @@ All notable changes to the Just Game Engine will be documented in this file.
 
 ### Fixed
 
+- A checkpoint in a 3-D scene is reached by distance in depth as well.
 - Far surfaces close to each other in a 3-D scene no longer flicker (with the next just_graphics_engine).
 - The floating origin no longer moves a 2-D scene in a game with 3-D graphics started: the engine's `FloatingOriginSystem` followed the camera whenever 3-D graphics ran, so a 2-D level loaded alongside them shifted by thousands of pixels once its camera passed x 2000, while its level bounds and parallax stayed where they were. It now follows the camera only outside a scene whose file says `"mode": "2d"`.
 - `shaders/material_2d_normals.frag` no longer returns early from `main()`, which Flutter 3.50 warns can fail to compile on Windows.
@@ -15,6 +16,11 @@ All notable changes to the Just Game Engine will be documented in this file.
 
 ### Added
 
+- Saved games: `engine.saves` keeps the level's state, the game's values and what your systems add, in slots with a title and a picture. Give what the player changes a `SaveIdComponent`; the rest comes back from the level's file, streamed levels included. Autosaves by the clock and at checkpoints, levels that stay as they were left (`goTo`), and steps from an older version of your game to a newer (`gameVersion`, `migrations`). `SavePart` and `SavesState` add your own, `SaveStore` keeps games elsewhere. The new guide is Saved games.
+- AI characters: `BehaviorTreeComponent` runs a behaviour tree, from a `.bt.json` file or made in code, over a blackboard that a saved game keeps. `SensesComponent` sees (a cone, not through walls), hears (`AiNoiseEvent`) and remembers; `SquadComponent` shares what is noticed and takes turns (`BtToken`); `BtUtility` picks what is worth most. Your own nodes go in `context.ai.nodes`, your own way of moving in `context.ai.movers`. Far from the camera characters think less often: 200 of them cost about half a millisecond a step. The new guide is AI characters.
+- `context.physics3DAccess` (`Physics3DAccess`): looking and walking through 3-D physics for code that does not import it.
+- `engine.context.variables` (`GameVariables`): values for the whole game, watched for changes and saved with it. Dialogues can share them.
+- `RigidBody2DComponent` and `RigidBody3DComponent` keep their speed in a saved game.
 - `Static3DComponent`: says its entity stays where it is and as it is (a building, a tree, a stretch of road). The 3-D scene then looks at it when it comes and not again, so ten thousand of them cost a frame next to nothing; changed all the same, it is drawn as it was until `touch()`. Adding, removing or replacing components, switching it on or off and destroying it need no call. Under 3D in the editor, which goes on showing every change as it is made.
 - The world outdoors:
   - `TimeOfDayComponent`: the sun, the moon, the stars and their light by the hour, with a real sky, for any latitude and day of the year; `dayMinutes` has the day go by.

@@ -3,9 +3,16 @@
 /// Flutter widget that integrates the game engine with Flutter's rendering pipeline.
 library;
 
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui show ImageByteFormat;
+
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kPrimaryMouseButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart'
     show KeyDownEvent, KeyRepeatEvent, KeyUpEvent, LogicalKeyboardKey;
@@ -151,6 +158,9 @@ class _GameWidgetState extends State<GameWidget>
   /// The ticker time of the last FPS update.
   Duration _lastFpsUpdate = Duration.zero;
 
+  /// The game's own picture, without the layers over it.
+  final GlobalKey _picture = GlobalKey();
+
   final FocusNode _focusNode = FocusNode();
   Collider2DDebuggerSystem? _collider2DDebugger;
 
@@ -229,7 +239,43 @@ class _GameWidgetState extends State<GameWidget>
     // ECS world rendering runs inside the subsystem pipeline, so both share
     // the same camera transform (unified render pipeline).
     engine.rendering.overlayHooks.addIfAbsent(engine.world.render);
+    engine.saves.takePicture = _takePicture;
     _applyDebug();
+  }
+
+  void _dropPicture(Engine engine) {
+    if (engine.saves.takePicture == _takePicture) {
+      engine.saves.takePicture = null;
+    }
+  }
+
+  /// The next frame, small, as a PNG: what a saved game's slot shows. Null
+  /// when none is drawn within a second (the app is in the background).
+  Future<Uint8List?> _takePicture() async {
+    final drawn = Completer<void>();
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!drawn.isCompleted) drawn.complete();
+      })
+      ..scheduleFrame();
+    final late = Timer(const Duration(seconds: 1), () {
+      if (!drawn.isCompleted) drawn.complete();
+    });
+    await drawn.future;
+    late.cancel();
+    if (!mounted) return null;
+    final box = _picture.currentContext?.findRenderObject();
+    if (box is! RenderRepaintBoundary || !box.hasSize || box.size.isEmpty) return null;
+    if (kDebugMode && box.debugNeedsPaint) return null;
+    final image = await box.toImage(
+      pixelRatio: math.min(1, widget.engine.saves.pictureWidth / box.size.width),
+    );
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      return data == null ? null : Uint8List.sublistView(data);
+    } finally {
+      image.dispose();
+    }
   }
 
   /// Shows the debug overlay on the engine when [GameWidget.showDebug].
@@ -270,6 +316,7 @@ class _GameWidgetState extends State<GameWidget>
       // engine's layers are gone, and the listener with them.
       if (!oldWidget.engine.isDisposed) {
         oldWidget.engine.layers.removeListener(_onLayersChanged);
+        _dropPicture(oldWidget.engine);
       }
       widget.engine.layers.addListener(_onLayersChanged);
       oldWidget.engine.stateListenable.removeListener(_onEngineState);
@@ -301,6 +348,7 @@ class _GameWidgetState extends State<GameWidget>
     _removeDebug(widget.engine);
     widget.engine.stateListenable.removeListener(_onEngineState);
     if (!widget.engine.isDisposed) {
+      _dropPicture(widget.engine);
       widget.engine.layers.removeListener(_onLayersChanged);
     }
     _disposeControllers();
@@ -730,6 +778,7 @@ class _GameWidgetState extends State<GameWidget>
                   builder: (context, cursor, child) =>
                       MouseRegion(cursor: cursor, child: child),
                   child: RepaintBoundary(
+                    key: _picture,
                     child: CustomPaint(
                       painter: _GamePainter(
                         widget.engine,
