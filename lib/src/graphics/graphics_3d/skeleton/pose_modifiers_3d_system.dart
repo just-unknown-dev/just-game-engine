@@ -659,6 +659,7 @@ final class PoseModifiers3DSystem extends System implements OriginShiftListener 
     for (var s = 0; s < 2; s++) {
       final foot = mod.lastFoot[s];
       var target = 0.0;
+      var grounded = false;
       Vector3? normal;
       if (foot != null) {
         final from = Vector3(
@@ -672,7 +673,11 @@ final class PoseModifiers3DSystem extends System implements OriginShiftListener 
           c.probeUp + c.probeDown,
           ignore: owner,
         );
-        if (hit != null) {
+        grounded = hit != null;
+        // A hit where the ray starts: the foot reaches into a wall, or into
+        // something taller than [probeUp]. That is no ground to stand on;
+        // the foot stays at the character's own level.
+        if (hit != null && hit.point.distanceToSquared(from) > 1e-6) {
           // In the model: how high the ground is under the foot. The foot
           // keeps its height over it as the clip has it (and is lifted out
           // of it where the clip has it lower: see the modifier).
@@ -685,7 +690,7 @@ final class PoseModifiers3DSystem extends System implements OriginShiftListener 
           normal = hit.normal;
         }
       }
-      mod.grounded[s] = normal != null;
+      mod.grounded[s] = grounded;
       mod.offsetTarget[s] = target;
       mod.offset[s] += (target - mod.offset[s]) * ease;
       mod.normal[s] = normal;

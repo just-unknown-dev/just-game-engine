@@ -33,6 +33,9 @@ final class _Floor implements GroundProbe3D {
   /// Whether there is no floor at all.
   bool gone = false;
 
+  /// Whether every ray starts inside a wall.
+  bool walled = false;
+
   @override
   GroundHit3D? cast(
     Vector3 from,
@@ -43,6 +46,7 @@ final class _Floor implements GroundProbe3D {
   }) {
     casts++;
     if (gone) return null;
+    if (walled) return (point: Vector3.copy(from), normal: Vector3(0, -1, 0));
     final ground = from.x > stepX ? y - stepHeight : y;
     final t = (ground - from.y) / direction.y;
     if (t < 0 || t > distance) return null;
@@ -433,6 +437,16 @@ void main() {
       final tiptoe = posed(model, player, first: lower);
       expect(at(model, tiptoe, 'foot.L').$2, closeTo(sole + 0.04, 2e-3));
       expect(at(model, tiptoe, 'foot.R').$2, closeTo(sole, 2e-3));
+
+      // Feet that reach into a wall, where the ray starts inside it, are not
+      // put up on it, half a metre high.
+      engine.context.groundProbe3D = _Floor()..walled = true;
+      feet.toe[0] = -1;
+      for (var i = 0; i < 30; i++) {
+        ik().update(1 / 60);
+        posed(model, player);
+      }
+      expect(at(model, posed(model, player), 'foot.L').$2, closeTo(sole, 2e-3));
 
       // No ground in reach: in the air a foot hangs as it is.
       engine.context.groundProbe3D = _Floor()..gone = true;
