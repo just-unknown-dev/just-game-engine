@@ -30,7 +30,10 @@ final class RagdollPart3D {
     this.planeHalfCone = 0.5,
     this.twistMin = -0.3,
     this.twistMax = 0.3,
-  });
+    Vector3? middlePosition,
+    Quaternion? middleRotation,
+  }) : middlePosition = middlePosition ?? position,
+       middleRotation = middleRotation ?? rotation;
 
   /// The part it hangs from, by index (lower than its own); -1 for the
   /// root.
@@ -48,20 +51,33 @@ final class RagdollPart3D {
   /// How it starts turned.
   final Quaternion rotation;
 
+  /// Where it is, and how it is turned, with every joint of the ragdoll in
+  /// the middle of its limits: where it starts, unless given. A knee starts
+  /// nearly straight and only bends one way: its middle is half bent.
+  /// [pivot], [twistAxis] and [planeAxis] are where they are then.
+  final Vector3 middlePosition;
+
+  /// See [middlePosition].
+  final Quaternion middleRotation;
+
   /// Its mass, kg.
   final double mass;
 
-  /// Where it is joined to its parent.
+  /// Where it is joined to its parent, in the middle ([middlePosition]).
   final Vector3 pivot;
 
   /// Along the part, away from its parent: what it twists about.
   final Vector3 twistAxis;
 
-  /// Square to [twistAxis]: what its plane cone opens about.
+  /// Square to [twistAxis]: what a knee's or an elbow's part bends about.
   final Vector3 planeAxis;
 
-  /// How far it swings, radians, each way of its two cones.
-  final double normalHalfCone, planeHalfCone;
+  /// How far it swings about [planeAxis], radians, each way from the middle.
+  final double normalHalfCone;
+
+  /// How far it swings toward [planeAxis] and away from it (a knee's:
+  /// sideways), radians, each way from the middle.
+  final double planeHalfCone;
 
   /// How far it twists, radians.
   final double twistMin, twistMax;

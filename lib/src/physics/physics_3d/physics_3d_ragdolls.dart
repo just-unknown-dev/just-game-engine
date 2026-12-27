@@ -60,8 +60,8 @@ final class Physics3DRagdolls implements Ragdolls3D {
         Ragdoll3DPart(
           shape: Capsule3DShape(p.halfHeight, p.radius),
           parent: p.parent,
-          position: p.position,
-          rotation: p.rotation,
+          position: p.middlePosition,
+          rotation: p.middleRotation,
           mass: p.mass,
           pivot: p.pivot,
           twistAxis: p.twistAxis,
@@ -73,12 +73,22 @@ final class Physics3DRagdolls implements Ragdolls3D {
         ),
     ], Ragdoll3DSettings(layer: layer, friction: friction, userData: owner.id));
     if (ragdoll != 0) _made.add(ragdoll);
-    if (ragdoll == 0 || velocities == null) return ragdoll;
-    // Moving as the character was.
+    if (ragdoll == 0) return 0;
+    // Made with its joints in the middle of their limits, which the physics
+    // takes them from; then where it starts, moving as the character was.
     final pose = Float32List(parts.length * 7);
-    w
-      ..readRagdollPose(ragdoll, pose)
-      ..setRagdollPose(ragdoll, pose, velocities: velocities);
+    for (var i = 0; i < parts.length; i++) {
+      final p = parts[i].position, r = parts[i].rotation;
+      pose
+        ..[i * 7] = p.x
+        ..[i * 7 + 1] = p.y
+        ..[i * 7 + 2] = p.z
+        ..[i * 7 + 3] = r.x
+        ..[i * 7 + 4] = r.y
+        ..[i * 7 + 5] = r.z
+        ..[i * 7 + 6] = r.w;
+    }
+    w.setRagdollPose(ragdoll, pose, velocities: velocities);
     return ragdoll;
   }
 
