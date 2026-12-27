@@ -34,9 +34,9 @@ enum _Kind {
   head(0.1, 0.08, 0.6, 0.6, 0.6),
   upperArm(0.05, 0.03, 1.3, 1.3, 0.6),
   lowerArm(0.04, 0.02, 0, 0.2, 0.3, bend: 2.5),
-  upperLeg(0.07, 0.1, 0.9, 0.9, 0.3),
+  upperLeg(0.07, 0.1, 1.25, 0.7, 0.5, middle: 0.85),
   lowerLeg(0.055, 0.05, 0, 0.1, 0.1, bend: 2.4),
-  foot(0.035, 0.015, 0.6, 0.45, 0.4);
+  foot(0.035, 0.015, 1, 0.6, 0.5, middle: 0.4);
 
   const _Kind(
     this.radius,
@@ -45,6 +45,7 @@ enum _Kind {
     this.sideways,
     this.twist, {
     this.bend = 0,
+    this.middle,
   });
 
   /// Radius, for a body whose hips stand 1 m high.
@@ -54,8 +55,14 @@ enum _Kind {
   final double mass;
 
   /// How far it swings ahead and back, to either side, and twists: radians,
-  /// either way from the pose it starts in.
+  /// either way from the pose it starts in, or from its [middle].
   final double swing, sideways, twist;
+
+  /// Where the middle of its swing is, for a part whose limits are a
+  /// person's whatever pose it starts in: radians from how it stands at
+  /// rest, a thigh's ahead and a foot's down ([_Part.hinge]). Falling with
+  /// its hips bent, a body still lies flat.
+  final double? middle;
 
   /// A knee's or an elbow's: how far it bends from straight, radians, one
   /// way only ([_Part.hinge]). 0 for a joint that swings by [swing].
@@ -71,6 +78,7 @@ final class _Part {
     required this.parent,
     this.reach,
     this.hinge,
+    this.rest,
   });
 
   final _Kind kind;
@@ -85,8 +93,13 @@ final class _Part {
   final IKVec? reach;
 
   /// What a knee or an elbow bends about, in its parent's bone's own space:
-  /// turned about it by less than half a turn, a straight limb bends.
+  /// turned about it by less than half a turn, a straight limb bends. A
+  /// hip's and an ankle's too: a thigh turns ahead, a foot down.
   final IKVec? hinge;
+
+  /// Its bone's turn at rest in its parent's bone's space, for a part whose
+  /// limits have a [_Kind.middle].
+  final Float64List? rest;
 }
 
 /// Blends a humanoid model's pose into its ragdoll's ([Ragdoll3DComponent]):
@@ -105,6 +118,7 @@ final class Ragdoll3DModifier extends IKModifier3D {
   double _scale = 1;
   (double, double, double) _side = (1, 0, 0);
   (double, double, double) _forward = (0, 0, 1);
+  (double, double, double) _up = (0, 1, 0);
 
   /// Where it is.
   RagdollPhase3D phase = RagdollPhase3D.idle;
@@ -117,10 +131,12 @@ final class Ragdoll3DModifier extends IKModifier3D {
   bool sampling = false;
 
   // Each part's place (seven floats: position, rotation) at the last step
-  // and now, in the world; each part's bone's turn and place in the part.
+  // and now, in the world; each part's bone's turn and place in the part,
+  // and its tip's place.
   Float32List _before = Float32List(0), _now = Float32List(0);
   Float64List _boneTurn = Float64List(0);
   Float64List _boneAt = Float64List(0);
+  Float64List _tipAt = Float64List(0);
 
   /// How many parts it makes.
   int get partCount => _parts.length;
@@ -171,6 +187,7 @@ final class Ragdoll3DModifier extends IKModifier3D {
     _scale = math.max(0.2, along(hips) - ground);
     final (fx, fy, fz) = (rig?.forward ?? RigAxis.positiveZ).vector;
     _forward = (fx.toDouble(), fy.toDouble(), fz.toDouble());
+    _up = (ux.toDouble(), uy.toDouble(), uz.toDouble());
     // Sideways: up × forward.
     _side = (
       (uy * fz - uz * fy).toDouble(),
@@ -201,18 +218,29 @@ final class Ragdoll3DModifier extends IKModifier3D {
       parts.add(_Part(_Kind.head, bone: head, tip: -1, parent: top));
     }
 
-    // What the joint at [lower] bends about, a straight limb from [upper]
-    // turning towards [towards]: in [upper]'s own space.
-    IKVec hinge(int upper, int lower, IKVec towards) {
-      final along = (
-        rest[lower * 16 + 12] - rest[upper * 16 + 12],
-        rest[lower * 16 + 13] - rest[upper * 16 + 13],
-        rest[lower * 16 + 14] - rest[upper * 16 + 14],
-      );
-      final axis = IKVecs.normalized(IKVecs.cross(along, towards)) ?? _side;
+    // What a part that lies along [lies] at rest turns about towards
+    // [towards]: in its parent's bone's ([parent]) own space.
+    IKVec hinge(int parent, IKVec lies, IKVec towards) {
+      final axis = IKVecs.normalized(IKVecs.cross(lies, towards)) ?? _side;
       final turn = Float64List(4);
-      ikRotationOfMatrix(rest, upper * 16, turn, 0);
+      ikRotationOfMatrix(rest, parent * 16, turn, 0);
       return IKQuat.rotateInverse(turn, 0, axis);
+    }
+
+    // The way from [from] to [to] at rest.
+    IKVec way(int from, int to) => (
+      rest[to * 16 + 12] - rest[from * 16 + 12],
+      rest[to * 16 + 13] - rest[from * 16 + 13],
+      rest[to * 16 + 14] - rest[from * 16 + 14],
+    );
+
+    // [bone]'s turn at rest in [parent]'s own space.
+    Float64List turned(int parent, int bone) {
+      final p = Float64List(4), b = Float64List(4);
+      ikRotationOfMatrix(rest, parent * 16, p, 0);
+      ikRotationOfMatrix(rest, bone * 16, b, 0);
+      IKQuat.multiplyInverse(p, 0, b, 0, b, 0);
+      return b;
     }
 
     void limb(
@@ -226,7 +254,17 @@ final class Ragdoll3DModifier extends IKModifier3D {
     ) {
       final u = node(upper), l = node(lower), e = node(end);
       if (u < 0 || l < 0) return;
-      parts.add(_Part(upperKind, bone: u, tip: l, parent: parent));
+      final hung = upperKind.middle == null ? null : parts[parent].bone;
+      parts.add(
+        _Part(
+          upperKind,
+          bone: u,
+          tip: l,
+          parent: parent,
+          hinge: hung == null ? null : hinge(hung, way(u, l), _forward),
+          rest: hung == null ? null : turned(hung, u),
+        ),
+      );
       if (e >= 0) {
         parts.add(
           _Part(
@@ -234,7 +272,7 @@ final class Ragdoll3DModifier extends IKModifier3D {
             bone: l,
             tip: e,
             parent: parts.length - 1,
-            hinge: hinge(u, l, towards),
+            hinge: hinge(u, way(u, l), towards),
           ),
         );
       }
@@ -250,12 +288,15 @@ final class Ragdoll3DModifier extends IKModifier3D {
       final down = (t >= 0 ? 0.0 : 0.05) * _scale;
       final turn = Float64List(4);
       ikRotationOfMatrix(rest, tip * 16, turn, 0);
+      final shin = parts.last.bone;
       parts.add(
         _Part(
           _Kind.foot,
           bone: f,
           tip: tip,
           parent: parts.length - 1,
+          hinge: hinge(shin, _forward, IKVecs.scale(_up, -1)),
+          rest: turned(shin, f),
           reach: IKQuat.rotateInverse(turn, 0, (
             fx * ahead - ux * down,
             fy * ahead - uy * down,
@@ -328,6 +369,7 @@ final class Ragdoll3DModifier extends IKModifier3D {
     _now = Float32List(n * 7);
     _boneTurn = Float64List(n * 4);
     _boneAt = Float64List(n * 3);
+    _tipAt = Float64List(n * 3);
     scratch = Float32List(n * 7);
     final root = Float64List(4);
     ikRotationOfMatrix(modelRoot.storage, 0, root, 0);
@@ -350,9 +392,9 @@ final class Ragdoll3DModifier extends IKModifier3D {
       final at = world(p.bone);
       IKVec dir;
       double length;
+      IKVec? end;
       if (p.tip >= 0) {
         final reach = p.reach;
-        final IKVec end;
         if (reach == null) {
           end = world(p.tip);
         } else {
@@ -389,6 +431,13 @@ final class Ragdoll3DModifier extends IKModifier3D {
         ..[i * 3] = offset.$1
         ..[i * 3 + 1] = offset.$2
         ..[i * 3 + 2] = offset.$3;
+      if (end != null) {
+        final tip = IKQuat.rotateInverse(q, 0, IKVecs.sub(end, centre));
+        _tipAt
+          ..[i * 3] = tip.$1
+          ..[i * 3 + 1] = tip.$2
+          ..[i * 3 + 2] = tip.$3;
+      }
       _now
         ..[i * 7] = centre.$1
         ..[i * 7 + 1] = centre.$2
@@ -413,9 +462,39 @@ final class Ragdoll3DModifier extends IKModifier3D {
       }
       joints[i] = (at, joint);
       var about = side;
-      var swing = p.kind.swing, twist = p.kind.twist;
-      final hinge = p.hinge;
-      if (hinge != null) {
+      var swing = p.kind.swing, sideways = p.kind.sideways;
+      var (twistMin, twistMax) = (-p.kind.twist, p.kind.twist);
+      final hinge = p.hinge, rest = p.rest;
+      if (hinge != null && rest != null) {
+        // As it stands at rest, turned to the middle of its swing.
+        ikRotationOfMatrix(model, _parts[p.parent].bone * 16, bone, 0);
+        IKQuat.multiply(root, 0, bone, 0, bone, 0);
+        about = IKQuat.rotate(bone, 0, hinge);
+        final there = Float64List(4), here = Float64List(4);
+        IKQuat.axisAngle(about, p.kind.middle!, middle, 0);
+        IKQuat.multiply(bone, 0, rest, 0, there, 0);
+        IKQuat.multiply(middle, 0, there, 0, there, 0);
+        ikRotationOfMatrix(model, p.bone * 16, here, 0);
+        IKQuat.multiply(root, 0, here, 0, here, 0);
+        // The turn from there to where it starts, and back.
+        IKQuat.multiplyInverse(here, 0, _unit, 0, here, 0);
+        IKQuat.multiply(there, 0, here, 0, middle, 0);
+        IKQuat.multiply(turns, i * 4, middle, 0, turns, i * 4);
+        // Further out than its limits, it starts at their edge.
+        final along = IKQuat.rotate(middle, 0, dir);
+        final (swung, aside, twisted) = _swingTwist(middle, along, about);
+        final out = math.sqrt(
+          math.pow(math.sin(swung / 2) / math.sin(swing / 2), 2) +
+              math.pow(math.sin(aside / 2) / math.sin(sideways / 2), 2),
+        );
+        if (out > 1) {
+          double wider(double limit) =>
+              2 * math.asin(math.min(1, math.sin(limit / 2) * out * 1.01));
+          (swing, sideways) = (wider(swing), wider(sideways));
+        }
+        twistMin = math.min(twistMin, twisted - 0.02);
+        twistMax = math.max(twistMax, twisted + 0.02);
+      } else if (hinge != null) {
         ikRotationOfMatrix(model, _parts[p.parent].bone * 16, bone, 0);
         final anatomy = IKQuat.rotate(root, 0, IKQuat.rotate(bone, 0, hinge));
         final (axis, bent) = _bend(along[p.parent], dir, anatomy);
@@ -428,7 +507,8 @@ final class Ragdoll3DModifier extends IKModifier3D {
         about = axis;
         swing = (most - least) / 2;
         // A limb a little out of the plane it bends in twists as it goes.
-        twist += (back * IKVecs.dot(axis, dir)).abs();
+        final out = (back * IKVecs.dot(axis, dir)).abs();
+        (twistMin, twistMax) = (twistMin - out, twistMax + out);
       }
       IKQuat.multiply(turns, i * 4, q, 0, middle, 0);
       final centred = IKVecs.add(
@@ -436,7 +516,13 @@ final class Ragdoll3DModifier extends IKModifier3D {
         IKQuat.rotate(turns, i * 4, IKVecs.sub(centre, at)),
       );
       final twistAxis = IKQuat.rotate(turns, i * 4, dir);
-      final planeAxis = IKQuat.rotate(turns, i * 4, about);
+      // A hinge a knee turns about stays where it is as it turns; the way a
+      // hip's or an ankle's lies is its parent's.
+      final planeAxis = IKQuat.rotate(
+        turns,
+        (rest == null ? i : p.parent) * 4,
+        about,
+      );
       out.add(
         RagdollPart3D(
           parent: p.parent,
@@ -456,9 +542,9 @@ final class Ragdoll3DModifier extends IKModifier3D {
           twistAxis: Vector3(twistAxis.$1, twistAxis.$2, twistAxis.$3),
           planeAxis: Vector3(planeAxis.$1, planeAxis.$2, planeAxis.$3),
           normalHalfCone: swing,
-          planeHalfCone: p.kind.sideways,
-          twistMin: -twist,
-          twistMax: twist,
+          planeHalfCone: sideways,
+          twistMin: twistMin,
+          twistMax: twistMax,
         ),
       );
     }
@@ -482,6 +568,37 @@ final class Ragdoll3DModifier extends IKModifier3D {
     return (
       axis,
       math.atan2(IKVecs.dot(bent, axis), IKVecs.dot(upper, lower)),
+    );
+  }
+
+  static final Float64List _unit = Float64List.fromList([0, 0, 0, 1]);
+
+  /// How far a joint is from the middle of its limits, [back] the turn that
+  /// takes its part there: its swing about [about], its swing to the side
+  /// and its twist about [along], the way the part lies in the middle, as
+  /// Jolt splits a turn: first the twist, then the swing.
+  static (double, double, double) _swingTwist(
+    Float64List back,
+    IKVec along,
+    IKVec about,
+  ) {
+    final normal = IKVecs.cross(about, along);
+    var w = back[3];
+    final sign = w < 0 ? 1.0 : -1.0;
+    w = w.abs();
+    final v = (back[0] * sign, back[1] * sign, back[2] * sign);
+    final x = IKVecs.dot(v, along),
+        y = IKVecs.dot(v, normal),
+        z = IKVecs.dot(v, about);
+    final s = math.sqrt(x * x + w * w);
+    if (s < 1e-6) return (math.pi, 0, 0);
+    // swing = turn · twist⁻¹
+    final (tx, tw) = (x / s, w / s);
+    final sy = y * tw - z * tx, sz = z * tw + y * tx;
+    return (
+      2 * math.asin(sz.clamp(-1, 1)),
+      2 * math.asin(sy.clamp(-1, 1)),
+      2 * math.atan2(x, w),
     );
   }
 
@@ -544,15 +661,18 @@ final class Ragdoll3DModifier extends IKModifier3D {
     IKQuat.multiply(q, 0, _boneTurn, i * 4, out, 0);
   }
 
-  IKVec _boneAtOf(int i, double t) {
+  IKVec _boneAtOf(int i, double t) => _placeOf(_boneAt, i, t);
+
+  /// Where what is at [places]' [i]th in part [i] is in the world.
+  IKVec _placeOf(Float64List places, int i, double t) {
     final q = Float64List(4);
     final (at, _) = _partAt(i, t, q);
     return IKVecs.add(
       at,
       IKQuat.rotate(q, 0, (
-        _boneAt[i * 3],
-        _boneAt[i * 3 + 1],
-        _boneAt[i * 3 + 2],
+        places[i * 3],
+        places[i * 3 + 1],
+        places[i * 3 + 2],
       )),
     );
   }
@@ -562,6 +682,7 @@ final class Ragdoll3DModifier extends IKModifier3D {
     final toModel = Float64List(4);
     ikRotationOfMatrix(c.modelRootInverse.storage, 0, toModel, 0);
     final want = Float64List(4), have = Float64List(4), turn = Float64List(4);
+    final least = weight < 1 ? _leastHeights(c) : null;
     for (var i = 0; i < _parts.length; i++) {
       final n = _parts[i].bone;
       if (i == 0) _moveRoot(c, n);
@@ -576,7 +697,58 @@ final class Ragdoll3DModifier extends IKModifier3D {
       IKQuat.multiply(want, 0, have, 0, turn, 0);
       IKQuat.normalize(turn, 0);
       ikTurnGlobal(c, n, turn, weight);
+      if (least != null && i > 0) _keepUp(c, _parts[i], least[i]);
     }
+  }
+
+  /// How high each part's far end is at least, part of the way between the
+  /// clips' pose and the ragdoll's: as high as in the lower of the two.
+  /// Neither is in the ground, but a hand on its way from one to the other
+  /// can swing through it.
+  Float64List _leastHeights(PoseModifier3DContext c) {
+    final out = Float64List(_parts.length);
+    for (var i = 0; i < out.length; i++) {
+      if (_parts[i].tip < 0) continue;
+      final limp = ikFromWorld(c.modelRootInverse, _placeOf(_tipAt, i, c.alpha));
+      out[i] = math.min(
+        IKVecs.dot(limp, _up),
+        IKVecs.dot(_endOf(c, _parts[i]), _up),
+      );
+    }
+    return out;
+  }
+
+  /// Where [part]'s far end is in the pose as it is: the next joint, or as
+  /// far past it as a foot reaches.
+  IKVec _endOf(PoseModifier3DContext c, _Part part) {
+    final at = ikPositionOf(c, part.tip);
+    final reach = part.reach;
+    if (reach == null) return at;
+    final turn = Float64List(4);
+    ikRotationOf(c, part.tip, turn, 0);
+    return IKVecs.add(at, IKQuat.rotate(turn, 0, reach));
+  }
+
+  /// Turns [part]'s bone up, no more than it takes for its far end to be at
+  /// [least].
+  void _keepUp(PoseModifier3DContext c, _Part part, double least) {
+    if (part.tip < 0) return;
+    final joint = ikPositionOf(c, part.bone);
+    final to = IKVecs.sub(_endOf(c, part), joint);
+    final length = IKVecs.length(to);
+    if (length < 1e-6) return;
+    final rises = IKVecs.dot(to, _up) / length;
+    final wanted = (least - IKVecs.dot(joint, _up)) / length;
+    if (rises >= wanted) return;
+    final axis = IKVecs.normalized(IKVecs.cross(to, _up)) ?? _side;
+    final turn = Float64List(4);
+    IKQuat.axisAngle(
+      axis,
+      math.asin(math.min(1, wanted)) - math.asin(rises.clamp(-1, 1)),
+      turn,
+      0,
+    );
+    ikTurnGlobal(c, part.bone, turn, 1);
   }
 
   /// Moves the hips' bone [n] toward where its part is, [weight] of the

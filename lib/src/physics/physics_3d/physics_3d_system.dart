@@ -89,6 +89,10 @@ class Physics3DSystem extends System implements OriginShiftListener {
   /// One collision pass per this much of a step; a longer step gets more.
   static const double collisionStep = 1 / 60;
 
+  /// How many times finer it steps while a ragdoll moves: a body falling on
+  /// its own foot presses it centimetres into the floor in steps of 1/60 s.
+  static const int ragdollSteps = 3;
+
   /// Below this a transform is where the system left it (metres).
   static const double moveEpsilon = moveEpsilon3D;
 
@@ -167,9 +171,13 @@ class Physics3DSystem extends System implements OriginShiftListener {
     _vehicles.sync();
     if (deltaTime > 0) _characters.move(deltaTime);
     if (deltaTime > 0) {
+      final ragdolls = world.context.ragdolls3D;
+      final limp = ragdolls is Physics3DRagdolls && ragdolls.anyAwake;
       physics.step(
         deltaTime,
-        collisionSteps: math.max(1, (deltaTime / collisionStep - 1e-6).ceil()),
+        collisionSteps:
+            math.max(1, (deltaTime / collisionStep - 1e-6).ceil()) *
+            (limp ? ragdollSteps : 1),
       );
       _stepIndex++;
     }

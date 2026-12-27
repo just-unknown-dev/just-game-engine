@@ -64,6 +64,7 @@ void main() {
 
   late Engine engine;
   late GpuModel model;
+  late Skeletons3D skeletons;
 
   Future<void> start({
     bool physics = true,
@@ -88,6 +89,7 @@ void main() {
     await engine.initialize();
     await graphics.models.load(_path);
     model = graphics.models.get(_path)!;
+    skeletons = graphics.skeletons;
   }
 
   /// Where a node of [entity]'s model is drawn, in the world, or what is at
@@ -319,6 +321,146 @@ void main() {
       );
     }, tags: 'physics3d');
   }
+
+  test('a limp body that falls on its own feet does not press them in', () async {
+    await start(jolt: true);
+    engine.world.createEntityWithComponents([
+      TransformComponent(position: Vector3(0, 0.5, 0)),
+      Collider3DComponent(size: Vector3(160, 1, 40)),
+    ], name: 'Floor');
+    // Let go where they stand, pushed a little, each its own way.
+    final figures = [
+      for (var i = 0; i < 16; i++)
+        engine.world.createEntityWithComponents([
+          TransformComponent(position: Vector3((i - 7.5) * 9, 0, 0))
+            ..settlePrevious(),
+          ModelComponent(model: _path),
+          AnimationPlayerComponent(clip: 'idle'),
+          Ragdoll3DComponent(),
+        ], name: 'Figure $i'),
+    ];
+    steps(5);
+    for (var i = 0; i < figures.length; i++) {
+      final way = i * math.pi / 8;
+      figures[i].getComponent<Ragdoll3DComponent>()!.goLimp(
+        impulse: Vector3(math.sin(way) * 40, 0, math.cos(way) * 40),
+        bone: 'chest',
+      );
+    }
+    final deepest = List.filled(figures.length, -9.0);
+    for (var step = 0; step < 180; step++) {
+      steps(1);
+      for (var i = 0; i < figures.length; i++) {
+        final at = posed(figures[i]);
+        for (final side in ['L', 'R']) {
+          deepest[i] = math.max(
+            deepest[i],
+            at('foot.$side', (0, -0.05, 0.18)).$2,
+          );
+        }
+      }
+    }
+    expect(
+      deepest.reduce(math.max),
+      lessThan(0.03),
+      reason: 'metres under the floor: $deepest',
+    );
+  }, tags: 'physics3d');
+
+  test('getting up, its hands and feet do not swing through the floor', () async {
+    await start(jolt: true);
+    engine.world.createEntityWithComponents([
+      TransformComponent(position: Vector3(0, 0.5, 0)),
+      Collider3DComponent(size: Vector3(160, 1, 40)),
+    ], name: 'Floor');
+    final figures = [
+      for (var i = 0; i < 12; i++)
+        engine.world.createEntityWithComponents([
+          TransformComponent(position: Vector3((i - 5.5) * 9, 0, 0))
+            ..settlePrevious(),
+          ModelComponent(model: _path),
+          AnimationPlayerComponent(clip: 'idle'),
+          Ragdoll3DComponent(getUpSeconds: 0.4),
+        ], name: 'Figure $i'),
+    ];
+    steps(5);
+    for (var i = 0; i < figures.length; i++) {
+      final way = i * math.pi / 6;
+      figures[i].getComponent<Ragdoll3DComponent>()!.goLimp(
+        impulse: Vector3(math.sin(way) * 160, -60, math.cos(way) * 160),
+        bone: 'chest',
+      );
+    }
+    steps(150);
+    // How far the lowest hand, heel or toe end is into the floor (it is +Y
+    // down).
+    double deepest(Entity e) {
+      final at = posed(e);
+      return [
+        for (final side in ['L', 'R']) ...[
+          at('hand.$side').$2,
+          at('foot.$side').$2,
+          at('foot.$side', (0, -0.05, 0.18)).$2,
+        ],
+      ].reduce(math.max);
+    }
+
+    final lying = [for (final e in figures) deepest(e)];
+    for (final e in figures) {
+      e.getComponent<Ragdoll3DComponent>()!.recover();
+    }
+    final between = List.filled(figures.length, -9.0);
+    for (var step = 0; step < 30; step++) {
+      steps(1);
+      for (var i = 0; i < figures.length; i++) {
+        between[i] = math.max(between[i], deepest(figures[i]));
+      }
+    }
+    for (var i = 0; i < figures.length; i++) {
+      expect(
+        between[i],
+        lessThan(math.max(lying[i], 0) + 0.01),
+        reason: 'figure $i, metres under the floor',
+      );
+    }
+  }, tags: 'physics3d');
+
+  test("a hip's limits are from how it stands, however it falls", () async {
+    await start();
+    final modifier = Ragdoll3DModifier()
+      ..configure(model.data, skeletons.autoRigOf(_path, model.data));
+    final topology = SkeletonTopology.of(model.data);
+    final clip = AnimationClip(
+      model.data.animations.firstWhere((a) => a.name == 'walk'),
+    );
+    // How each part lies as it starts, [time] into a step, and in the middle
+    // of its limits.
+    List<(Vector3, Vector3)> lies(double time) {
+      final pose = Pose.rest(model.data);
+      clip.sample(time, pose);
+      final m = Float32List(model.data.nodes.length * 16);
+      topology.evaluate(pose, m);
+      Vector3 along(Quaternion q) {
+        final v = Vector3(0, 1, 0);
+        q.rotate(v);
+        return v;
+      }
+
+      return [
+        for (final p in modifier.start(m, Matrix4.identity(), 70))
+          (along(p.rotation), along(p.middleRotation)),
+      ];
+    }
+
+    double degrees(Vector3 a, Vector3 b) =>
+        math.acos(a.dot(b).clamp(-1, 1)) * 180 / math.pi;
+    final a = lies(0), b = lies(clip.duration / 2);
+    // Hips, chest, head, two parts an arm, then three a leg.
+    for (final thigh in [7, 10]) {
+      expect(degrees(a[thigh].$1, b[thigh].$1), greaterThan(20));
+      expect(degrees(a[thigh].$2, b[thigh].$2), lessThan(5));
+    }
+  });
 
   test('nothing touching it, a limp body stays as it was', () async {
     await start(jolt: true);

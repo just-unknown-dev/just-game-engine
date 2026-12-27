@@ -42,6 +42,17 @@ final class Physics3DRagdolls implements Ragdolls3D {
     }
   }
 
+  /// Whether any ragdoll is moving: not lying asleep.
+  bool get anyAwake {
+    final w = _world;
+    if (w == null) return false;
+    for (final r in _made) {
+      // One part awake, they all are: they are joined.
+      if (w.isRagdoll(r) && w.isAwake(w.ragdollBody(r, 0))) return true;
+    }
+    return false;
+  }
+
   Physics3DWorld? get _world =>
       physics.isStarted && physics.hasWorld ? physics.world : null;
 
