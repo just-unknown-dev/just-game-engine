@@ -250,6 +250,50 @@ void main() {
     expect(host.x(id), lessThan(200 * 3.7));
   });
 
+  group('a pause', () {
+    /// [running] play on, in real time; the others' worlds stand still.
+    Future<void> wait(List<Device> running, double seconds) async {
+      for (var i = 0; i < seconds * 50; i++) {
+        go(running, step);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    }
+
+    for (final hostPauses in [true, false]) {
+      test('of the ${hostPauses ? 'host' : 'guest'} loses nobody, '
+          'and changes nothing', () async {
+        final (host, bo) = await two();
+        final id = host.id(host.net.spawn('player', owner: 1));
+        go([host, bo], 1);
+        final (still, on) = hostPauses ? (host, bo) : (bo, host);
+        for (final d in [host, bo]) {
+          d.session.silence = 0.8;
+        }
+        final heard = <String>[];
+        still.session.on('unpause?', (m) => heard.add(m.data.text()));
+        final was = still.x(id);
+        bo.stick = 1;
+        if (!hostPauses) host.net.spawn('rock');
+        await wait([on], 1);
+        on.session.send('unpause?', (w) => w.text('please'));
+        await wait([on], 1);
+        expect(host.session.players.length, 2);
+        expect(bo.session.state, NetState.on);
+        expect(heard, ['please']);
+        expect(still.x(id), was);
+        expect(still.world.entities.length, 1);
+
+        // It goes on, and all is as the host has it.
+        bo.stick = 0;
+        go([host, bo], 3);
+        expect(bo.x(id), closeTo(host.x(id), 0.1));
+        expect(bo.world.entities.length, host.world.entities.length);
+        await bo.session.leave();
+        await host.session.leave();
+      });
+    }
+  });
+
   test('things at rest cost nothing', () async {
     final (host, bo) = await two();
     for (var i = 0; i < 200; i++) {

@@ -153,7 +153,7 @@ class NetSession extends ChangeNotifier {
   static const int _protocol = 1;
 
   /// Nobody heard of for this long is gone, in seconds.
-  static const double silence = 10;
+  double silence = 10;
 
   final NetTransport _transport;
 
@@ -316,17 +316,35 @@ class NetSession extends ChangeNotifier {
 
   Iterable<_Peer> get _ready => _peers.values.where((p) => p.ready);
 
-  /// Runs the session by itself, 30 times a second: in a lobby, where no
-  /// world does. A `NetSystem` stops this.
+  /// Keeps the session going by itself, 30 times a second, whenever nothing
+  /// else has called [update] for a quarter of a second: in a lobby, where
+  /// no world does, and while a game is paused. A `NetSystem` sees to it
+  /// that it runs.
+  ///
+  /// Messages are heard all the same; what players do and what the host's
+  /// world is waits until the world goes on, for a paused one is not to
+  /// change.
   void run() {
-    final watch = Stopwatch()..start();
-    var last = 0;
+    var last = _clock.elapsedMicroseconds;
     _timer ??= Timer.periodic(const Duration(milliseconds: 33), (_) {
-      final now = watch.elapsedMicroseconds;
-      update((now - last) / 1e6);
+      final now = _clock.elapsedMicroseconds;
+      final updated = _updatedAt;
+      if (updated != null && updated > last) last = updated;
+      if (updated != null && now - updated < 250000) return;
+      _isPaused = true;
+      _go((now - last) / 1e6);
+      _isPaused = false;
       last = now;
     });
   }
+
+  final Stopwatch _clock = Stopwatch()..start();
+
+  /// When [update] was last called, by [_clock].
+  int? _updatedAt;
+
+  /// Whether the world stands still, and the session goes on without it.
+  bool _isPaused = false;
 
   /// See [run].
   void stopRunning() {
@@ -336,6 +354,11 @@ class NetSession extends ChangeNotifier {
 
   /// [seconds] went by: deals with what came, and keeps in touch.
   void update(double seconds) {
+    _updatedAt = _clock.elapsedMicroseconds;
+    _go(seconds);
+  }
+
+  void _go(double seconds) {
     if (_state == NetState.over) return;
     _now += seconds;
     _transport.update(seconds);
@@ -427,7 +450,7 @@ class NetSession extends ChangeNotifier {
             ..lastSaidAt = _now;
         }
         _timePeer(peer);
-        onInput?.call(id, r);
+        if (!_isPaused) onInput?.call(id, r);
       default:
         throw const NetFormatException('not for the host');
     }
@@ -527,7 +550,7 @@ class NetSession extends ChangeNotifier {
         final said = r.exact(), held = r.number();
         final ping = _now - said - held;
         if (said > 0 && ping >= 0) _setPing(_players[0], ping);
-        onState?.call(at, r);
+        if (!_isPaused) onState?.call(at, r);
       default:
         break;
     }

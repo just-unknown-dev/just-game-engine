@@ -251,7 +251,7 @@ class NetSystem extends System {
   @override
   void onAddedToWorld() {
     session
-      ..stopRunning()
+      ..run()
       ..onInput = _hearInput
       ..onState = _hearState;
   }

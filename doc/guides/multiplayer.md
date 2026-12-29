@@ -100,6 +100,12 @@ net.controls<Offset>(
 
 Shooting and picking up are the host's to decide: put the button in the input, or send a message.
 
+## Pause
+
+A paused world (`engine.time.timeScale = 0`, or Pause in the editor) stands still on that device alone. The session goes on without it: nobody is lost and messages still come, but nothing in the paused world changes until it goes on.
+
+When the host pauses, nothing happens for anyone, so tell the others: send a message, and show it. A phone stops an app that is put away. After ten seconds unheard (`session.silence`) that player is gone, or the game is over when it was the host.
+
 ## Messages
 
 For what happens now and then. They always arrive, and in order:

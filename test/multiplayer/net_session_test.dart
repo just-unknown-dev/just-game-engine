@@ -107,9 +107,9 @@ void main() {
     final bo = await joining(network.join());
     final cy = await joining(network.join());
     go([host, bo, cy], 0.1);
-    go([host, bo], NetSession.silence + 1);
+    go([host, bo], host.silence + 1);
     expect(host.players.length, 2, reason: 'Cy said nothing for too long');
-    go([bo], NetSession.silence - 1);
+    go([bo], bo.silence - 1);
     expect(bo.state, NetState.on);
     go([bo], 2);
     expect(bo.problem, NetProblem.lost);
