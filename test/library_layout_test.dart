@@ -68,6 +68,7 @@ const _layers = [
     'camera',
     'streaming',
     'memory',
+    'multiplayer',
   ],
   // What a game keeps between sessions, of all of those.
   ['persistence'],

@@ -21,6 +21,12 @@ All notable changes to the Just Game Engine will be documented in this file.
 
 ### Added
 
+- Multiplayer: players on several devices in one game, one of them the host.
+  - `NetSession`: who is there, reliable messages between them, their pings, and the host's time.
+  - `NetSystem`: what the host spawns, moves, changes and destroys is the same in every player's world. Each player's own character moves at once and is put right, unseen, where the host says otherwise; the others' things are shown a moment late, so they move evenly. Only what changed is sent, and a player can't move faster than the host's clock allows.
+  - `NetLan` for devices on the same Wi-Fi, found by themselves; `NetRelay` for players anywhere, with a code of five letters, through the small relay in the package's `relay/` folder. A browser can join both. `NetTransport` is there for a way of your own.
+  - `NetMemory` and `NetTrouble` try a game in a test or on one computer, over a line as slow and lossy as you like.
+  - The new guide is Multiplayer. `JustCloudMatch` in just_game_services finds players for each other.
 - What a level makes as it plays is read while it loads. A component says what it will need with `context.sceneNeeds.register`, and `SceneLoader.loadAsset` waits for those prefabs, models and material files before the level's entities are there: just_traffic_kit's cars and just_crowd_kit's people are there from the first step. `loadAsset(needs: false)` doesn't wait; `context.sceneNeeds.loadFor(world)` does it for a level made in code. `Engine.releaseUnused` keeps them with the level.
 - `Material3DLibrary.load`: a material file with its parents, layers and maps, read before it is drawn. `Physics3DQueries.sphereCastAll`: everything a swept sphere hits.
 - `engine.profiler` (`FrameProfiler`): what each frame's time goes on, piece within piece — steps, systems, drawing, and what a game marks with `span` and `count` — with Flutter's UI and raster thread times beside it. `ProfileCapture` saves a recording and compares two; `Graphics3D.measureGpuCost` says what each part of a 3-D picture costs the GPU; `MemoryReport` lists what is in memory. A debug or profile build answers the editor's Profiler over the VM service.

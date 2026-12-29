@@ -136,6 +136,9 @@ export 'src/ai/ai.dart';
 export 'src/missions/missions.dart';
 export 'src/world_map/world_map.dart';
 
+// Multiplayer - players on several devices in one game
+export 'src/multiplayer/multiplayer.dart';
+
 // Audio - Sound effects, music, and ECS audio integration
 export 'src/audio/audio.dart';
 

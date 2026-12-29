@@ -109,6 +109,7 @@ lib/
     ├── animation/            the animator: component, system, bindings, targets
     ├── timeline/             timelines: assets, tracks/, players, triggers, signals
     ├── ai/                   AI characters: behaviour trees, blackboard, senses, squads, movers
+    ├── multiplayer/          players on several devices: sessions, shared worlds, transports
     ├── missions/             missions: objectives, effects, retries, the tracker
     ├── world_map/            markers, the level's map and its widgets, the guide
     ├── camera/               virtual cameras, the brain, managers, stages/, the OutputCamera
@@ -574,6 +575,7 @@ Every system's priority, from the `priority` getters of the systems in `lib/src/
 | 108 | `mapCollision` | `MapCollisionSystem` | `mapCollision` |
 | 105 | `parallax` | `ParallaxRenderSystem` | `rendering` |
 | 100 | `input` | `InputSystem` | `input` |
+| 99 | `multiplayer` | `NetSystem` | — |
 | 91 | literal | `ViewCullingSystem` | — |
 | 90 | `physics` | `Physics2DSystem` | `physics` |
 | 90 | `physics` | `Physics3DSystem` (3-D library) | `Physics3D` (unless `addSystem: false`) |

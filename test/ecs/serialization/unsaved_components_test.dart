@@ -18,6 +18,7 @@ const Map<String, String> _unsaved = {
   'RenderableComponent': 'holds a renderable built in code',
   'RenderItemsComponent': 'holds renderables built in code',
   'ShaderComponent': 'holds a shader made at run time',
+  'NetObjectComponent': 'given by NetSystem to what the players share',
   'ParallaxComponent': 'holds a background built in code',
   'ParticleEmitterComponent': 'holds an emitter built in code',
   'DialogueComponent': 'set up from code; no definition yet',

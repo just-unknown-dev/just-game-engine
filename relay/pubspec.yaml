@@ -1,0 +1,7 @@
+name: just_game_relay
+description: Hands on what the players of a Just Game Engine multiplayer game send each other, for those who can't reach each other themselves.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.11.0

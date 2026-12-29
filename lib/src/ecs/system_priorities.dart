@@ -39,6 +39,10 @@ abstract final class SystemPriorities {
   /// Input processing — must run before any simulation systems.
   static const int input = 100;
 
+  /// Multiplayer — what the others did, and the player's own character moved
+  /// by the input just read, before the simulation goes on from there.
+  static const int multiplayer = 99;
+
   /// The world outdoors — the time of day, the weather and the water moved
   /// on, before anything floats or is lit by them.
   static const int outdoors = 98;

@@ -47,6 +47,7 @@ Each guide is `<slug>.md` (the site's page is `/docs/<slug>`): a `# Title`, then
 - [AI characters](ai.md): Have characters think with behaviour trees: what they know, what they see and hear, how they move and hide, and how a squad takes turns.
 - [Missions](missions.md): Give the player things to do from `.mission.json` files: objectives in order or all at once, time limits, failing and trying again from a checkpoint, rewards, and markers that show the way.
 - [Maps & the way there](maps.md): Show a minimap and a world map baked in the editor, mark places on them and over the game, and lead the player along the roads.
+- [Multiplayer](multiplayer.md): Players on several devices in one game, over Wi-Fi or the internet: a host, shared entities, a character that moves at once, messages, and trying it on a bad line.
 - [Tags, targets & spawners](tags-spawners.md): Label entities with tags, point at entities by name or tag with EntityTarget, and create players and enemies at spawn points with your own spawners.
 
 ## Audio & content
