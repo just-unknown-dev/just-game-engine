@@ -225,6 +225,22 @@ void main() {
     await works();
   });
 
+  test('who is gone is not counted', () async {
+    await start(limits: const RelayLimits(patience: Duration(seconds: 1)));
+    for (var i = 0; i < 20; i++) {
+      final asks = Rogue(await Socket.connect('127.0.0.1', relay.port));
+      asks.socket.write('GET / HTTP/1.1\r\nHost: x\r\n\r\n');
+      await wait(() => asks.heard > 0);
+      asks.socket.destroy();
+      final cut = await Socket.connect('127.0.0.1', relay.port);
+      cut.write('GET / HT');
+      cut.destroy();
+      Rogue(await Socket.connect('127.0.0.1', relay.port));
+      (await Rogue.meet(relay)).frame(text, [1]);
+    }
+    await wait(() => relay.connections == 0);
+  });
+
   test('rooms and keys are not to be guessed', () async {
     await start(limits: const RelayLimits(missesPerMinute: 3));
     for (var i = 0; i < 3; i++) {

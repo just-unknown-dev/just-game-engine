@@ -110,6 +110,9 @@ class Relay {
   final Map<String, _Gate> _gates = {};
   final Random _random = Random.secure();
 
+  /// Connections now, before they are anywhere too.
+  int get connections => _gates.length;
+
   /// Where it listens.
   int get port => _socket.port;
 
@@ -126,7 +129,11 @@ class Relay {
         socket.destroy();
         return null;
       }
-      return _gates[at] = _Gate(socket, limits, () => _gates.remove(at));
+      late final _Gate gate;
+      return _gates[at] = gate = _Gate(socket, limits, () {
+        // Not one that came to the same place after it.
+        if (identical(_gates[at], gate)) _gates.remove(at);
+      });
     } on Object {
       // Gone before it was there.
       socket.destroy();
@@ -451,23 +458,21 @@ class _Gate extends StreamView<Uint8List> implements Socket {
       ..onPause = (() => coming.pause())
       ..onResume = (() => coming.resume())
       ..onCancel = (() => coming.cancel());
-    gate = _Gate._(socket, limits, inside);
-    void end([Object? _]) {
-      gate._end();
-      gone();
-    }
-
+    gate = _Gate._(socket, limits, inside, gone);
+    void end([Object? _]) => gate._end();
     socket.done.then(end, onError: end);
     return gate;
   }
 
-  _Gate._(this._socket, this._limits, this._inside) : super(_inside.stream) {
+  _Gate._(this._socket, this._limits, this._inside, this._gone)
+    : super(_inside.stream) {
     _patience = Timer(_limits.patience, destroy);
   }
 
   final Socket _socket;
   final RelayLimits _limits;
   final StreamController<Uint8List> _inside;
+  final void Function() _gone;
   StreamSubscription<Uint8List>? _coming;
   Timer? _patience, _stuck;
 
@@ -511,8 +516,10 @@ class _Gate extends StreamView<Uint8List> implements Socket {
   void _end() {
     _patience?.cancel();
     _stuck?.cancel();
+    _gone();
   }
 
+  // The socket's `done` never comes after this.
   @override
   void destroy() {
     _end();

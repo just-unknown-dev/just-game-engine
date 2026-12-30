@@ -14,6 +14,7 @@ Hands on what the players of a Just Game Engine game send each other.
   --rooms <n>         rooms at once (500)
   --players <n>       players in a room (16)
   --per-address <n>   connections from one address at once (20)
+  --message <bytes>   the longest message (262144)
   --trust-proxy       take a proxy's word for whom a connection is from; then
                       only the proxy may reach this (--address 127.0.0.1)
   --open              let in games without a key
@@ -60,6 +61,7 @@ Future<void> _run(
       rooms: number('--rooms', 500),
       players: number('--players', 16),
       perAddress: number('--per-address', 20),
+      messageBytes: number('--message', 256 * 1024),
     ),
     trustProxy: args.contains('--trust-proxy'),
   );
