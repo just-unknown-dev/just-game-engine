@@ -58,7 +58,7 @@ The folder name becomes the Dart package name, so it must be a valid one. `creat
 | `just game doctor` | Checks the game's setup. |
 | `just game upgrade` | Moves the engine's packages in `pubspec.yaml` to the versions this plugin carries. |
 | `just game migrate` | Rewrites old scenes, timelines and animator graphs in the current formats. |
-| `just game mcp` | Serves the engine's docs and API, at the game's versions, to an AI assistant. |
+| `just game mcp` | Serves the engine's docs and API, at the game's versions, to an AI assistant, and the level open in the editor when you let it. |
 
 `just help game build` shows any command's own help. Some examples:
 
@@ -130,10 +130,12 @@ Commands that write refuse while the editor has the project open, because it wou
 }
 ```
 
-Its tools only read:
+These tools only read:
 
 - `search_docs`, `read_doc` and `get_api` serve these guides, the packages' notes and their public API, at the versions the game resolved: the signature and import of a class or member, and what replaces a deprecated one.
 - `project_info`, `list_scenes`, `validate_scenes` and `check_game` report the game's packages, its scenes and its setup, as `scene list`, `scene validate`, `doctor` and `check` do.
+
+The `editor_…` tools work on the level that is open in the running editor: they look at it, add and change entities, undo, play and save. They do nothing until you switch on **Let AI assistants change this level** in the editor's settings, under AI assistants. See [Work with an AI assistant](/docs/editor#work-with-an-ai-assistant).
 
 ## Project commands
 

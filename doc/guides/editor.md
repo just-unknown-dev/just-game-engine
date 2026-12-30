@@ -217,6 +217,73 @@ These are the defaults; change any of them in Settings (Ctrl+,) under Keyboard. 
 | `F` / `Shift+F` | Frame the selection / everything |
 | `Ctrl+Shift+G` | The Asset Store window |
 
+## Work with an AI assistant
+
+Your own AI assistant (Claude Code, Copilot, Codex) can see the level that is open in the editor and change it, with undo.
+
+1. Give it this game with `just game mcp`. A game made with `just create` has the config already ([The just CLI](/docs/cli#mcp)).
+2. In the editor, open Settings (Ctrl+,), **AI assistants**, and switch on **Let AI assistants change this level**. It is off until you do, for each game.
+3. Ask for something: "Add three coins above the second platform." The status bar names who is connected.
+
+What it can do:
+
+| Tool | What it does |
+|---|---|
+| `editor_state` | What is open, selected, unsaved and next to undo |
+| `editor_entities`, `editor_entity` | The scene tree, and one entity with every field |
+| `editor_component_types` | The components and prefabs there are, with each field's type and range |
+| `editor_picture` | A picture of the viewport |
+| `editor_add_entity`, `editor_remove_entity`, `editor_change_entity` | Add, delete, rename, move in the tree, switch on or off |
+| `editor_set_fields`, `editor_add_component`, `editor_remove_component` | Change what an entity is made of |
+| `editor_undo`, `editor_redo` | Its own last step only, never yours |
+| `editor_select`, `editor_play` | Show you an entity; play, pause or stop a play-test |
+| `editor_open_scene`, `editor_save` | Open another scene, unless yours has unsaved changes; save this one |
+| `editor_game_rules`, `editor_game_tool` | The game's own rules and tools, see below |
+
+- **Every change is a step in the History dock**, marked with a robot and the assistant's name. **Ctrl+Z** takes it back. Values are checked as the inspector checks them, and a wrong one is refused with the reason.
+- **It cannot** delete files, run code, edit while a play-test runs or while you drag something, or change what you locked in the scene tree.
+- **It is for this computer only.** The editor listens on the loopback address, on a port the system picks, and lets in only a program that has the secret it makes for each run and leaves in the project's `.dart_tool` folder. Switching the setting off disconnects whoever is there. Importing a settings file never switches it on.
+- **A game ships none of it.** The bridge is part of the editor, which runs in debug builds only; `just game check` looks for it in a release.
+
+### Your game's own rules
+
+A module says what a level of your game must be. A change that breaks a rule is taken back at once, and the assistant is told which one. What you do by hand is never refused, and a problem that was there before does not stop work elsewhere.
+
+```dart
+class MyGameModule extends EditorModule {
+  @override
+  String get id => 'my_game';
+
+  @override
+  String get name => 'My game';
+
+  @override
+  AssistantRules get assistantRules => AssistantRules(
+    name: 'My game',
+    guide: () => '# My game\n\nEvery level has one Exit.',
+    check: (scope, scene) {
+      final entities = scene['entities']! as List;
+      final exits = entities.where((e) => (e as Map)['name'] == 'Exit').length;
+      return [if (exits != 1) 'A level has one Exit; this has $exits.'];
+    },
+    size: const AssistantSizeLimits(things: 200, artBytes: 2 * 1024 * 1024),
+    tools: [
+      AssistantTool(
+        name: 'level_names',
+        description: 'What the levels are called.',
+        readOnly: true,
+        run: (scope, arguments) => {'names': scope.scenes.listSceneNames()},
+      ),
+    ],
+  );
+}
+```
+
+- **`guide`** is what the assistant reads first: how a level is built, the style, what belongs where.
+- **`check`** gets the level as it would be saved, before and after each change. Give each problem the same words each time, and keep it quick.
+- **`size`** stops a level growing past a number of entities, or bytes of scene file or art.
+- **`tools`** are actions of your own, such as drawing a sprite in the game's style. List the files one writes under `files` in its answer, and the editor shows them at once; a `png` in base64 is shown to the assistant.
+
 ## Platforms
 
 - **The package compiles everywhere Flutter does**, so a game that imports it in its editor entry point still builds for Android, iOS and the web.
