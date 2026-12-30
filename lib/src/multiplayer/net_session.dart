@@ -381,6 +381,9 @@ class NetSession extends ChangeNotifier {
     }
   }
 
+  /// Bad messages from the host.
+  int _nonsense = 0;
+
   void _happened(NetEvent event) {
     switch (event) {
       case NetPeerJoined(:final peer):
@@ -401,7 +404,12 @@ class NetSession extends ChangeNotifier {
           isHost ? _fromClient(peer, bytes) : _fromHost(bytes);
         } on NetFormatException catch (e) {
           debugPrint('multiplayer: a bad message from $peer: ${e.message}');
-          if (isHost) _refuse(peer, NetProblem.refused);
+          if (isHost) {
+            _refuse(peer, NetProblem.refused);
+          } else if (++_nonsense >= 10) {
+            // A host that keeps on is no game of ours.
+            return _end(NetProblem.refused);
+          }
         }
     }
   }
