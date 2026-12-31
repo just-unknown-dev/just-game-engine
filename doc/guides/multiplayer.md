@@ -125,17 +125,17 @@ A client's message goes to the host alone; the host's to everyone, or to one pla
 Phones can't reach each other over the internet by themselves. A **relay** they can both reach hands on what they send. It comes with the engine, in the package's `relay` folder, and needs only Dart:
 
 ```text
-dart run bin/relay.dart --port 8787
+RELAY_KEY=some-long-key dart run bin/relay.dart --port 8787
 ```
 
-A `Dockerfile` is beside it. Put it behind something that speaks TLS and connect with `wss://` (iPhones, Android and web pages want that), and start it with `--trust-proxy` there. With `RELAY_KEY` set, only games that know the key get in; since the key is in your app, it keeps strangers' games out, not a determined person.
+A `Dockerfile` is beside it. Put it behind something that speaks TLS and connect with `wss://` (iPhones, Android and web pages want that), and start it with `--trust-proxy --address 127.0.0.1` there. Only games that know the `RELAY_KEY` get in (`NetRelay`'s `key`), unless you start it with `--open`; since the key is in your app, it keeps strangers' games out, not a determined person.
 
 ```dart
 final server = Uri.parse('wss://relay.example.com');
-final transport = await NetRelay.host(server, maxPlayers: 4);
+final transport = await NetRelay.host(server, key: key, maxPlayers: 4);
 show('Others join with ${transport.room}'); // five letters
 
-final transport = await NetRelay.join(server, 'KWMRT');
+final transport = await NetRelay.join(server, 'KWMRT', key: key);
 ```
 
 The traffic is what a relay costs. Two players who move all the time make about 2 kB a second in all, and 8 kB with twenty moving things around them; with what the network adds to each message, some 15 to 40 MB an hour, in and out of the relay each.

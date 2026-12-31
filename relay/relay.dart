@@ -18,7 +18,12 @@ class RelayLimits {
     this.perAddress = 20,
     this.bytesPerSecond = 64 * 1024,
     this.messageBytes = 256 * 1024,
+    this.unsentBytes = 1024 * 1024,
+    this.connections = 2000,
+    this.missesPerMinute = 30,
     this.roomLife = const Duration(hours: 4),
+    this.emptyRoomLife = const Duration(minutes: 15),
+    this.patience = const Duration(seconds: 10),
   });
 
   /// Rooms at once.
@@ -37,13 +42,36 @@ class RelayLimits {
   /// The longest message.
   final int messageBytes;
 
+  /// What may wait for somebody who does not take it.
+  final int unsentBytes;
+
+  /// Connections at once, before they have said anything too.
+  final int connections;
+
+  /// Wrong keys and rooms that are not there, from one address in a minute.
+  final int missesPerMinute;
+
   /// After this a room is closed.
   final Duration roomLife;
+
+  /// After this it is, when nobody ever came.
+  final Duration emptyRoomLife;
+
+  /// How long somebody may take to say who they are, or to take what is
+  /// sent to them.
+  final Duration patience;
 }
 
 /// A relay that is running.
 class Relay {
-  Relay._(this._server, this.key, this.limits, this.trustProxy);
+  Relay._(this._socket, this.key, this.limits, this.trustProxy) {
+    _server = HttpServer.listenOn(_Door(_socket, _enter))
+      ..idleTimeout = limits.patience;
+    _minute = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => _misses.clear(),
+    );
+  }
 
   /// Starts one at [port] of [address] (0: any that is free). With a [key],
   /// only games that have it are let in. Behind a proxy that says whom a
@@ -55,13 +83,15 @@ class Relay {
     RelayLimits limits = const RelayLimits(),
     bool trustProxy = false,
   }) async {
-    final server = await HttpServer.bind(address, port);
-    final relay = Relay._(server, key, limits, trustProxy);
-    server.listen(relay._meet, onError: (Object _) {});
+    final socket = await ServerSocket.bind(address, port);
+    final relay = Relay._(socket, key, limits, trustProxy);
+    relay._server.listen(relay._meet, onError: (Object _) {});
     return relay;
   }
 
-  final HttpServer _server;
+  final ServerSocket _socket;
+  late final HttpServer _server;
+  late final Timer _minute;
 
   /// What a game has to know; empty for none.
   final String key;
@@ -74,17 +104,46 @@ class Relay {
 
   final Map<String, _Room> _rooms = {};
   final Map<String, int> _from = {};
+  final Map<String, int> _misses = {};
+
+  /// Everyone connected, by the address and port they are at.
+  final Map<String, _Gate> _gates = {};
   final Random _random = Random.secure();
 
+  /// Connections now, before they are anywhere too.
+  int get connections => _gates.length;
+
   /// Where it listens.
-  int get port => _server.port;
+  int get port => _socket.port;
 
   /// Rooms, and everyone in them, now.
   int get rooms => _rooms.length;
   int get players =>
       _rooms.values.fold(0, (sum, r) => sum + 1 + r.others.length);
 
+  /// Somebody knocks: null when there is no room for more.
+  _Gate? _enter(Socket socket) {
+    try {
+      final at = '${socket.remoteAddress.address}:${socket.remotePort}';
+      if (_gates.length >= limits.connections) {
+        socket.destroy();
+        return null;
+      }
+      late final _Gate gate;
+      return _gates[at] = gate = _Gate(socket, limits, () {
+        // Not one that came to the same place after it.
+        if (identical(_gates[at], gate)) _gates.remove(at);
+      });
+    } on Object {
+      // Gone before it was there.
+      socket.destroy();
+      return null;
+    }
+  }
+
   Future<void> _meet(HttpRequest request) async {
+    final info = request.connectionInfo;
+    final gate = _gates['${info?.remoteAddress.address}:${info?.remotePort}'];
     var from = request.connectionInfo?.remoteAddress.address ?? '';
     if (trustProxy) {
       // The proxy adds the one it saw at the end: those before are anyone's
@@ -101,7 +160,9 @@ class Relay {
           ..write('ok');
         return await response.close();
       }
-      if ((_from[from] ?? 0) >= limits.perAddress) {
+      if (gate == null ||
+          (_from[from] ?? 0) >= limits.perAddress ||
+          (_misses[from] ?? 0) >= limits.missesPerMinute) {
         response.statusCode = HttpStatus.tooManyRequests;
         return await response.close();
       }
@@ -112,7 +173,7 @@ class Relay {
           // Small and many: packing them costs more than it saves.
           compression: CompressionOptions.compressionOff,
         );
-        _Member(this, socket).listen(() => _free(from));
+        _Member(this, socket, gate, from).listen(() => _free(from));
       } on Object {
         _free(from);
       }
@@ -132,16 +193,27 @@ class Relay {
     if (r.byte() != 1) return _No.otherVersion;
     final isHost = r.byte() == 1;
     var code = r.text(64).trim();
-    if (!_same(r.text(256), key)) return _No.refused;
+    if (!_same(r.text(256), key)) {
+      _missed(member.from);
+      return _No.refused;
+    }
     final most = r.uint();
     if (!isHost) {
       final room = _rooms[code] ?? _rooms[code.toUpperCase()];
-      if (room == null) return _No.noRoom;
+      if (room == null) {
+        _missed(member.from);
+        return _No.noRoom;
+      }
       if (room.others.length + 1 >= room.most) return _No.full;
       member
         ..room = room
         ..id = ++room.last;
       room.others[member.id] = member;
+      room.host.gate.share = room.others.length;
+      if (room.last == 1) {
+        room.life?.cancel();
+        room.life = Timer(limits.roomLife, () => _close(room));
+      }
       member.tell(_opened, code: room.code);
       room.host.tell(_joined, peer: member.id);
       return null;
@@ -159,10 +231,12 @@ class Relay {
     }
     final room = _Room(code, member, min(max(most, 2), limits.players));
     member.room = _rooms[code] = room;
-    room.life = Timer(limits.roomLife, () => _close(room));
+    room.life = Timer(limits.emptyRoomLife, () => _close(room));
     member.tell(_opened, code: code);
     return null;
   }
+
+  void _missed(String from) => _misses[from] = (_misses[from] ?? 0) + 1;
 
   /// Without letters that look alike, or make words.
   static const _letters = 'BCDFGHJKLMNPQRSTVWXZ';
@@ -183,6 +257,7 @@ class Relay {
     member.room = null;
     if (room.host == member) return _close(room);
     if (room.others.remove(member.id) != null) {
+      room.host.gate.share = max(1, room.others.length);
       room.host.tell(_left, peer: member.id);
     }
   }
@@ -202,7 +277,12 @@ class Relay {
   /// Stops, and closes every room.
   Future<void> stop() async {
     [..._rooms.values].forEach(_close);
+    _minute.cancel();
     await _server.close(force: true);
+    await _socket.close();
+    for (final g in [..._gates.values]) {
+      g.destroy();
+    }
   }
 }
 
@@ -224,35 +304,40 @@ class _Room {
 }
 
 class _Member {
-  _Member(this._relay, this._socket);
+  _Member(this._relay, this._socket, this.gate, this.from);
 
   final Relay _relay;
   final WebSocket _socket;
+  final _Gate gate;
+
+  /// The address it is from.
+  final String from;
   _Room? room;
   int id = 0;
-  bool _greeted = false;
-  Timer? _patience;
+  bool _greeted = false, _closing = false;
+
+  /// What was given to the socket, and may not have gone out yet.
+  int _given = 0;
 
   /// Bytes it may still send now.
   late double _may = _relay.limits.bytesPerSecond * 4;
   final Stopwatch _since = Stopwatch()..start();
 
   void listen(void Function() gone) {
-    // Whoever says nothing is not let stand in the door.
-    _patience = Timer(const Duration(seconds: 10), close);
     _socket
       ..pingInterval = const Duration(seconds: 10)
       ..listen(
         (data) {
           try {
             data is List<int> ? _heard(Uint8List.fromList(data)) : close();
-          } on FormatException {
+          } on Object {
+            // Nonsense, or anything else: it is for one to go, not for all.
             close();
           }
         },
         onError: (Object _) {},
         onDone: () {
-          _patience?.cancel();
+          _closing = true;
           _relay._leave(this);
           gone();
         },
@@ -260,6 +345,8 @@ class _Member {
   }
 
   void _heard(Uint8List bytes) {
+    if (_closing) return;
+    gate.whole();
     final limits = _relay.limits;
     if (bytes.length > limits.messageBytes) return close();
     final room = this.room, isHost = room != null && room.host == this;
@@ -267,13 +354,14 @@ class _Member {
     final rate = limits.bytesPerSecond * each;
     _may = min(_may + rate * _since.elapsedMicroseconds / 1e6, rate * 4.0);
     _since.reset();
-    _may -= bytes.length;
+    // Each costs something to hand on, however small.
+    _may -= bytes.length + 64;
     if (_may < 0) return close();
 
     final r = _Reader(bytes);
     if (!_greeted) {
       _greeted = true;
-      _patience?.cancel();
+      gate.known();
       final no = _relay._greet(this, r);
       if (no != null) {
         _send([_refused, no.index]);
@@ -288,6 +376,7 @@ class _Member {
       other
         ?..room = null
         ..close();
+      gate.share = max(1, room.others.length);
     } else if (kind == _data) {
       final to = isHost ? room.others[peer] : room.host;
       to?._send([_data, ..._uint(isHost ? 0 : id), ...r.rest()]);
@@ -304,15 +393,225 @@ class _Member {
   ]);
 
   void _send(List<int> bytes) {
-    if (_socket.readyState == WebSocket.open) {
-      _socket.add(Uint8List.fromList(bytes));
+    // `readyState` is open for a while after a close from here.
+    if (_closing || _socket.readyState != WebSocket.open) return;
+    // What went out besides (a pong) is no credit for later.
+    if (_given < gate.passed) _given = gate.passed;
+    _given += bytes.length;
+    if (_given - gate.passed > _relay.limits.unsentBytes) {
+      gate.destroy();
+      return close();
     }
+    _socket.add(Uint8List.fromList(bytes));
   }
 
   void close() {
-    _patience?.cancel();
+    if (_closing) return;
+    _closing = true;
+    gate.leaving();
     unawaited(_socket.close().catchError((Object _) => null));
   }
+}
+
+/// Where the relay listens, with a [_Gate] around everyone who comes.
+class _Door extends StreamView<Socket> implements ServerSocket {
+  _Door(this._socket, _Gate? Function(Socket) enter)
+    : super(_socket.map(enter).where((g) => g != null).cast<Socket>());
+
+  final ServerSocket _socket;
+
+  @override
+  InternetAddress get address => _socket.address;
+
+  @override
+  int get port => _socket.port;
+
+  @override
+  Future<ServerSocket> close() => _socket.close();
+}
+
+/// A connection, with an eye on what comes and goes before anything else
+/// sees it: the WebSocket keeps a message's pieces, however many, till it
+/// has the last, and an answer to every ping, till it is taken.
+class _Gate extends StreamView<Uint8List> implements Socket {
+  factory _Gate(Socket socket, RelayLimits limits, void Function() gone) {
+    late final _Gate gate;
+    late final StreamSubscription<Uint8List> coming;
+    final inside = StreamController<Uint8List>(sync: true);
+    inside
+      ..onListen = () {
+        coming = socket.listen(
+          (bytes) {
+            if (gate._takes(bytes.length) && !inside.isClosed) {
+              inside.add(bytes);
+            }
+          },
+          onError: (Object e, StackTrace s) {
+            if (!inside.isClosed) inside.addError(e, s);
+          },
+          onDone: () {
+            if (!inside.isClosed) unawaited(inside.close());
+          },
+        );
+        gate._coming = coming;
+      }
+      ..onPause = (() => coming.pause())
+      ..onResume = (() => coming.resume())
+      ..onCancel = (() => coming.cancel());
+    gate = _Gate._(socket, limits, inside, gone);
+    void end([Object? _]) => gate._end();
+    socket.done.then(end, onError: end);
+    return gate;
+  }
+
+  _Gate._(this._socket, this._limits, this._inside, this._gone)
+    : super(_inside.stream) {
+    _patience = Timer(_limits.patience, destroy);
+  }
+
+  final Socket _socket;
+  final RelayLimits _limits;
+  final StreamController<Uint8List> _inside;
+  final void Function() _gone;
+  StreamSubscription<Uint8List>? _coming;
+  Timer? _patience, _stuck;
+
+  /// Whom it sends for: a host, all who are in its room.
+  int share = 1;
+
+  /// Bytes that went out.
+  int passed = 0;
+
+  /// Bytes since the last whole message.
+  int _pieces = 0;
+  late double _may = _most;
+  final Stopwatch _since = Stopwatch()..start();
+
+  // Twice what the messages may be, for all there is around them.
+  double get _rate => _limits.bytesPerSecond * 2.0 * share;
+  double get _most => _rate * 4 + _limits.messageBytes + 16 * 1024;
+
+  bool _takes(int bytes) {
+    _may = min(_may + _rate * _since.elapsedMicroseconds / 1e6, _most);
+    _since.reset();
+    _may -= bytes;
+    _pieces += bytes;
+    if (_may >= 0 && _pieces <= _limits.messageBytes + 64 * 1024) return true;
+    destroy();
+    return false;
+  }
+
+  /// A message came whole.
+  void whole() => _pieces = 0;
+
+  /// It said who it is.
+  void known() => _patience?.cancel();
+
+  /// It was told to go: it need not agree.
+  void leaving() {
+    _patience?.cancel();
+    _patience = Timer(const Duration(seconds: 3), destroy);
+  }
+
+  void _end() {
+    _patience?.cancel();
+    _stuck?.cancel();
+    _gone();
+  }
+
+  // The socket's `done` never comes after this.
+  @override
+  void destroy() {
+    _end();
+    _socket.destroy();
+    // Whoever is not listened to is not heard to go.
+    scheduleMicrotask(() {
+      if (!_inside.isClosed) unawaited(_inside.close());
+    });
+  }
+
+  @override
+  Future<dynamic> addStream(Stream<List<int>> stream) {
+    late final StreamSubscription<List<int>> from;
+    final to = StreamController<List<int>>(sync: true);
+    var waits = false;
+    to
+      ..onListen = () {
+        from = stream.listen(
+          (bytes) {
+            passed += bytes.length;
+            to.add(bytes);
+          },
+          onError: to.addError,
+          onDone: to.close,
+        );
+      }
+      // Whoever does not take what is sent is not listened to either.
+      ..onPause = () {
+        from.pause();
+        if (!waits) {
+          waits = true;
+          _coming?.pause();
+          _stuck?.cancel();
+          _stuck = Timer(_limits.patience, destroy);
+        }
+      }
+      ..onResume = () {
+        from.resume();
+        if (waits) {
+          waits = false;
+          _coming?.resume();
+          _stuck?.cancel();
+        }
+      }
+      ..onCancel = () => from.cancel();
+    return _socket.addStream(to.stream);
+  }
+
+  @override
+  void add(List<int> data) {
+    passed += data.length;
+    _socket.add(data);
+  }
+
+  @override
+  Encoding get encoding => _socket.encoding;
+  @override
+  set encoding(Encoding value) => _socket.encoding = value;
+  @override
+  void addError(Object error, [StackTrace? stackTrace]) =>
+      _socket.addError(error, stackTrace);
+  @override
+  void write(Object? object) => _socket.write(object);
+  @override
+  void writeAll(Iterable<dynamic> objects, [String separator = '']) =>
+      _socket.writeAll(objects, separator);
+  @override
+  void writeCharCode(int charCode) => _socket.writeCharCode(charCode);
+  @override
+  void writeln([Object? object = '']) => _socket.writeln(object);
+  @override
+  Future<dynamic> flush() => _socket.flush();
+  @override
+  Future<dynamic> close() => _socket.close();
+  @override
+  Future<dynamic> get done => _socket.done;
+  @override
+  InternetAddress get address => _socket.address;
+  @override
+  InternetAddress get remoteAddress => _socket.remoteAddress;
+  @override
+  int get port => _socket.port;
+  @override
+  int get remotePort => _socket.remotePort;
+  @override
+  bool setOption(SocketOption option, bool enabled) =>
+      _socket.setOption(option, enabled);
+  @override
+  Uint8List getRawOption(RawSocketOption option) =>
+      _socket.getRawOption(option);
+  @override
+  void setRawOption(RawSocketOption option) => _socket.setRawOption(option);
 }
 
 List<int> _uint(int value) {

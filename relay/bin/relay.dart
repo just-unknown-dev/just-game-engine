@@ -14,9 +14,12 @@ Hands on what the players of a Just Game Engine game send each other.
   --rooms <n>         rooms at once (500)
   --players <n>       players in a room (16)
   --per-address <n>   connections from one address at once (20)
-  --trust-proxy       take a proxy's word for whom a connection is from
+  --message <bytes>   the longest message (262144)
+  --trust-proxy       take a proxy's word for whom a connection is from; then
+                      only the proxy may reach this (--address 127.0.0.1)
+  --open              let in games without a key
 
-RELAY_KEY, when it is set, is what a game has to know (NetRelay's `key`).
+RELAY_KEY is what a game has to know (NetRelay's `key`).
 ''';
 
 Future<void> main(List<String> args) async {
@@ -30,14 +33,35 @@ Future<void> main(List<String> args) async {
       int.tryParse(value(name) ?? '') ?? usual;
 
   final env = Platform.environment;
+  final key = env['RELAY_KEY'] ?? '';
+  if (key.isEmpty && !args.contains('--open')) {
+    stderr.writeln('relay: set RELAY_KEY, or say --open to let in any game');
+    exitCode = 64;
+    return;
+  }
+  // One connection's trouble is not the others'.
+  await runZonedGuarded(
+    () => _run(args, value, number, key),
+    (e, stack) => stderr.writeln('relay: $e\n$stack'),
+  );
+}
+
+Future<void> _run(
+  List<String> args,
+  String? Function(String) value,
+  int Function(String, int) number,
+  String key,
+) async {
+  final env = Platform.environment;
   final relay = await Relay.start(
     address: value('--address') ?? '0.0.0.0',
     port: number('--port', int.tryParse(env['PORT'] ?? '') ?? 8787),
-    key: env['RELAY_KEY'] ?? '',
+    key: key,
     limits: RelayLimits(
       rooms: number('--rooms', 500),
       players: number('--players', 16),
       perAddress: number('--per-address', 20),
+      messageBytes: number('--message', 256 * 1024),
     ),
     trustProxy: args.contains('--trust-proxy'),
   );
