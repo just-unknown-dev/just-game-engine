@@ -1089,7 +1089,8 @@ abstract final class Physics3DDefinitions {
           'suspensionDamping': const FieldHint(label: 'Damping'),
           'antiRollStiffness': const FieldHint(
             label: 'Anti-roll',
-            description: 'N/m per axle: it leans less in corners.',
+            description:
+                'It leans less in corners: 3000 at any weight, car or bus.',
           ),
           'frontGrip': const FieldHint(
             label: 'Front grip',

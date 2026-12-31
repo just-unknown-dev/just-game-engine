@@ -120,7 +120,10 @@ class WheeledVehicle3DComponent extends Component {
   /// The differentials' ratio: higher pulls harder, tops out sooner.
   double differentialRatio;
 
-  /// Each axle's anti-roll bar (N/m): it leans less in corners.
+  /// Each axle's anti-roll bar: it leans less in corners. Not a force but
+  /// how fast the bar rights a lean (1/s²), so one number holds back any
+  /// weight: 3000 suits a car and a bus alike. A bar moves no more than the
+  /// lighter wheel carries, so none lifts the vehicle.
   double antiRollStiffness;
 
   /// How far it may pitch or roll before it is held, radians; π is free.

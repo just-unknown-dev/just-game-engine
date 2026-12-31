@@ -45,7 +45,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  just_physics_engine: ^2.3.0
+  just_physics_engine: ^2.3.1
   just_inputs: ^0.2.0
   just_audio_engine: ^2.2.0
   just_storage: ^2.0.0

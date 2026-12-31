@@ -7,6 +7,12 @@ All notable changes to the Just Game Engine will be documented in this file.
 ### Fixed
 
 - 2-D materials on the web draw right again when a frame has more than one of them. Since 2.1.1 every draw went through one shader, and a browser reads a shader's values only when the finished frame is drawn, so every sprite, shape and tile with a material came out with the last one's size, sheet and effects. On the web each draw has a shader of its own again; elsewhere nothing changes.
+- A vehicle's anti-roll bars cannot lift it any more. A bar pushed as hard as the lean asked, so a stiff one threw a vehicle off its wheels at a kerb and rolled it over; now it moves no more load than the axle's lighter wheel carries. Bends are as they were, and kerbs tip a vehicle less. The fix is in just_jolt 0.5.1, which just_physics_engine 2.3.1 brings.
+- `WheeledVehicle3DComponent.antiRollStiffness` is described as what it is, in the code, the editor and the guide. It was called a force (N/m), so a bus was given a car's number times its weight; it is how fast the bar rights a lean, the same for any weight.
+
+### Changed
+
+- Requires just_physics_engine ^2.3.1.
 
 ## [2.3.0] - 2026-12-31
 

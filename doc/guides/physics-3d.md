@@ -174,6 +174,8 @@ A `WheeledVehicle3DComponent` beside a dynamic `RigidBody3DComponent` and its `C
 
 Its axes are its entity's: `up` and `forward` default to -Y and -Z, which is how a glTF model facing +Z sits once loaded, and its right is forward × up. `frontWheel` and `rearWheel` are the **left** wheels' attachment points; the right ones mirror them in X. The rest are the wheels' radii and width, the springs (`suspensionMinLength`, `suspensionMaxLength`, `suspensionFrequency`, `suspensionDamping`, `antiRollStiffness`), `maxSteerAngle`, `drive` (`VehicleDrive3D.rear`, `front` or `all`), the tyres (`frontGrip`, `rearGrip` — lower at the back drifts — and `traction`), the brakes, the engine (`engineTorque`, `engineMinRpm`, `engineMaxRpm`), `gearRatios`, `differentialRatio` and `maxPitchRollAngle`. Changing a setting makes the vehicle again.
 
+`antiRollStiffness` is how fast each axle's bar rights a lean, not a force, so it does not grow with the weight: 3000 suits a car and a bus alike, 6000 a racing car. A bar moves load from one wheel to the other, never more than the lighter one carries, so it cannot lift the vehicle.
+
 Drive it by writing `throttle` (-1 to 1; below 0 reverses), `steering` (-1 left to 1 right), `brake` and `handBrake` (0 to 1) each update before physics runs; `reset()` stops its engine and wheels, for a car put back on the road. After each step it holds `forwardSpeed` (m/s), `rpm`, `gear`, `wheelsOnGround` and `state`, each wheel's contact, slip and spin. A `VehicleWheel3DComponent` puts its entity on one wheel (0 front left, 1 front right, 2 rear left, 3 rear right) of the vehicle it names, or of its parent, steered and rolling: give it the wheel's model, made in the car's own axes.
 
 ```dart lib/car.dart
