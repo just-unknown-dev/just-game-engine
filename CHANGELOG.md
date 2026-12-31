@@ -2,7 +2,7 @@
 
 All notable changes to the Just Game Engine will be documented in this file.
 
-## Unreleased
+## [2.3.0] - 2026-12-31
 
 ### Fixed
 
@@ -12,7 +12,7 @@ All notable changes to the Just Game Engine will be documented in this file.
 - A limp character's hips and ankles are limited from how it stands, not from the pose it went limp in: a fall that started with a knee up held the leg up and pressed the foot into the floor. While a ragdoll moves, the 3-D physics takes three passes a step (`Physics3DSystem.ragdollSteps`): a body that fell on its own foot pressed it up to 8 cm into the floor. Getting up, its hands and feet stay above the lower of the two poses it is between, so none swings through the floor on the way.
 - A third-person camera with a `CameraCollision3DComponent` no longer jumps when something passes between it and the player. A car, a person or a lamp post leaves it where it is unless it stays there for `patience` seconds (0.35); then the camera eases in over `easeIn` (0.5). A wall still brings it in at once, its corner over a moment, and it starts back out gently instead of at full speed. Before, a passing car threw it from 6.5 m to 1.9 m from the player in one frame.
 - A checkpoint in a 3-D scene is reached by distance in depth as well.
-- Far surfaces close to each other in a 3-D scene no longer flicker (with the next just_graphics_engine).
+- Far surfaces close to each other in a 3-D scene no longer flicker.
 - The floating origin no longer moves a 2-D scene in a game with 3-D graphics started: the engine's `FloatingOriginSystem` followed the camera whenever 3-D graphics ran, so a 2-D level loaded alongside them shifted by thousands of pixels once its camera passed x 2000, while its level bounds and parallax stayed where they were. It now follows the camera only outside a scene whose file says `"mode": "2d"`.
 - `shaders/material_2d_normals.frag` no longer returns early from `main()`, which Flutter 3.50 warns can fail to compile on Windows.
 
@@ -56,9 +56,9 @@ All notable changes to the Just Game Engine will be documented in this file.
 - Many lights: up to 256 point and spot lights in view light a 3-D scene (64 on a phone), where the 8 brightest did. Give each `Light3DComponent` a `range`; only the 8 brightest without one are used.
 - `Light3DComponent.castShadows`: a point or spot light whose light things stand in the way of. The brightest at the camera have shadows, up to 16 spot lights or 8 point lights at once.
 - The sun's shadows reach 200 m and more: `renderer.shadows` takes up to four cascades, and a `ShadowFilter` for softer edges. `just_game_engine_3d.dart` exports `ShadowFilter`, `LightSettings3D` and `LightShadowSettings`.
-- 3-D graphics on the web, drawn with WebGL 2 (with the next just_graphics_engine): until now `Graphics3D` showed a note there. Nothing to turn on. Verified in Chrome on Windows.
-- 3-D physics on the web (with the next just_physics_engine and just_jolt): `Physics3D` runs Jolt there as WebAssembly, with every component, event and query it has natively. The browser downloads it (406 KB gzipped) while the engine initializes, and only for a game with a `Physics3D`. Until now `initialize()` failed there. `Physics3D.isSupported` is now true on the web, so a game that left 3-D physics out by asking it gets it. Verified in Chrome on Windows.
-- 3-D on Android devices without Vulkan, drawn with OpenGL ES 3 (with the next just_graphics_engine): until now `Graphics3D` turned 3-D off there. Verified on an emulator, not yet on a phone. Devices with only OpenGL ES 2, and MediaTek MT6762 and MT6765 devices on Android 10 or older, still run without the 3-D view.
+- 3-D graphics on the web, drawn with WebGL 2: until now `Graphics3D` showed a note there. Nothing to turn on. Verified in Chrome on Windows.
+- 3-D physics on the web: `Physics3D` runs Jolt there as WebAssembly, with every component, event and query it has natively. The browser downloads it (406 KB gzipped) while the engine initializes, and only for a game with a `Physics3D`. Until now `initialize()` failed there. `Physics3D.isSupported` is now true on the web, so a game that left 3-D physics out by asking it gets it. Verified in Chrome on Windows.
+- 3-D on Android devices without Vulkan, drawn with OpenGL ES 3: until now `Graphics3D` turned 3-D off there. Verified on an emulator, not yet on a phone. Devices with only OpenGL ES 2, and MediaTek MT6762 and MT6765 devices on Android 10 or older, still run without the 3-D view.
 - `World.sceneMode`: how the scene in a world was authored, from the `mode` of the first scene file loaded into it since it was last cleared (`SceneLoader.load`); null for a world built in code or a file with no mode.
 - `TilesetData.smooth`: a tileset whose tiles are sampled smoothly when drawn bigger or smaller than they are, for painted (HD) tiles; saved as `"smooth": true`. Off (the default), tiles are drawn pixel by pixel as before, which keeps pixel art crisp.
 

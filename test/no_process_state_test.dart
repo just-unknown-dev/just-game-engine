@@ -39,6 +39,8 @@ const Map<String, String> _allowed = {
   'graphics/graphics_2d/shape_batch.dart:_circle16': 'a constant table',
   'graphics/graphics_2d/shape_batch.dart:_circle24': 'a constant table',
   'camera/camera_stage.dart:_ln100': 'a constant',
+  'graphics/graphics_3d/skeleton/ragdoll_3d_modifier.dart:_unit':
+      'no turn at all, a constant quaternion; only read',
 
   // Slot keys: an identity each feature keeps its per-engine state under
   // (EngineContext.slot); never written.

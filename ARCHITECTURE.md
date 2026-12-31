@@ -49,9 +49,9 @@ What 2.0 changed in the architecture:
 
 | Field | Value |
 |---|---|
-| Package | `just_game_engine` 2.1.0 (scene format 11, timeline format 3; needs `just_game_engine_formats` 0.4.0) |
+| Package | `just_game_engine` 2.3.0 (scene format 11, timeline format 3; needs `just_game_engine_formats` 0.4.2) |
 | Dart SDK | `^3.11.0` |
-| Flutter | `>=3.47.1`; made for Flutter 3.47 and tested on 3.47.9 (README, "Flutter versions") |
+| Flutter | `>=3.47.1`; made for Flutter 3.47 to 3.50 and tested on 3.47.9 and 3.50.4 (README, "Flutter versions") |
 | Platforms | Android, iOS, Linux, macOS, Windows, Web (declared in `pubspec.yaml`); verified on Windows, Android (Vulkan) and the web, built but not run yet on iOS and macOS, untested on Linux (expected to build, never run) |
 | Public libraries | `package:just_game_engine/just_game_engine.dart` (the engine and the hosting widget), `package:just_game_engine/widgets.dart` (optional screen UI), `package:just_game_engine/just_game_engine_3d.dart` (3-D graphics and physics, opt-in) |
 | Source | `lib/`: 403 Dart files, about 83,900 lines; 101 classes named `…Component` besides the `Component` base (29 of them 3-D; three are abstract bases: `Joint2DComponent`, `Joint3DComponent`, `Primitive3DComponent`); 30 concrete systems, two of them 3-D (plus the abstract `ReactiveSystem` and `AutoSyncSystem`). Counted on November 5, 2026 with `find lib -name '*.dart'` and the `class …Component` / `class … extends System` declarations |
@@ -216,16 +216,16 @@ From `pubspec.yaml`:
 | Dependency | Version | What the engine uses it for |
 |---|---|---|
 | `flutter` | SDK | everything |
-| `just_physics_engine` | `^2.1.0` | `engine.physics`: Box2D through FFI on native platforms (`just_box_2d`), pure Dart on the web; re-exported with a `show` list of 26 names (`src/physics/physics.dart`). Its 3-D library (`Physics3DEngine` on Jolt) is used only by `Physics3D` and re-exported only by `just_game_engine_3d.dart` |
+| `just_physics_engine` | `^2.3.0` | `engine.physics`: Box2D through FFI on native platforms (`just_box_2d`), pure Dart on the web; re-exported with a `show` list of 26 names (`src/physics/physics.dart`). Its 3-D library (`Physics3DEngine` on Jolt) is used only by `Physics3D` and re-exported only by `just_game_engine_3d.dart` |
 | `just_inputs` | `^0.2.0` | `engine.input` (`InputService`): actions, devices, players (`InputServicePlayers`), rebinding, pointer lock; re-exported with a `show` list of 44 names, widgets through `widgets.dart` |
-| `just_audio_engine` | `^2.0.0` | `engine.audio`, `music`, `sfx`; re-exported with a `show` list of 14 names (`src/audio/audio.dart`) |
-| `just_game_engine_formats` | `^0.4.0` | the saved file formats and their migrations, in pure Dart (scenes, timelines, animator graphs, prefabs, materials, rigs, bone masks, 2-D skeletons), shared with the editor and the `just` tool; 0.4.0 brings animator graph format 3, rigs, bone masks and 2-D skeleton files (scenes stay at format 11, timelines at format 3). Its names are shown by the feature barrels (animation, ecs, graphics, scenes, skeleton2d, timeline) |
-| `just_graphics_engine` | `^0.2.0` | 3-D drawing on Flutter GPU (WebGL 2 on the web), for `Graphics3D`; imported only by `src/graphics/graphics_3d/` and re-exported only by `just_game_engine_3d.dart`. Its web branch has no `flutter_gpu`, so the engine stays web-safe |
-| `just_storage` | `^1.2.1` | the key-value store behind `CacheManager` |
+| `just_audio_engine` | `^2.2.0` | `engine.audio`, `music`, `sfx`; re-exported with a `show` list of 14 names (`src/audio/audio.dart`) |
+| `just_game_engine_formats` | `^0.4.2` | the saved file formats and their migrations, in pure Dart (scenes, timelines, animator graphs, prefabs, materials, rigs, bone masks, 2-D skeletons), shared with the editor and the `just` tool; 0.4.0 brings animator graph format 3, rigs, bone masks and 2-D skeleton files (scenes stay at format 11, timelines at format 3). Its names are shown by the feature barrels (animation, ecs, graphics, scenes, skeleton2d, timeline) |
+| `just_graphics_engine` | `^0.3.0` | 3-D drawing on Flutter GPU (WebGL 2 on the web), for `Graphics3D`; imported only by `src/graphics/graphics_3d/` and re-exported only by `just_game_engine_3d.dart`. Its web branch has no `flutter_gpu`, so the engine stays web-safe |
+| `just_storage` | `^2.0.0` | the key-value store behind `CacheManager` |
 | `path_provider` | `^2.1.5` | finds the folder of the engine's storage file; imported only by `src/storage/engine_storage_io.dart` |
-| `just_database` | `^1.4.2` | the binary cache database |
-| `just_signals` | `^1.0.2` | signals for the reactive layer, localization, narrative, subtitles and `GameWidget`'s FPS badge; `Signal` and `Computed` re-exported (`reactive/reactive.dart`), since the reactive wrappers return them |
-| `just_memory` | `^0.1.0` | budgeted caches in `CacheManager`, `MemoryScope` for assets, diagnostics; 11 names re-exported |
+| `just_database` | `^2.0.0` | the binary cache database |
+| `just_signals` | `^2.0.0` | signals for the reactive layer, localization, narrative, subtitles and `GameWidget`'s FPS badge; `Signal` and `Computed` re-exported (`reactive/reactive.dart`), since the reactive wrappers return them |
+| `just_memory` | `^0.2.0` | budgeted caches in `CacheManager`, `MemoryScope` for assets, diagnostics; 11 names re-exported |
 | `just_tiled` | `^0.5.0` | reading and writing Tiled's TMX/TSX/TX/TMJ/TSJ/TJ files (`TiledInterop`, `TileAssets`), Zstandard layers included (just_zstd) |
 | `just_deflate` | `^0.1.0` | zlib for tile-map chunks: pure Dart, the same bytes on every platform |
 | `just_dart` | `^0.3.0` | vectors, quaternions, `Matrix4` and its helpers (`Matrix4Transforms`), `Aabb3`, `Frustum`, `Plane`, `Ray3D`; 9 names re-exported |

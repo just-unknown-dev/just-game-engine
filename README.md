@@ -6,35 +6,37 @@ A game engine for Flutter: 2D, with 3D graphics and physics to opt into. A game 
 
 | 2D | 3D |
 |---|---|
-| ![A 2D bamboo forest level: tile map, parallax backdrops, a ninja sprite and a patrolling oni](assets/screenshots/jge_2d_platformer_day.png) | ![A 3D third-person hero in a training arena: PBR materials, shadows, point lights, sky and fog](assets/screenshots/jge_3d_third_person.png) |
-| ![A 2D moonlit castle with 2D lights, materials and particles](assets/screenshots/jge_2d_platformer_night.png) | ![The 3D training arena from above](assets/screenshots/jge_3d_arena.png) |
+| ![A pixel-art cove at sunset: tile map, parallax backdrops, crabs and coins](assets/screenshots/jge_2d_platformer.webp) | ![A city street in the evening, with traffic, people, trees and lit shops](assets/screenshots/jge_city_evening.webp) |
+| ![Top-down racing on Box2D, with a lap counter and a map of the track](assets/screenshots/jge_2d_racing.webp) | ![A grand prix circuit, its cars on Jolt's wheeled vehicles](assets/screenshots/jge_3d_racing.webp) |
 
-![3D shapes with PBR materials: gold, chrome, glass, emissive, copper, jade, ruby and a faceted gem](assets/screenshots/jge_3d_materials.png)
+| Weather | Time of day |
+|---|---|
+| ![The city in the rain at dusk: wet cobbles, lit windows, street lamps](assets/screenshots/jge_city_rain.webp) | ![The city at night: stars, street lamps, shop windows](assets/screenshots/jge_city_night.webp) |
 
-The levels in these pictures are scenes the editor saves, loaded and run by the engine. They are in the templates: `showcase_2d`, `showcase_2d_night` (platformer), `showcase_3d` and, for the material garden, `showcase_3d_old` (third person). The night level's particles are added in code; a scene can now hold its own (`Particles2DComponent`).
+Pictures from version 2.3.0, on Windows. Their levels are scenes made in the editor and by its tools, loaded and run by the engine. The city is a test level of 2 × 2 km with 10,000 entities; its streets and building outlines are © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
 
 ## Install
 
 ```yaml
 dependencies:
-  just_game_engine: ^2.0.0
+  just_game_engine: ^2.3.0
 ```
 
-Needs Flutter 3.47 (3.47.1 or newer): see [Flutter versions](#flutter-versions). To build for Linux, also install what the audio plugin links: OpenAL Soft and libsndfile (`sudo apt install libopenal-dev libsndfile1-dev` on Debian and Ubuntu; players need `libopenal1` and `libsndfile1`).
+Needs Flutter 3.47 to 3.50 (3.47.1 or newer): see [Flutter versions](#flutter-versions). To build for Linux, also install what the audio plugin links: OpenAL Soft and libsndfile (`sudo apt install libopenal-dev libsndfile1-dev` on Debian and Ubuntu; players need `libopenal1` and `libsndfile1`).
 
 ### Flutter versions
 
-The 3-D renderer draws with Flutter GPU, a Flutter preview whose API changes between Flutter minor releases. So each release is made for one Flutter minor series: just_game_engine 2.0.x and just_graphics_engine 0.1.x are made for Flutter 3.47 (3.47.1 or newer; tested on 3.47.9). just_graphics_engine keeps Flutter GPU behind its own API (`GpuDevice`), so a change in Flutter GPU stays inside it, and a Flutter that changes Flutter GPU gets a release made for it.
+The 3-D renderer draws with Flutter GPU, a Flutter preview whose API changes between Flutter minor releases. So each release is made for the Flutter versions it is tested on: just_game_engine 2.3.x and just_graphics_engine 0.3.x are made for Flutter 3.47 to 3.50 (3.47.1 or newer; tested on 3.47.9 and 3.50.4). just_graphics_engine keeps Flutter GPU behind its own API (`GpuDevice`), so a change in Flutter GPU stays inside it, and a Flutter that changes Flutter GPU gets a release made for it.
 
 Pin Flutter in your app's pubspec:
 
 ```yaml
 environment:
   sdk: ^3.11.0
-  flutter: ">=3.47.1 <3.48.0"
+  flutter: ">=3.47.1 <3.51.0"
 ```
 
-Pub enforces this range in your app's own pubspec (when its `sdk` lower bound is 3.9 or newer, as here), but ignores a Flutter upper bound in a package's pubspec, so the engine cannot keep a newer Flutter out by itself. Games made with the `just` CLI get the range and the exact Flutter without asking: `just.json` pins `"flutter": "3.47.9"`, `just sdk install` installs it (in `~/.just/flutter/<version>`), and `just flutter …` and `just dart …` run it.
+Pub enforces this range in your app's own pubspec (when its `sdk` lower bound is 3.9 or newer, as here), but ignores a Flutter upper bound in a package's pubspec, so the engine cannot keep a newer Flutter out by itself. Games made with the `just` CLI get the range and the exact Flutter without asking: `just.json` pins `"flutter": "3.50.4"`, `just sdk install` installs it (in `~/.just/flutter/<version>`), and `just flutter …` and `just dart …` run it.
 
 ### Platforms
 
@@ -369,7 +371,7 @@ The biggest changes; [MIGRATION.md](MIGRATION.md) covers every one.
 
 ## Related packages
 
-- `just_game_services` (not yet published): achievements, sign-in, leaderboards, currency, inventory and ads as opt-in `EngineService`s.
+- `just_game_services`: achievements, sign-in, leaderboards, currency, inventory and ads as opt-in `EngineService`s.
 - `just_ui_editor` (an Asset Store plugin, not on pub.dev): in-game screens saved as `.ui.json`, drawn as Flutter widgets, and their editor.
 - `just_platformer_kit` (an Asset Store kit, not on pub.dev): platformer components and systems.
 - [just_game_engine_editor](https://pub.dev/packages/just_game_engine_editor) (pub.dev, a dev dependency): the level editor.

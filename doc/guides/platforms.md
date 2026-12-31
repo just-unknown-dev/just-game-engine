@@ -2,7 +2,7 @@
 
 _Flutter & shipping_ · Where the engine runs, what changes on the web and WebAssembly, what Linux builds need, and where 3D graphics and 3D physics are available.
 
-The engine is built for Android, iOS, Windows, macOS, Linux and the web, compiled to JavaScript or WebAssembly. It is made for Flutter 3.47 (3.47.1 or newer; see "Flutter versions" in [Installation](/docs/installation)). It is verified on Windows, Android (Vulkan) and the web. iOS and macOS build (a small 2-D and 3-D game is built for both on GitHub's Macs at every push), but have not been run yet. Linux is untested: it is expected to build, but has never been run. A 2-D game is meant to run on all of them; 3-D drawing and 3-D physics depend on what each platform can do.
+The engine is built for Android, iOS, Windows, macOS, Linux and the web, compiled to JavaScript or WebAssembly. It is made for Flutter 3.47 to 3.50 (3.47.1 or newer; see "Flutter versions" in [Installation](/docs/installation)). It is verified on Windows, Android (Vulkan) and the web. iOS and macOS build (a small 2-D and 3-D game is built for both on GitHub's Macs at every push), but have not been run yet. Linux is untested: it is expected to build, but has never been run. A 2-D game is meant to run on all of them; 3-D drawing and 3-D physics depend on what each platform can do.
 
 ## Platform support
 

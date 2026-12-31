@@ -140,7 +140,7 @@ final transport = await NetRelay.join(server, 'KWMRT', key: key);
 
 The traffic is what a relay costs. Two players who move all the time make about 2 kB a second in all, and 8 kB with twenty moving things around them; with what the network adds to each message, some 15 to 40 MB an hour, in and out of the relay each.
 
-To find players for each other, `JustCloudMatch` in [`just_game_services`](https://pub.dev/packages/just_game_services) asks Just Cloud Services for somebody who plays about as well, or a friend, and answers with a `NetSession` they are both in.
+To find players for each other, `JustCloudMatch`, in the next [`just_game_services`](https://pub.dev/packages/just_game_services) (0.3.0, not out yet), asks Just Cloud Services for somebody who plays about as well, or a friend, and answers with a `NetSession` they are both in.
 
 ## On each platform
 

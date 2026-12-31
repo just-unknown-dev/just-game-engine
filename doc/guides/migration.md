@@ -8,7 +8,7 @@ This page condenses the [full migration guide](https://github.com/just-unknown-d
 
 ## Checklist
 
-1. Raise the constraints: `just_game_engine: ^2.0.0` and Flutter 3.47 (3.47.1 or newer; see "Flutter versions" in [Installation](/docs/installation)). Coming from a 2.0 dev release, `^2.0.0` replaces its `^2.0.0-dev` constraint.
+1. Raise the constraints: `just_game_engine: ^2.0.0` and Flutter 3.47 to 3.50 (3.47.1 or newer; see "Flutter versions" in [Installation](/docs/installation)). Coming from a 2.0 dev release, `^2.0.0` replaces its `^2.0.0-dev` constraint.
 2. Create the engine with `Engine(config: ...)`, `await initialize()` before `runApp`, and dispose it once. Replace `Engine.instance` with a reference you pass around.
 3. Add the standard systems through `EngineConfig.defaultSystems`, or give `Physics2DSystem` the engine's physics.
 4. Replace `PhysicsBodyComponent` with a `RigidBody2DComponent` and a `Collider2DComponent`, and the collision events with the `...2D` events.
@@ -176,7 +176,7 @@ Input keeps running while the engine is paused, so menus and rebinding work. [In
 
 ## Game services
 
-Achievements, sign-in, leaderboards, currency, inventory and ads moved to the `just_game_services` package (`just_game_services: ^0.1.0`, not yet on pub.dev: see [Game services](/docs/services)). In 1.6 every engine built all six; now you list the ones you use, and the engine starts them in `initialize()` and stops them in `dispose()`.
+Achievements, sign-in, leaderboards, currency, inventory and ads moved to the `just_game_services` package (`just_game_services: ^0.2.0`: see [Game services](/docs/services)). In 1.6 every engine built all six; now you list the ones you use, and the engine starts them in `initialize()` and stops them in `dispose()`.
 
 ```dart
 import 'package:just_game_engine/just_game_engine.dart';
