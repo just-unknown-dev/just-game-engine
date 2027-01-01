@@ -300,6 +300,39 @@ void main() {
     },
   );
 
+  // The web reads a shader's values when the picture is rasterized, so two
+  // draws through one shader would both come out as the last.
+  test('on the web each draw has a shader of its own', () async {
+    final green = await _green(8);
+    final web = Material2DBatch(library, sharesShaders: false);
+    void queue(String material, double x) {
+      web.begin(material, library.fileOf(material)!, green, FilterQuality.none);
+      final sprite = Sprite(image: green)..position.setValues(x, 16, 0);
+      expect(web.addSprite(sprite, seed: 1, overrides: const {}), isTrue);
+    }
+
+    for (var i = 1; i <= 3; i++) {
+      web.beginFrame();
+      final d = await frame((canvas) {
+        queue(_flash, 10);
+        web.flush(canvas, 0);
+        queue(_outline, 36);
+        // Drawn again, as a level map's kept draws are: another shader.
+        final kept = web.take()!;
+        web
+          ..redraw(canvas, kept, 0)
+          ..redraw(canvas, kept, 0)
+          ..release(kept);
+      });
+      expect(at(d, 10, 16), const Color(0xFFFF0000), reason: 'frame $i');
+      expect(at(d, 36, 16), const Color(0xFF00FF00), reason: 'frame $i');
+      expect(at(d, 31, 16), const Color(0xFF0000FF), reason: 'frame $i');
+      expect(web.debugShadersMade, 3 * i, reason: 'one a draw, frame $i');
+    }
+    web.dispose();
+    green.dispose();
+  });
+
   group("a component's overrides", () {
     test('are one map until they change, which never changes', () {
       final m = Material2DComponent(overrides: {'flash.amount': 0.5});

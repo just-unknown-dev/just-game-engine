@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/painting.dart';
 import 'package:just_game_engine_formats/just_game_engine_formats.dart';
 import 'package:meta/meta.dart' show internal;
@@ -30,13 +31,23 @@ import 'material_2d_shader.dart';
 /// game flushing a few dozen times a frame made thousands between
 /// collections — a phone drew a lit street in 10 ms a frame, and slower the
 /// longer it ran.)
+///
+/// Not on the web: there a draw reads the shader's values when the picture
+/// is rasterized, not when it is recorded, so every draw of a frame would
+/// come out with the last one's values. Each flush has a shader of its own
+/// there, which costs little: the web keeps no list of a program's shaders.
 @internal
 final class Material2DBatch {
-  /// A batch drawing through [library]'s shader.
-  Material2DBatch(this.library);
+  /// A batch drawing through [library]'s shader; [sharesShaders] is for
+  /// tests.
+  Material2DBatch(this.library, {this.sharesShaders = !kIsWeb});
 
   /// Where the shaders come from: the engine's 2-D material library.
   final Material2DLibrary library;
+
+  /// Whether every draw of a program goes through one shader, as anywhere
+  /// but on the web; else each has its own.
+  final bool sharesShaders;
 
   String _path = '';
   Material2DFile? _file;
@@ -65,17 +76,31 @@ final class Material2DBatch {
   /// The shader each program draws through, kept for as long as the batch.
   final Map<ui.FragmentProgram, ui.FragmentShader> _shaders = Map.identity();
 
-  /// How many shaders the batch has made: one a program it drew with. For
-  /// tests.
+  // Without [sharesShaders]: what the last frames drew through, held as long
+  // as their images so that none is collected before its picture is drawn.
+  // Never disposed here: on the web that frees the values a picture still
+  // to be drawn reads.
+  final List<ui.FragmentShader> _drawnThrough = [];
+  final List<ui.FragmentShader> _oldDrawnThrough = [];
+
+  /// How many shaders the batch has made: one a program it drew with, or one
+  /// a draw without [sharesShaders]. For tests.
   int get debugShadersMade => _shadersMade;
   int _shadersMade = 0;
 
-  /// The shader [program] draws through, made the first time.
-  ui.FragmentShader _shaderOf(ui.FragmentProgram program) =>
-      _shaders[program] ??= (() {
-        _shadersMade++;
-        return program.fragmentShader();
-      })();
+  /// The shader the next draw of [program] goes through: with
+  /// [sharesShaders] the program's one, made the first time.
+  ui.FragmentShader _shaderOf(ui.FragmentProgram program) {
+    if (sharesShaders) return _shaders[program] ??= _makeShader(program);
+    final shader = _makeShader(program);
+    _drawnThrough.add(shader);
+    return shader;
+  }
+
+  ui.FragmentShader _makeShader(ui.FragmentProgram program) {
+    _shadersMade++;
+    return program.fragmentShader();
+  }
 
   /// Whether nothing is queued.
   bool get isEmpty => _used == 0;
@@ -98,6 +123,10 @@ final class Material2DBatch {
       ..clear()
       ..addAll(_images);
     _images.clear();
+    _oldDrawnThrough
+      ..clear()
+      ..addAll(_drawnThrough);
+    _drawnThrough.clear();
   }
 
   /// Whether a sprite drawn with the material at [path] from [image] at
@@ -736,8 +765,8 @@ final class Material2DDraw {
   final int length;
 
   /// Draws it onto [canvas] through [shader] — its program's — carrying
-  /// [time]. The draw keeps the values it is drawn with: the shader is
-  /// free for the next once this returns.
+  /// [time]. Except on the web the draw keeps the values it is drawn with:
+  /// the shader is free for the next once this returns.
   void _paint(Canvas canvas, double time, ui.FragmentShader shader) {
     final image = _image;
     if (_normals) {

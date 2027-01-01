@@ -2,6 +2,12 @@
 
 All notable changes to the Just Game Engine will be documented in this file.
 
+## Unreleased
+
+### Fixed
+
+- 2-D materials on the web draw right again when a frame has more than one of them. Since 2.1.1 every draw went through one shader, and a browser reads a shader's values only when the finished frame is drawn, so every sprite, shape and tile with a material came out with the last one's size, sheet and effects. On the web each draw has a shader of its own again; elsewhere nothing changes.
+
 ## [2.3.0] - 2026-12-31
 
 ### Fixed
