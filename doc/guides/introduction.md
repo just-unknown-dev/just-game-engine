@@ -56,7 +56,7 @@ The engine is one package. These are the others you will meet:
 
 | Package | What it is | Version |
 |---|---|---|
-| `just_game_engine` | The engine: the ECS world, scenes, rendering, physics, audio, input and the rest. | `2.3.0` |
+| `just_game_engine` | The engine: the ECS world, scenes, rendering, physics, audio, input and the rest. | `2.3.1` |
 | `just_game_engine_editor` | A level editor that runs inside your game in a desktop debug build. See [Level editor](/docs/editor). | `0.2.2`, made for engine 2.3.x |
 | `just_core_cli` | `just`, the command-line tool: it creates projects, checks their setup and upgrades them. | `0.3.x` |
 | `just_game_engine_cli` | The `just game` commands: run, build, scenes, release checks and migrations. See [The just CLI](/docs/cli). | `0.3.x` |

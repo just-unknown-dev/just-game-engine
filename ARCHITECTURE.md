@@ -49,7 +49,7 @@ What 2.0 changed in the architecture:
 
 | Field | Value |
 |---|---|
-| Package | `just_game_engine` 2.3.0 (scene format 11, timeline format 3; needs `just_game_engine_formats` 0.4.2) |
+| Package | `just_game_engine` 2.3.1 (scene format 11, timeline format 3; needs `just_game_engine_formats` 0.4.2) |
 | Dart SDK | `^3.11.0` |
 | Flutter | `>=3.47.1`; made for Flutter 3.47 to 3.50 and tested on 3.47.9 and 3.50.4 (README, "Flutter versions") |
 | Platforms | Android, iOS, Linux, macOS, Windows, Web (declared in `pubspec.yaml`); verified on Windows, Android (Vulkan) and the web, built but not run yet on iOS and macOS, untested on Linux (expected to build, never run) |

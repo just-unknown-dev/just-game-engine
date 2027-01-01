@@ -2,7 +2,7 @@
 
 All notable changes to the Just Game Engine will be documented in this file.
 
-## Unreleased
+## [2.3.1] - 2027-01-01
 
 ### Fixed
 
