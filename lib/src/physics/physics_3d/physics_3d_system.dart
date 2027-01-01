@@ -6,12 +6,16 @@ import '../../ecs/ecs.dart';
 import '../physics_context.dart';
 import '../physics_layers.dart';
 import 'collider_3d_shapes.dart';
+import 'physics_3d_access.dart';
 import 'physics_3d_bodies.dart';
 import 'physics_3d_characters.dart';
+import 'physics_3d_ragdolls.dart';
 import 'physics_3d_components.dart';
 import 'physics_3d_contacts.dart';
 import 'physics_3d_events.dart';
 import 'physics_3d_joints.dart';
+import 'physics_3d_vehicles.dart';
+import 'vehicle_3d_components.dart';
 
 /// Steps a [Physics3DWorld] and keeps it in step with the ECS: the 3-D
 /// counterpart of the engine's 2-D `Physics2DSystem` (a 3-D game leaves that
@@ -24,10 +28,14 @@ import 'physics_3d_joints.dart';
 ///    and sends what gameplay did: forces, impulses and velocities queued on a
 ///    [RigidBody3DComponent], and transforms written by hand — a teleport, or for a
 ///    kinematic body a move the physics carries what it touches along;
-/// 2. makes, rebuilds and removes the joints for [Joint3DComponent]s;
+/// 2. makes, rebuilds and removes the joints for [Joint3DComponent]s, and
+///    the vehicles for [WheeledVehicle3DComponent]s, handing each vehicle its
+///    driver's input;
 /// 3. moves each [CharacterBody3DComponent], then steps the world;
 /// 4. writes the moved bodies' poses back into their [TransformComponent]s,
-///    after `capturePrevious()` so the renderer interpolates between steps;
+///    after `capturePrevious()` so the renderer interpolates between steps,
+///    reads each vehicle back and puts its [VehicleWheel3DComponent]s'
+///    entities on its wheels;
 /// 5. fires [CollisionEnter3DEvent], [CollisionExit3DEvent],
 ///    [SensorEnter3DEvent] and the rest on the world's event bus.
 ///
@@ -40,7 +48,7 @@ import 'physics_3d_joints.dart';
 /// plays (`EngineContext.physicsLayers` set to a new one) reaches the
 /// running world at the next update ([Physics3DWorld.setLayerMasks]). A
 /// body's own layer can change at any time.
-class Physics3DSystem extends System {
+class Physics3DSystem extends System implements OriginShiftListener {
   /// A system stepping [physics]; mesh and hull colliders take their
   /// triangles from [geometry].
   Physics3DSystem(Physics3DWorld physics, {Collider3DGeometry? geometry})
@@ -81,6 +89,10 @@ class Physics3DSystem extends System {
   /// One collision pass per this much of a step; a longer step gets more.
   static const double collisionStep = 1 / 60;
 
+  /// How many times finer it steps while a ragdoll moves: a body falling on
+  /// its own foot presses it centimetres into the floor in steps of 1/60 s.
+  static const int ragdollSteps = 3;
+
   /// Below this a transform is where the system left it (metres).
   static const double moveEpsilon = moveEpsilon3D;
 
@@ -105,6 +117,11 @@ class Physics3DSystem extends System {
   );
 
   late final Physics3DJoints _joints = Physics3DJoints(
+    () => physics,
+    _bodies.bodyOf,
+  );
+
+  late final Physics3DVehicles _vehicles = Physics3DVehicles(
     () => physics,
     _bodies.bodyOf,
   );
@@ -149,23 +166,50 @@ class Physics3DSystem extends System {
     // Nothing 3-D yet: no world to make, step or read.
     if (_physics == null && _bodies.isEmpty && _characters.isEmpty) return;
     _followLayers();
-    _bodies.sync(deltaTime);
+    _bodies.sync(deltaTime, world.staticTouches);
     _joints.sync(world);
+    _vehicles.sync();
     if (deltaTime > 0) _characters.move(deltaTime);
     if (deltaTime > 0) {
+      final ragdolls = world.context.ragdolls3D;
+      final limp = ragdolls is Physics3DRagdolls && ragdolls.anyAwake;
       physics.step(
         deltaTime,
-        collisionSteps: math.max(1, (deltaTime / collisionStep - 1e-6).ceil()),
+        collisionSteps:
+            math.max(1, (deltaTime / collisionStep - 1e-6).ceil()) *
+            (limp ? ragdollSteps : 1),
       );
       _stepIndex++;
     }
     _bodies.readBack(_stepIndex);
     _joints.readBack();
+    _vehicles.readBack(world);
     _contacts.dispatch(world.events, stepped: deltaTime > 0);
   }
 
   @override
-  void onRemovedFromWorld() => _removeAll();
+  void onAddedToWorld() {
+    world.floatingOrigin.addListener(this);
+    world.context.physics3DAccess ??= SystemPhysics3DAccess();
+  }
+
+  @override
+  void onRemovedFromWorld() {
+    world.floatingOrigin.removeListener(this);
+    _removeAll();
+  }
+
+  /// The world moved back by [by] (its floating origin shifted): every
+  /// body, character and ragdoll moved with it, nothing woken.
+  @override
+  void onOriginShift(Vector3 by) {
+    if (!hasWorld) return;
+    _bodies.shiftOrigin(by);
+    _characters.shiftOrigin(by);
+    _joints.shiftOrigin(by);
+    final ragdolls = world.context.ragdolls3D;
+    if (ragdolls is Physics3DRagdolls) ragdolls.shiftOrigin(by);
+  }
 
   @override
   void dispose() => _removeAll();
@@ -181,6 +225,8 @@ class Physics3DSystem extends System {
     [TransformComponent, SliderJoint3DComponent],
     [TransformComponent, DistanceJoint3DComponent],
     [TransformComponent, SixDofJoint3DComponent],
+    [TransformComponent, WheeledVehicle3DComponent],
+    [TransformComponent, VehicleWheel3DComponent],
   ];
 
   /// The largest of [_linkQueries]' versions ([World.queryVersion]).
@@ -216,12 +262,14 @@ class Physics3DSystem extends System {
     _bodies.refresh(world, version);
     _characters.refresh(world, version);
     _joints.refresh(world, version);
+    _vehicles.refresh(world, version);
   }
 
   void _removeAll() {
     final physics = _physics;
     final worldGone = physics == null || physics.isDisposed;
     _joints.removeAll(worldGone: worldGone);
+    _vehicles.removeAll(worldGone: worldGone);
     _characters.removeAll(worldGone: worldGone);
     _bodies.removeAll(worldGone: worldGone);
     _entityByBody.clear();

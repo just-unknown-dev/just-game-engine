@@ -9,7 +9,8 @@ import 'particle_emitter_component.dart';
 ///
 /// 1. Sync each emitter's position from the entity's [TransformComponent]
 ///    (when [ParticleEmitterComponent.syncPositionFromTransform] is `true`).
-/// 2. Call [ParticleEmitter.update] with the current delta-time.
+/// 2. Advance the emitter by the current delta-time
+///    ([ParticleEmitterComponent.advance]).
 /// 3. Destroy the entity via `world.commands.destroy(entity)` when the emitter
 ///    has finished all emissions and all particles have expired
 ///    (when [ParticleEmitterComponent.removeEntityWhenComplete] is `true`).
@@ -49,7 +50,7 @@ class ParticleSystem extends System {
       }
 
       // Advance the emitter
-      comp.emitter.update(deltaTime);
+      comp.advance(deltaTime);
 
       // Clean up one-shot emitters
       if (comp.removeEntityWhenComplete && comp.emitter.isComplete) {

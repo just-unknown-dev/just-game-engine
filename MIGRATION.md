@@ -8,7 +8,7 @@ Scene files saved by earlier versions still load: they are migrated in memory wh
 
 ## Checklist
 
-- [ ] Raise the constraints: `just_game_engine: ^2.0.0`, Flutter 3.47 (3.47.1 or newer) ([Dependencies](#dependencies)).
+- [ ] Raise the constraints: `just_game_engine: ^2.0.0`, Flutter 3.47 to 3.50 (3.47.1 or newer) ([Dependencies](#dependencies)).
 - [ ] Create the engine with `Engine(config: ...)`, `await initialize()` before `runApp`, and dispose it once. Replace `Engine.instance` with a reference you pass around ([Engine setup](#engine-setup-and-lifecycle)).
 - [ ] Add the standard systems through `EngineConfig.defaultSystems`, or give `Physics2DSystem` the engine's physics ([Systems](#systems)).
 - [ ] Physics bodies: `PhysicsBodyComponent` becomes a `RigidBody2DComponent` and a `Collider2DComponent`, with 3-D's names and defaults; `bodyType` instead of `isStatic`, a layer number instead of a layer bit, colliders that follow scale, and the `...2D` events ([Physics bodies](#physics-bodies)).
@@ -32,17 +32,17 @@ Scene files saved by earlier versions still load: they are migrated in memory wh
 ```yaml
 environment:
   sdk: ^3.11.0
-  flutter: ">=3.47.1 <3.48.0"
+  flutter: ">=3.47.1 <3.51.0"
 
 dependencies:
   just_game_engine: ^2.0.0
 ```
 
-`just_game_services` (achievements, auth, leaderboards, currency, inventory, ads) is not yet on pub.dev; see [Game services](#game-services).
+`just_game_services` (achievements, auth, leaderboards, currency, inventory, ads) is a package of its own; see [Game services](#game-services).
 
 2.0.0 is the first stable 2.0 release, after three dev releases (2.0.0-dev.1 to dev.3). Coming from one of them, replace its `^2.0.0-dev` constraint with `^2.0.0`, and check [Renamed since 2.0.0-dev.3](#renamed-since-200-dev3) and [Removed since 2.0.0-dev.3](#removed-since-200-dev3).
 
-2.0 is made for Flutter 3.47 (3.47.1 or newer): the `flutter` range above keeps an app on it, and the README's [Flutter versions](README.md#flutter-versions) says why. 3.47.1 is the floor because `just_graphics_engine` needs the first stable where Flutter GPU can be switched on in Windows and Linux release builds, and `just_inputs` and `just_audio_engine` build their Android code with Flutter's built-in Kotlin. The engine now depends on `just_inputs` (0.2.0), `just_deflate`, `just_game_engine_formats` (0.3.0, for scene format 11), `just_graphics_engine` (0.1.0) and `path_provider`, and on `just_physics_engine` 2.0.0 (with `just_box_2d` 0.2.0 and `just_jolt` 0.2.0), `just_audio_engine` 2.0.0, `just_tiled` 0.5 (with `just_zstd` 0.3.0) and `just_dart` 0.3.0. It no longer depends on `web`.
+2.3 is made for Flutter 3.47 to 3.50 (3.47.1 or newer; 2.0 to 2.2 were for 3.47): the `flutter` range above keeps an app on it, and the README's [Flutter versions](README.md#flutter-versions) says why. 3.47.1 is the floor because `just_graphics_engine` needs the first stable where Flutter GPU can be switched on in Windows and Linux release builds, and `just_inputs` and `just_audio_engine` build their Android code with Flutter's built-in Kotlin. The engine now depends on `just_inputs` (0.2.0), `just_deflate`, `just_game_engine_formats` (0.3.0, for scene format 11), `just_graphics_engine` (0.1.0) and `path_provider`, and on `just_physics_engine` 2.0.0 (with `just_box_2d` 0.2.0 and `just_jolt` 0.2.0), `just_audio_engine` 2.0.0, `just_tiled` 0.5 (with `just_zstd` 0.3.0) and `just_dart` 0.3.0. It no longer depends on `web`.
 
 ## Engine setup and lifecycle
 
@@ -390,7 +390,7 @@ Every joint also has `enabled`; off, the joint is not made. A distance joint tak
 
 Achievements, sign-in, leaderboards, currency, inventory and ads moved to the package `just_game_services`. In 1.6 every engine built all six; in 2.0 a game lists the ones it uses, and the engine starts them in `initialize()` and stops them in `dispose()`. `engine.achievements` and the others are extension getters from that package (`EngineGameServices`, on `GameEngine`, so a service reaches the others through `context.engine`); they throw a `StateError` naming the fix when the engine has no such service.
 
-`just_game_services` is not on pub.dev yet, so a hosted dependency on it does not resolve until it is published; watch the [engine repository](https://github.com/just-unknown-dev/just-game-engine) for its release.
+`just_game_services` is on [pub.dev](https://pub.dev/packages/just_game_services).
 
 Before (1.6):
 

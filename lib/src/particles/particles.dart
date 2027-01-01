@@ -30,3 +30,5 @@ library;
 export 'particle_emitter.dart';
 export 'particle_emitter_component.dart';
 export 'particle_system.dart';
+export 'particles_2d_component.dart';
+export 'particles_2d_definitions.dart';

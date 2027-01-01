@@ -4,8 +4,9 @@
 /// Use these constants when constructing or registering systems so the
 /// update order is explicit and discoverable in one place.
 ///
-/// The order per frame, from the constants below: level maps (110), map
-/// collision (108), parallax (105), input (100), player control (95),
+/// The order per frame, from the constants below: the floating origin (120), streaming (112), level maps (110), map
+/// collision (108), parallax (105), input (100), the senses (97) and
+/// behaviour trees (96) of characters, player control (95),
 /// moving platforms (92), physics (90), movement (80), animation (70),
 /// effects (65), gameplay (60, then genre rules 59, dialogue 59 and
 /// checkpoints 58), the hierarchy (50), particles (48), the camera (45),
@@ -16,6 +17,14 @@ library;
 
 /// Named priority constants for [System.priority].
 abstract final class SystemPriorities {
+  /// The floating origin — the world shifted back near (0, 0, 0) first, so
+  /// the whole frame sees it there.
+  static const int floatingOrigin = 120;
+
+  /// Streaming — a streamed level's cells made and removed around its
+  /// sources, before anything simulates what they hold.
+  static const int streaming = 112;
+
   /// Level maps — loaded, and their layers kept current for drawing.
   static const int levelMap = 110;
 
@@ -30,12 +39,35 @@ abstract final class SystemPriorities {
   /// Input processing — must run before any simulation systems.
   static const int input = 100;
 
+  /// Multiplayer — what the others did, and the player's own character moved
+  /// by the input just read, before the simulation goes on from there.
+  static const int multiplayer = 99;
+
+  /// The world outdoors — the time of day, the weather and the water moved
+  /// on, before anything floats or is lit by them.
+  static const int outdoors = 98;
+
+  /// Senses — what each character sees and hears, for [ai] to go by.
+  static const int senses = 97;
+
+  /// Behaviour trees — characters decide, before their movement reads where
+  /// they want to go.
+  static const int ai = 96;
+
   /// Character control — reads input, writes velocity.
   ///
   /// Sits between [input] and [physics] deliberately: a jump pressed this
   /// frame must reach this frame's simulation step, not the next one, or the
   /// controls feel a frame behind at every press.
   static const int playerControl = 95;
+
+  /// Root motion — moves 3-D characters by how far their clips' root bone
+  /// travelled in the last animation update.
+  ///
+  /// After [playerControl], so a character moved by its clips is moved by
+  /// them rather than by its controller's velocity, and before [physics],
+  /// so this frame's step carries it.
+  static const int rootMotion = 94;
 
   /// Physics (broad-phase + narrow-phase + resolution).
   static const int physics = 90;
@@ -51,6 +83,15 @@ abstract final class SystemPriorities {
 
   /// Animation state advance.
   static const int animation = 70;
+
+  /// What changes 3-D models' poses after their clips — IK, spring bones:
+  /// after [animation], so a step's goals, weights, ground and swings are
+  /// taken for the clocks it moved.
+  static const int poseModifiers = 69;
+
+  /// 2-D skeletons posed (their clips, or what the animator says) and
+  /// their sockets placed: after [animation], before what draws.
+  static const int skeleton2D = 67;
 
   /// Deterministic property effects (Move, Scale, Shake, …).
   ///
@@ -73,6 +114,13 @@ abstract final class SystemPriorities {
   /// Checkpoint / respawn — runs just after gameplay so the checkpoint can
   /// react to player state (e.g. health reaching zero) within the same frame.
   static const int checkpoint = 58;
+
+  /// Missions: whether what there is to do was done — just after
+  /// [checkpoint], so a player put back by one has not died.
+  static const int missions = 57;
+
+  /// The way the map shows, after [missions] said where to.
+  static const int worldMap = 56;
 
   /// Parent–child hierarchy propagation.
   static const int hierarchy = 50;

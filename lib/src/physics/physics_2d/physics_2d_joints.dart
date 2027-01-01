@@ -21,8 +21,13 @@ import 'physics_2d_body_ref_component.dart';
 /// A joint is between the body of the entity it is on and the body of its
 /// [Joint2DComponent.connectedBody] — both need one, which
 /// `Physics2DSystem` names with a [Physics2DBodyRefComponent]. It is made
-/// once and kept until its component changes, either body is made again,
-/// or either entity goes; the entities carrying joints are found again only
+/// once and kept until what it joins changes (its anchors, its axis,
+/// [Joint2DComponent.collideConnected], a distance joint's length), either
+/// body is made again, or either entity goes. A slider's or a wheel's
+/// motor, a wheel's spring and a slider's limits change on the joint as it
+/// is: made again, it would take where its bodies are at that moment as
+/// where it rests, so a wheel hanging on its spring would sink a little
+/// further at every change. The entities carrying joints are found again only
 /// when the world's structure changes, and a joint's other entity is looked
 /// up again only when the one it had no longer answers to its target. A
 /// joint switched off ([Joint2DComponent.enabled]) is taken down.
@@ -112,6 +117,7 @@ final class Physics2DJoints {
           identical(binding.bodyB, bodyB) &&
           binding.matches(comp)) {
         binding
+          ..tune(physics, comp)
           ..target = target
           ..frame = _frame;
         wanted++;
@@ -194,6 +200,7 @@ final class Physics2DJoints {
     FixedJoint2DComponent,
     SliderJoint2DComponent,
     WheelJoint2DComponent,
+    HingeJoint2DComponent,
   ];
 
   /// Whether [entity] is still what [target] means.
@@ -255,6 +262,16 @@ final class Physics2DJoints {
                 enable: comp.enableMotor,
               );
         return _PrismaticBinding(bodyA, bodyB, [joint], comp);
+
+      case HingeJoint2DComponent():
+        final joint = physics.addRevoluteJoint(
+          bodyA,
+          bodyB,
+          _worldAnchor(a, comp.anchor),
+          collideConnected: comp.collideConnected,
+        );
+        _RevoluteBinding.set(joint, comp);
+        return _RevoluteBinding(bodyA, bodyB, [joint], comp);
 
       case WheelJoint2DComponent():
         // Its axle: the wheel's own point (its centre, unless
@@ -324,9 +341,11 @@ final class _JointOwner {
 bool _same(double a, double b) => a == b || (a.isNaN && b.isNaN);
 
 /// A live joint and the settings it was made with. Settings are compared
-/// field by field each frame — no string is built — and a change makes the
-/// joint again; an anchor the joint does not take (see [Physics2DJoints]) is
-/// not compared, so changing it makes nothing again.
+/// field by field each frame — no string is built. A change to what the
+/// joint joins ([matches]) makes it again; a change to its motor, spring or
+/// limits is set on it as it is ([tune]). An anchor the joint does not take
+/// (see [Physics2DJoints]) is not compared, so changing it makes nothing
+/// again.
 sealed class _JointBinding {
   _JointBinding(this.bodyA, this.bodyB, this.joints);
 
@@ -340,8 +359,22 @@ sealed class _JointBinding {
   /// The update that last wanted this joint.
   int frame = 0;
 
-  /// Whether [comp] still asks for exactly this joint.
+  /// Whether [comp] still asks for this joint between these bodies: the
+  /// same anchors, axis and collision, whatever its motor, spring and
+  /// limits.
   bool matches(Component comp);
+
+  /// Sets on the joint what [comp] says of its motor, spring and limits
+  /// where that changed. [comp] [matches].
+  void tune(Physics2DEngine physics, Component comp) {}
+
+  /// Wakes the bodies after a change to the joint, so a body asleep feels a
+  /// motor just turned on.
+  void _wake(Physics2DEngine physics) {
+    for (final body in [bodyA, bodyB]) {
+      if (body.isDynamic && body.isActive) physics.wakeBody(body);
+    }
+  }
 }
 
 final class _DistanceBinding extends _JointBinding {
@@ -455,12 +488,12 @@ final class _PrismaticBinding extends _JointBinding {
 
   final Offset connectedAnchor;
   final Offset axis;
-  final bool enableLimit;
-  final double lowerTranslation;
-  final double upperTranslation;
-  final bool enableMotor;
-  final double motorSpeed;
-  final double maxMotorForce;
+  bool enableLimit;
+  double lowerTranslation;
+  double upperTranslation;
+  bool enableMotor;
+  double motorSpeed;
+  double maxMotorForce;
   final bool collideConnected;
 
   @override
@@ -468,13 +501,108 @@ final class _PrismaticBinding extends _JointBinding {
       comp is SliderJoint2DComponent &&
       comp.connectedAnchor == connectedAnchor &&
       comp.axis == axis &&
-      comp.useLimits == enableLimit &&
-      _same(comp.minPosition, lowerTranslation) &&
-      _same(comp.maxPosition, upperTranslation) &&
-      comp.enableMotor == enableMotor &&
-      _same(comp.motorSpeed, motorSpeed) &&
-      _same(comp.motorMaxForce, maxMotorForce) &&
       comp.collideConnected == collideConnected;
+
+  /// Its limits, measured from where it was made, and its motor.
+  @override
+  void tune(Physics2DEngine physics, Component comp) {
+    final c = comp as SliderJoint2DComponent;
+    var changed = false;
+    if (c.useLimits != enableLimit ||
+        !_same(c.minPosition, lowerTranslation) ||
+        !_same(c.maxPosition, upperTranslation)) {
+      enableLimit = c.useLimits;
+      lowerTranslation = c.minPosition;
+      upperTranslation = c.maxPosition;
+      for (final joint in joints) {
+        joint.setLimits(
+          lowerTranslation,
+          upperTranslation,
+          enable: enableLimit,
+        );
+      }
+      changed = true;
+    }
+    if (c.enableMotor != enableMotor ||
+        !_same(c.motorSpeed, motorSpeed) ||
+        !_same(c.motorMaxForce, maxMotorForce)) {
+      enableMotor = c.enableMotor;
+      motorSpeed = c.motorSpeed;
+      maxMotorForce = c.motorMaxForce;
+      for (final joint in joints) {
+        joint.setMotor(motorSpeed, maxMotorForce, enable: enableMotor);
+      }
+      changed = true;
+    }
+    if (changed) _wake(physics);
+  }
+}
+
+/// Compared by its anchor in its entity's space (as a weld is); its limits
+/// and motor are set on the joint as it is.
+final class _RevoluteBinding extends _JointBinding {
+  _RevoluteBinding(
+    super.bodyA,
+    super.bodyB,
+    super.joints,
+    HingeJoint2DComponent c,
+  ) : anchor = c.anchor,
+      collideConnected = c.collideConnected,
+      useLimits = c.useLimits,
+      minAngle = c.minAngle,
+      maxAngle = c.maxAngle,
+      enableMotor = c.enableMotor,
+      motorSpeed = c.motorSpeed,
+      motorMaxTorque = c.motorMaxTorque;
+
+  final Offset anchor;
+  final bool collideConnected;
+  bool useLimits, enableMotor;
+  double minAngle, maxAngle, motorSpeed, motorMaxTorque;
+
+  static const double _toRadians = math.pi / 180;
+
+  /// Sets [c]'s limits and motor on [joint] (degrees made radians).
+  static void set(Joint2D joint, HingeJoint2DComponent c) => joint
+    ..setLimits(
+      c.minAngle * _toRadians,
+      c.maxAngle * _toRadians,
+      enable: c.useLimits,
+    )
+    ..setMotor(
+      c.motorSpeed * _toRadians,
+      c.motorMaxTorque,
+      enable: c.enableMotor,
+    );
+
+  @override
+  bool matches(Component comp) =>
+      comp is HingeJoint2DComponent &&
+      comp.anchor == anchor &&
+      comp.collideConnected == collideConnected;
+
+  @override
+  void tune(Physics2DEngine physics, Component comp) {
+    final c = comp as HingeJoint2DComponent;
+    if (c.useLimits == useLimits &&
+        _same(c.minAngle, minAngle) &&
+        _same(c.maxAngle, maxAngle) &&
+        c.enableMotor == enableMotor &&
+        _same(c.motorSpeed, motorSpeed) &&
+        _same(c.motorMaxTorque, motorMaxTorque)) {
+      return;
+    }
+    useLimits = c.useLimits;
+    minAngle = c.minAngle;
+    maxAngle = c.maxAngle;
+    enableMotor = c.enableMotor;
+    motorSpeed = c.motorSpeed;
+    motorMaxTorque = c.motorMaxTorque;
+    for (final joint in joints) {
+      set(joint, c);
+    }
+    _wake(physics);
+  }
 }
 
 final class _WheelBinding extends _JointBinding {
@@ -490,11 +618,11 @@ final class _WheelBinding extends _JointBinding {
 
   final Offset connectedAnchor;
   final Offset suspensionAxis;
-  final double stiffness;
-  final double damping;
-  final bool enableMotor;
-  final double motorSpeed;
-  final double maxMotorTorque;
+  double stiffness;
+  double damping;
+  bool enableMotor;
+  double motorSpeed;
+  double maxMotorTorque;
   final bool collideConnected;
 
   @override
@@ -502,10 +630,32 @@ final class _WheelBinding extends _JointBinding {
       comp is WheelJoint2DComponent &&
       comp.connectedAnchor == connectedAnchor &&
       comp.axis == suspensionAxis &&
-      _same(comp.stiffness, stiffness) &&
-      _same(comp.damping, damping) &&
-      comp.enableMotor == enableMotor &&
-      _same(comp.motorSpeed, motorSpeed) &&
-      _same(comp.motorMaxTorque, maxMotorTorque) &&
       comp.collideConnected == collideConnected;
+
+  /// Its suspension's spring, resting where it was made, and its motor.
+  @override
+  void tune(Physics2DEngine physics, Component comp) {
+    final c = comp as WheelJoint2DComponent;
+    var changed = false;
+    if (!_same(c.stiffness, stiffness) || !_same(c.damping, damping)) {
+      stiffness = c.stiffness;
+      damping = c.damping;
+      for (final joint in joints) {
+        joint.setSpring(stiffness, damping);
+      }
+      changed = true;
+    }
+    if (c.enableMotor != enableMotor ||
+        !_same(c.motorSpeed, motorSpeed) ||
+        !_same(c.motorMaxTorque, maxMotorTorque)) {
+      enableMotor = c.enableMotor;
+      motorSpeed = c.motorSpeed;
+      maxMotorTorque = c.motorMaxTorque;
+      for (final joint in joints) {
+        joint.setMotor(motorSpeed, maxMotorTorque, enable: enableMotor);
+      }
+      changed = true;
+    }
+    if (changed) _wake(physics);
+  }
 }

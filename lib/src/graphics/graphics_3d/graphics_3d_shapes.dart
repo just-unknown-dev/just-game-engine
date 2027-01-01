@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:just_dart/just_dart.dart' show Vector3;
 import 'package:just_game_engine_formats/just_game_engine_formats.dart'
-    show Material3DUv;
+    show Material3DAlpha, Material3DKind, Material3DUv;
 import 'package:just_graphics_engine/assets.dart';
 import 'package:just_graphics_engine/gpu.dart';
 import 'package:just_graphics_engine/renderer.dart';
@@ -13,11 +13,29 @@ import 'package:just_graphics_engine/renderer.dart';
 import 'materials/linear_color.dart';
 import 'materials/material_3d_library.dart';
 import 'shapes/primitive_3d_component.dart';
+import 'shapes/shape_3d_components.dart';
+
+/// How a shape's texture coordinates come about, which decides whether it
+/// can be drawn with a mesh it shares with shapes of other sizes.
+enum ShapeLayout3D {
+  /// The mesh's own.
+  natural,
+
+  /// A metre each metre of the world, worked out as it is drawn
+  /// (`MeshInstance.uvInMetres`).
+  metres,
+
+  /// A metre each metre of the world, in a mesh made for its size and
+  /// scale.
+  ownMetres,
+}
 
 /// The GPU side of the shapes ([Primitive3DComponent]): meshes made from their sizes
 /// and materials from their looks, uploaded once and shared by every shape
 /// alike — twenty equal crates are one mesh and one material, drawn in one
-/// instanced draw.
+/// instanced draw. The scene renderer goes further: boxes, planes, spheres,
+/// cylinders and cones of every size and colour draw one mesh each
+/// ([sharedMeshFor]) in one material ([tintedFor]).
 ///
 /// Textures load in the background; a shape draws in its colour until its
 /// texture arrives. What no shape has used for a while is let go — never
@@ -89,6 +107,90 @@ final class Graphics3DShapes {
     return gpu;
   }
 
+  /// The mesh [shape] shares with those of its kind of every size, drawn
+  /// scaled by [size] (which it is given) before its entity's transform;
+  /// null for one that needs a mesh of its own ([meshFor]).
+  GpuPrimitive? sharedMeshFor(Primitive3DComponent shape, Vector3 size) {
+    if (layoutOf(shape) == ShapeLayout3D.ownMetres) return null;
+    final (key, make) = _unitOf(shape, size) ?? (null, null);
+    if (key == null) return null;
+    final known = _meshes[key];
+    if (known != null) {
+      known.used = _frame;
+      return known.value;
+    }
+    final gpu = uploader.uploadPrimitive(make!().buildMesh().toPrimitive());
+    _meshes[key] = _Entry(gpu, _frame, key: key);
+    _meshKeys[gpu] = key;
+    return gpu;
+  }
+
+  /// The shape of [shape]'s kind a metre each way, and what it is kept
+  /// under; its [size] is written. Null for a kind whose sizes aren't a
+  /// matter of scale (a capsule, stairs), or a class of a game's own.
+  static (Object, Primitive3DComponent Function())? _unitOf(
+    Primitive3DComponent shape,
+    Vector3 size,
+  ) {
+    final type = shape.runtimeType;
+    double at(double v) => Primitive3DComponent.size(v);
+    switch (shape) {
+      case Cube3DComponent() when type == Cube3DComponent:
+        size.setValues(at(shape.width), at(shape.height), at(shape.depth));
+        return ('unit cube', Cube3DComponent.new);
+      case Plane3DComponent() when type == Plane3DComponent:
+        size.setValues(at(shape.width), 1, at(shape.depth));
+        return ('unit plane', () => Plane3DComponent(width: 1, depth: 1));
+      case Sphere3DComponent() when type == Sphere3DComponent:
+        final Sphere3DComponent(:segments, :rings, :smooth) = shape;
+        final r = at(shape.radius);
+        size.setValues(r, r, r);
+        return (
+          ('unit sphere', segments, rings, smooth),
+          () => Sphere3DComponent(
+            radius: 1,
+            segments: segments,
+            rings: rings,
+            smooth: smooth,
+          ),
+        );
+      case Cylinder3DComponent() when type == Cylinder3DComponent:
+        final Cylinder3DComponent(:segments, :smooth) = shape;
+        final r = at(shape.radius);
+        size.setValues(r, at(shape.height), r);
+        return (
+          ('unit cylinder', segments, smooth),
+          () => Cylinder3DComponent(
+            radius: 1,
+            height: 1,
+            segments: segments,
+            smooth: smooth,
+          ),
+        );
+      case Cone3DComponent() when type == Cone3DComponent:
+        final Cone3DComponent(:segments, :smooth) = shape;
+        final r = at(shape.radius);
+        size.setValues(r, at(shape.height), r);
+        return (
+          ('unit cone', segments, smooth),
+          () => Cone3DComponent(
+            radius: 1,
+            height: 1,
+            segments: segments,
+            smooth: smooth,
+          ),
+        );
+      default:
+        return null;
+    }
+  }
+
+  /// [shape]'s triangles as they are at its size, for an entity scaled by
+  /// [scale]: what a bake merges, whatever mesh it is drawn with.
+  PrimitiveData dataFor(Primitive3DComponent shape, Vector3 scale) => shape
+      .buildMesh(tilesInMetres(shape) ? _metres(scale) : Shape3DUv.natural)
+      .toPrimitive();
+
   /// Counts one more user of [thing] — a mesh from [meshFor], or a
   /// material from [materialFor] — until it calls [release].
   void hold(Object thing) {
@@ -146,6 +248,70 @@ final class Graphics3DShapes {
     return shape.tileInMetres && shape.texture.isNotEmpty;
   }
 
+  /// How [shape]'s texture coordinates come about.
+  ShapeLayout3D layoutOf(Primitive3DComponent shape) {
+    if (!tilesInMetres(shape)) return ShapeLayout3D.natural;
+    final type = shape.runtimeType;
+    final flat = type == Cube3DComponent || type == Plane3DComponent;
+    if (!flat) return ShapeLayout3D.ownMetres;
+    // A cut-out's shadow is cut by the mesh's own coordinates.
+    final file = shape.material.isEmpty
+        ? null
+        : library?.fileOf(shape.material);
+    return file?.alpha == Material3DAlpha.cutout
+        ? ShapeLayout3D.ownMetres
+        : ShapeLayout3D.metres;
+  }
+
+  /// [materialFor] with its colour taken out where that can be drawn as a
+  /// tint (`MeshInstance.tint`): shapes that differ only in colour then
+  /// share the material. The tint is null for a material with its colour
+  /// in it: one that is blended, or a file's no entity colours.
+  (GpuMaterial, int?) tintedFor(
+    Primitive3DComponent shape, {
+    Map<String, Object?> overrides = const {},
+  }) {
+    final path = shape.material;
+    final file = path.isEmpty ? null : library?.fileOf(path);
+    if (file != null) {
+      final color = overrides['color'];
+      if (color is num &&
+          file.alpha != Material3DAlpha.blend &&
+          file.kind != Material3DKind.layered) {
+        final argb = color.toInt();
+        final shared = library?.gpuOf(
+          path,
+          overrides: {...overrides, 'color': argb | 0xffffff},
+        );
+        if (shared != null) return (shared, argb & 0xffffff);
+      }
+      return (materialFor(shape, overrides: overrides), null);
+    }
+    if (shape.opacity * shape.color.a < 1) {
+      return (materialFor(shape, overrides: overrides), null);
+    }
+    final key = (
+      'tinted',
+      shape.metallic,
+      shape.roughness,
+      shape.emission.toARGB32(),
+      shape.emissionStrength,
+      shape.unlit,
+      shape.texture,
+      shape.tiling.x,
+      shape.tiling.y,
+      shape.doubleSided,
+    );
+    return (
+      _own(
+        key,
+        shape,
+        () => materialDataOf(shape).copyWith(baseColor: (1.0, 1.0, 1.0, 1.0)),
+      ),
+      shape.color.toARGB32() & 0xffffff,
+    );
+  }
+
   /// [shape]'s material: its material file's once that is read (its own
   /// look meanwhile), with [overrides] (its entity's own values,
   /// [MaterialOverrides3DComponent]) on top; else its own look, with its texture once
@@ -159,7 +325,16 @@ final class Graphics3DShapes {
       final shared = library?.gpuOf(file, overrides: overrides);
       if (shared != null) return shared;
     }
-    final key = shape.materialKey;
+    return _own(shape.materialKey, shape, () => materialDataOf(shape));
+  }
+
+  /// The material kept under [key], or one made of [data] with [shape]'s
+  /// texture.
+  GpuMaterial _own(
+    Object key,
+    Primitive3DComponent shape,
+    Material3DData Function() data,
+  ) {
     final known = _materials[key];
     if (known != null) {
       known.used = _frame;
@@ -168,7 +343,7 @@ final class Graphics3DShapes {
     final path = shape.texture;
     final texture = path.isEmpty ? null : _texture(path);
     final material = uploader.material(
-      materialDataOf(shape),
+      data(),
       baseColor: texture == null ? null : (texture, GpuSampler.linearRepeat),
     );
     _materials[key] = _Entry(material, _frame, key: key, texture: path);
@@ -292,13 +467,18 @@ final class Graphics3DShapes {
     _frame++;
     if (_frame % 120 != 0) return;
     final old = _frame - keepFrames;
-    final live = Set<Object>.identity()..addAll(inUse?.call() ?? const []);
+    // Asked for only when something nobody holds may go.
+    Set<Object>? live;
+    bool unused(_Entry<Object> e) =>
+        e.used < old &&
+        e.holders <= 0 &&
+        !(live ??= Set.identity()..addAll(inUse?.call() ?? const [])).contains(e.value);
     _meshes.removeWhere((_, e) {
-      if (e.used >= old || live.contains(e.value)) return false;
+      if (!unused(e)) return false;
       _meshKeys.remove(e.value);
       return true;
     });
-    _forgetMaterials((e) => e.used < old && !live.contains(e.value));
+    _forgetMaterials(unused);
     // What a kept material shows stays, so it can be reloaded.
     final textured = {for (final m in _materials.values) m.texture};
     _textures.removeWhere(

@@ -29,6 +29,18 @@ import 'engine_storage_web.dart'
 @internal
 Future<JustStandardStorage> openEngineStorage() => platform.openEngineStorage();
 
+/// Opens the store of saved games' heads: what a menu lists.
+@internal
+Future<JustStandardStorage> openSaves() => platform.openSaves();
+
+/// Gives [use] the store of the game saved in [slot], a file (on the web, a
+/// key prefix) of its own, and closes it after.
+@internal
+Future<T> withSave<T>(
+  String slot,
+  Future<T> Function(JustStandardStorage storage) use,
+) => platform.withSave(slot, use);
+
 /// Opens the store the engine shared with the app before 2.0 —
 /// `JustStorage.standard()` — for moving the engine's entries out of it.
 @internal

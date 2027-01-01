@@ -36,7 +36,7 @@ export 'package:just_physics_engine/just_physics_engine.dart'
         // What a CharacterBody2DComponent reads and is moved as.
         Ground2DState,
         Mover2DShape;
-export 'physics_context.dart' show ContextPhysics;
+export 'physics_context.dart' show ContextPhysics, Physics3DAccess;
 export 'physics_definitions.dart';
 export 'physics_field_types.dart';
 export 'body_rebuild.dart';

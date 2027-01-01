@@ -3,9 +3,16 @@
 /// Flutter widget that integrates the game engine with Flutter's rendering pipeline.
 library;
 
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui show FramePhase, ImageByteFormat;
+
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kPrimaryMouseButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart'
     show KeyDownEvent, KeyRepeatEvent, KeyUpEvent, LogicalKeyboardKey;
@@ -13,6 +20,7 @@ import 'package:just_signals/just_signals.dart';
 import '../physics/physics_2d/collider_2d_debugger_system.dart';
 import 'engine.dart';
 import '../localization/localization_widget.dart';
+import '../rendering/frame_pacing.dart';
 import 'game_layers.dart';
 import 'game_terminal.dart';
 import '../localization/localization_context.dart';
@@ -137,6 +145,12 @@ class _GameWidgetState extends State<GameWidget>
   /// The frame stamp the view was last asked to draw at.
   Duration _drawnAt = Duration.zero;
 
+  /// Times a frame that runs, for the engine's pacing ([FramePacing.auto]).
+  final Stopwatch _frameClock = Stopwatch();
+
+  /// Whether the raster thread's timings are read, for the pacing.
+  bool _timingsOn = false;
+
   /// Signal for the HUD overlay (FPS / debug), updated at ~1 Hz cadence.
   /// Reads from [GameLoop.currentFPS] so there is a single source of truth.
   final Signal<int> _fpsSignal = Signal<int>(0);
@@ -144,12 +158,21 @@ class _GameWidgetState extends State<GameWidget>
   /// The ticker time of the last FPS update.
   Duration _lastFpsUpdate = Duration.zero;
 
+  /// The game's own picture, without the layers over it.
+  final GlobalKey _picture = GlobalKey();
+
   final FocusNode _focusNode = FocusNode();
   Collider2DDebuggerSystem? _collider2DDebugger;
 
   /// This view's half of each registered layer — with the layer it was made
   /// for — by layer id.
   final Map<String, _LayerView> _controllers = {};
+
+  /// The system is short of memory: what nothing uses goes.
+  @override
+  void didHaveMemoryPressure() {
+    if (widget.engine.isInitialized) widget.engine.memory.relieve();
+  }
 
   /// Whether the app going to the background paused the engine — and so
   /// its coming back may resume it. A game the player paused stays paused.
@@ -216,7 +239,43 @@ class _GameWidgetState extends State<GameWidget>
     // ECS world rendering runs inside the subsystem pipeline, so both share
     // the same camera transform (unified render pipeline).
     engine.rendering.overlayHooks.addIfAbsent(engine.world.render);
+    engine.saves.takePicture = _takePicture;
     _applyDebug();
+  }
+
+  void _dropPicture(Engine engine) {
+    if (engine.saves.takePicture == _takePicture) {
+      engine.saves.takePicture = null;
+    }
+  }
+
+  /// The next frame, small, as a PNG: what a saved game's slot shows. Null
+  /// when none is drawn within a second (the app is in the background).
+  Future<Uint8List?> _takePicture() async {
+    final drawn = Completer<void>();
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!drawn.isCompleted) drawn.complete();
+      })
+      ..scheduleFrame();
+    final late = Timer(const Duration(seconds: 1), () {
+      if (!drawn.isCompleted) drawn.complete();
+    });
+    await drawn.future;
+    late.cancel();
+    if (!mounted) return null;
+    final box = _picture.currentContext?.findRenderObject();
+    if (box is! RenderRepaintBoundary || !box.hasSize || box.size.isEmpty) return null;
+    if (kDebugMode && box.debugNeedsPaint) return null;
+    final image = await box.toImage(
+      pixelRatio: math.min(1, widget.engine.saves.pictureWidth / box.size.width),
+    );
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      return data == null ? null : Uint8List.sublistView(data);
+    } finally {
+      image.dispose();
+    }
   }
 
   /// Shows the debug overlay on the engine when [GameWidget.showDebug].
@@ -257,6 +316,7 @@ class _GameWidgetState extends State<GameWidget>
       // engine's layers are gone, and the listener with them.
       if (!oldWidget.engine.isDisposed) {
         oldWidget.engine.layers.removeListener(_onLayersChanged);
+        _dropPicture(oldWidget.engine);
       }
       widget.engine.layers.addListener(_onLayersChanged);
       oldWidget.engine.stateListenable.removeListener(_onEngineState);
@@ -288,10 +348,12 @@ class _GameWidgetState extends State<GameWidget>
     _removeDebug(widget.engine);
     widget.engine.stateListenable.removeListener(_onEngineState);
     if (!widget.engine.isDisposed) {
+      _dropPicture(widget.engine);
       widget.engine.layers.removeListener(_onLayersChanged);
     }
     _disposeControllers();
     WidgetsBinding.instance.removeObserver(this);
+    if (_timingsOn) SchedulerBinding.instance.removeTimingsCallback(_onTimings);
     _ticker.dispose();
     _focusNode.dispose();
     _outerFocus.dispose();
@@ -339,12 +401,62 @@ class _GameWidgetState extends State<GameWidget>
     // view started: every view of the engine passes the same stamp in a
     // frame, and the loop counts the frame once however many tick it.
     final now = SchedulerBinding.instance.currentFrameTimeStamp;
+    // On every refresh of the display, or evenly on every few
+    // (RenderingEngine.pacing): a refresh skipped neither runs nor draws
+    // the game, and the view keeps the frame it drew last.
+    final pacing = engine.rendering.pacing;
+    final refresh = _refreshMicros();
+    if (!pacing.shouldRun(now, refresh)) return;
+    if (pacing.auto) _timeFrame(pacing, now, refresh);
     // What a system, plugin or layer throws is reported, never let out of
     // here: a ticker whose callback throws schedules no next tick, and the
     // whole view would freeze for good. The view is drawn and the layers
     // ticked whatever the frame's systems threw.
+    if (engine.profiler.isRecording) _listenToTimings();
     _guarded(() => engine.gameLoop.tick(now));
     _guarded(() => _afterTick(engine, now, elapsed));
+  }
+
+  /// One refresh of the display the view is on, in microseconds; 60 Hz's
+  /// when the display gives no rate.
+  double _refreshMicros() {
+    final rate = View.maybeOf(context)?.display.refreshRate ?? 0;
+    return rate > 0 ? 1e6 / rate : FramePacing.fallbackRefreshMicros;
+  }
+
+  /// Tells [pacing] what the frame stamped [now] costs the UI thread, from
+  /// here to the end of its drawing, and what frames take to rasterize.
+  void _timeFrame(FramePacing pacing, Duration now, double refresh) {
+    _listenToTimings();
+    _frameClock
+      ..reset()
+      ..start();
+    SchedulerBinding.instance.addPostFrameCallback(
+      (_) => pacing.recordCost(now, _frameClock.elapsedMicroseconds, refresh),
+      debugLabel: 'GameWidget.pacing',
+    );
+  }
+
+  void _listenToTimings() {
+    if (_timingsOn) return;
+    _timingsOn = true;
+    SchedulerBinding.instance.addTimingsCallback(_onTimings);
+  }
+
+  void _onTimings(List<FrameTiming> timings) {
+    if (!mounted || !widget.engine.isInitialized) return;
+    final pacing = widget.engine.rendering.pacing;
+    final profiler = widget.engine.profiler;
+    for (final timing in timings) {
+      pacing.recordRaster(timing.rasterDuration.inMicroseconds);
+      if (profiler.isRecording) {
+        profiler.timed(
+          startUs: timing.timestampInMicroseconds(ui.FramePhase.buildStart),
+          endUs: timing.timestampInMicroseconds(ui.FramePhase.buildFinish),
+          rasterMs: timing.rasterDuration.inMicroseconds / 1000,
+        );
+      }
+    }
   }
 
   /// Runs [frameWork], reporting what it throws to the framework.
@@ -562,6 +674,24 @@ class _GameWidgetState extends State<GameWidget>
     );
   }
 
+  /// The base the engine's own overlays draw their text on: plain white
+  /// monospace, in place of whatever the app has above the GameWidget. With
+  /// no `Material` above it (a GameWidget straight under `MaterialApp`),
+  /// that is Flutter's fallback, which underlines text twice in yellow.
+  static const TextStyle _overlayText = TextStyle(
+    color: Colors.white,
+    fontSize: 14,
+    fontFamily: 'monospace',
+    fontWeight: FontWeight.normal,
+    fontStyle: FontStyle.normal,
+    decoration: TextDecoration.none,
+    letterSpacing: 0,
+    height: 1.2,
+  );
+
+  static Widget _plainText(Widget child) =>
+      DefaultTextStyle(style: _overlayText, child: child);
+
   /// The FPS badge — its own RepaintBoundary, driven by a Signal, so it
   /// rebuilds about once a second and nothing else does.
   Widget _fpsCounter() => Positioned(
@@ -571,18 +701,20 @@ class _GameWidgetState extends State<GameWidget>
     child: RepaintBoundary(
       child: SignalBuilder<int>(
         signal: _fpsSignal,
-        builder: (_, fps, _) => Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.7),
-            borderRadius: BorderRadius.circular(4),
-          ),
-          child: Text(
-            'FPS: $fps',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              fontFamily: 'monospace',
+        builder: (_, fps, _) => _plainText(
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Text(
+              'FPS: $fps',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+                fontFamily: 'monospace',
+              ),
             ),
           ),
         ),
@@ -597,7 +729,7 @@ class _GameWidgetState extends State<GameWidget>
       listenable: widget.engine.terminal,
       builder: (context, _) {
         if (!widget.engine.terminal.isVisible) return const SizedBox.shrink();
-        return _TerminalOverlay(terminal: widget.engine.terminal);
+        return _plainText(_TerminalOverlay(terminal: widget.engine.terminal));
       },
     ),
   );
@@ -647,6 +779,9 @@ class _GameWidgetState extends State<GameWidget>
                   }
                 },
                 onPointerUp: _pointer,
+                // A touch the system takes away (a notification, a system
+                // gesture) ends in a cancel, with no up.
+                onPointerCancel: _pointer,
                 onPointerMove: _pointer,
                 onPointerHover: _pointer,
                 onPointerSignal: _pointer,
@@ -655,6 +790,7 @@ class _GameWidgetState extends State<GameWidget>
                   builder: (context, cursor, child) =>
                       MouseRegion(cursor: cursor, child: child),
                   child: RepaintBoundary(
+                    key: _picture,
                     child: CustomPaint(
                       painter: _GamePainter(
                         widget.engine,

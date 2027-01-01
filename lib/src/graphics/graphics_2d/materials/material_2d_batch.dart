@@ -19,8 +19,17 @@ import 'material_2d_shader.dart';
 /// overridden values — in a small params image made at [flush].
 ///
 /// One batch draws at a time, so nothing is drawn out of order: whoever
-/// queues sprites [flush]es before drawing anything else. Images and shaders
+/// queues sprites [flush]es before drawing anything else. The params images
 /// a frame made are let go at the next [beginFrame].
+///
+/// Every flush draws through the one shader the batch keeps for its program
+/// — a shader's values are copied into each draw as it is recorded, so the
+/// next flush may set its own. (A new shader each flush cost more than
+/// everything else drawn: `FragmentProgram.fragmentShader` goes through
+/// every shader the program made that is not yet garbage collected, and a
+/// game flushing a few dozen times a frame made thousands between
+/// collections — a phone drew a lit street in 10 ms a frame, and slower the
+/// longer it ran.)
 @internal
 final class Material2DBatch {
   /// A batch drawing through [library]'s shader.
@@ -50,10 +59,23 @@ final class Material2DBatch {
 
   // What the last frame drew with, let go once it is drawn.
   final List<ui.Image> _images = [];
-  final List<ui.FragmentShader> _shaders = [];
   final List<ui.Image> _oldImages = [];
-  final List<ui.FragmentShader> _oldShaders = [];
   ui.Image? _white;
+
+  /// The shader each program draws through, kept for as long as the batch.
+  final Map<ui.FragmentProgram, ui.FragmentShader> _shaders = Map.identity();
+
+  /// How many shaders the batch has made: one a program it drew with. For
+  /// tests.
+  int get debugShadersMade => _shadersMade;
+  int _shadersMade = 0;
+
+  /// The shader [program] draws through, made the first time.
+  ui.FragmentShader _shaderOf(ui.FragmentProgram program) =>
+      _shaders[program] ??= (() {
+        _shadersMade++;
+        return program.fragmentShader();
+      })();
 
   /// Whether nothing is queued.
   bool get isEmpty => _used == 0;
@@ -72,17 +94,10 @@ final class Material2DBatch {
     for (final i in _oldImages) {
       i.dispose();
     }
-    for (final s in _oldShaders) {
-      s.dispose();
-    }
     _oldImages
       ..clear()
       ..addAll(_images);
-    _oldShaders
-      ..clear()
-      ..addAll(_shaders);
     _images.clear();
-    _shaders.clear();
   }
 
   /// Whether a sprite drawn with the material at [path] from [image] at
@@ -340,7 +355,7 @@ final class Material2DBatch {
   /// is drawn as it was, without being queued again.
   void redraw(Canvas canvas, Material2DDraw draw, double time) {
     assert(!draw._released, 'A released draw cannot be drawn');
-    _shaders.add(draw._paint(canvas, time));
+    draw._paint(canvas, time, _shaderOf(draw._program));
   }
 
   /// Hands [draw] back: what it holds is let go of — its params image at a
@@ -606,6 +621,10 @@ final class Material2DBatch {
   void dispose() {
     beginFrame();
     beginFrame();
+    for (final s in _shaders.values) {
+      s.dispose();
+    }
+    _shaders.clear();
     _white?.dispose();
     _white = null;
     _slots.clear();
@@ -716,10 +735,10 @@ final class Material2DDraw {
   /// How many sprites it draws.
   final int length;
 
-  /// Draws it onto [canvas] through a new shader carrying [time]; returns
-  /// the shader, to be let go of once the frame is drawn.
-  ui.FragmentShader _paint(Canvas canvas, double time) {
-    final shader = _program.fragmentShader();
+  /// Draws it onto [canvas] through [shader] — its program's — carrying
+  /// [time]. The draw keeps the values it is drawn with: the shader is
+  /// free for the next once this returns.
+  void _paint(Canvas canvas, double time, ui.FragmentShader shader) {
     final image = _image;
     if (_normals) {
       Material2DShader.writeNormals(
@@ -763,6 +782,5 @@ final class Material2DDraw {
       shader.setImageSampler(2, _normalMap ?? image, filterQuality: _quality);
     }
     canvas.drawVertices(_vertices, BlendMode.srcOver, Paint()..shader = shader);
-    return shader;
   }
 }

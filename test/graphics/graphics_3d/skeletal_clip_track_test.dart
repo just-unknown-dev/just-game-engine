@@ -12,6 +12,22 @@ import 'fixtures.dart';
 
 const _barPath = 'assets/models/bar.glb';
 
+const _graph = AnimatorGraph(
+  parameters: [AnimatorParameter(name: 'run', type: AnimatorParameterType.bool)],
+  states: [
+    AnimatorState(name: 'idle', clip: 'idle'),
+    AnimatorState(name: 'run', clip: 'run'),
+  ],
+  transitions: [
+    AnimatorTransition(
+      from: 'idle',
+      to: 'run',
+      conditions: [AnimatorCondition(parameter: 'run')],
+    ),
+  ],
+  entry: 'idle',
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -63,6 +79,49 @@ void main() {
     expect(player.time, closeTo(0.5, 1e-9), reason: 'a quarter second in at speed 2');
     expect(player.isFading, isFalse, reason: 'a scrub cuts');
   });
+
+  test('in a cutscene an animator waits, and goes on where it was', () async {
+    world.addSystem(AnimatorSystem(loader: (_) async => _graph));
+    final player = AnimationPlayerComponent(crossfade: 0.1);
+    final animator = AnimatorComponent(graphPath: 'hero.animator.json');
+    final hero = world.createEntityWithComponents([ModelComponent(), player, animator], name: 'Hero');
+    final director = world.createEntity();
+    world.update(1 / 60);
+    await pumpEventQueue();
+    world.update(1 / 60);
+    expect((player.playingClip, animator.currentState), ('idle', 'idle'));
+    player.time = 0.7;
+    final scene = TimelineAsset(
+      duration: 3,
+      tracks: [
+        SkeletalClipTrack(
+          binding: const TrackBinding.name('Hero'),
+          blocks: const [TimelineBlock(start: 1, length: 1, value: 'wave')],
+        ),
+      ],
+    );
+    final playback = TimelinePlayback(scene, world: world, owner: director)..play();
+    playback.update(1.5);
+    expect((player.playingClip, animator.isHeld), ('wave', true));
+    // What the game asks of it waits.
+    animator.setBool('run', true);
+    world.update(1 / 60);
+    expect((player.playingClip, animator.currentState), ('wave', 'idle'));
+    playback.update(1);
+    expect((player.playingClip, animator.isHeld), ('idle', false));
+    expect(player.time, closeTo(0.7, 1e-9));
+    world.update(1 / 60);
+    expect((player.playingClip, animator.currentState), ('run', 'run'));
+    // Stopped halfway through a block: let go too.
+    playback
+      ..play(from: 0)
+      ..update(1.5);
+    expect(animator.isHeld, isTrue);
+    playback.stop();
+    expect(animator.isHeld, isFalse);
+    expect(hero.isAlive, isTrue);
+  });
+
   test('a block over a blend tree hands the blend back when it ends', () {
     final player = AnimationPlayerComponent();
     final entity = world.createEntityWithComponents([player]);

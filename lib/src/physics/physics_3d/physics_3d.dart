@@ -1,13 +1,21 @@
 import 'package:just_physics_engine/physics_3d.dart';
 
+import '../../ecs/ground_probe_3d.dart';
+import '../../ecs/moving_bodies_3d.dart';
+import '../../ecs/world.dart' show Entity;
+import '../../ecs/ragdolls_3d.dart';
+import '../../ecs/root_motion_movers.dart';
 import '../../services/services.dart';
 import '../../ecs/engine_context.dart';
 import '../../camera/camera_brain.dart';
 import 'camera_collision_3d_component.dart';
 import 'collider_3d_shapes.dart';
+import 'character_root_motion.dart';
 import 'physics_3d_components.dart';
 import 'physics_3d_definitions.dart';
+import 'physics_3d_ground_probe.dart';
 import 'physics_3d_queries.dart';
+import 'physics_3d_ragdolls.dart';
 import 'physics_3d_system.dart';
 import '../physics_context.dart';
 
@@ -39,11 +47,14 @@ import '../physics_context.dart';
 /// only when the first 3-D body or character appears, so a game whose 3-D
 /// scenes come later holds no world, worker threads or tables until then.
 ///
-/// Where 3-D physics cannot run — the web, a 32-bit Android ABI, an app
-/// whose pubspec did not ask for Jolt — initializing the engine fails with an
-/// `EngineInitException` whose stage is `service:Physics3D` and whose
-/// `cause` is a [Physics3DUnsupportedError] naming the reason.
-/// [isSupported] asks first.
+/// On the web Jolt is a WebAssembly file in the app's assets, which the
+/// engine loads as it initializes, only for a game with a [Physics3D].
+///
+/// Where 3-D physics cannot run — a 32-bit Android ABI, an app whose pubspec
+/// did not ask for Jolt, a browser without WebAssembly SIMD — initializing
+/// the engine fails with an `EngineInitException` whose stage is
+/// `service:Physics3D` and whose `cause` is a [Physics3DUnsupportedError]
+/// naming the reason. [isSupported] asks first.
 ///
 /// The collision layers are the project's (`assets/project/physics.json`,
 /// read into `EngineContext.physicsLayers`); mesh and hull colliders take
@@ -153,6 +164,17 @@ final class Physics3D implements RefreshableExtension, EngineService {
       const CameraCollision3DStage(),
       override: true,
     );
+    // A character moved by its clips is moved through its body.
+    context.rootMotionMovers.register(
+      CharacterRootMotion.id,
+      const CharacterRootMotion(),
+    );
+    // Feet placed on the ground find it through the world.
+    context.groundProbe3D = Physics3DGroundProbe(this);
+    // A character that goes limp is a ragdoll in the world.
+    context.ragdolls3D = Physics3DRagdolls(this);
+    // Decals on a body that moves ride along with it.
+    context.movingBodies3D = const _MovingBodies();
   }
 
   @override
@@ -166,14 +188,27 @@ final class Physics3D implements RefreshableExtension, EngineService {
       const CameraCollision3DStage(),
       override: true,
     );
+    context.rootMotionMovers.register(
+      CharacterRootMotion.id,
+      const CharacterRootMotion(),
+    );
+    context.groundProbe3D = Physics3DGroundProbe(this);
+    context.ragdolls3D = Physics3DRagdolls(this);
+    context.movingBodies3D = const _MovingBodies();
   }
 
   // ── EngineService ─────────────────────────────────────────────────────
 
   @override
   Future<void> start(ServiceContext context) async {
+    final given = _given;
+    if (given == null || given is JoltPhysicsEngine) {
+      // On the web Jolt is a file to load first. If it did not load, the
+      // engine's unavailableReason says why.
+      await PhysicsEngineFactory.load3D(workerThreads: workerThreads);
+    }
     final physics =
-        _given ?? PhysicsEngineFactory.create3D(workerThreads: workerThreads);
+        given ?? PhysicsEngineFactory.create3D(workerThreads: workerThreads);
     final reason = physics.unavailableReason;
     if (reason != null) throw Physics3DUnsupportedError(reason);
     final game = context.engine;
@@ -225,4 +260,15 @@ extension EnginePhysics3D on GameEngine {
   /// game. Its world, system and queries are there once the engine has
   /// initialized.
   Physics3D? get physics3D => maybeService<Physics3D>();
+}
+
+/// A dynamic or kinematic body moves; a static one, or none, doesn't.
+final class _MovingBodies implements MovingBodies3D {
+  const _MovingBodies();
+
+  @override
+  bool moves(Entity entity) {
+    final body = entity.getComponent<RigidBody3DComponent>();
+    return body != null && body.bodyType != Body3DType.static;
+  }
 }

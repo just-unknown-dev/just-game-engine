@@ -40,6 +40,10 @@ class OrbitFollowStage extends CameraStage<OrbitFollowComponent> {
   /// Stateless; the brain registers one for [OrbitFollowComponent].
   const OrbitFollowStage();
 
+  // Where the pivot's target was last frame, in the camera's memory: the
+  // pivot follows the target's way across a frame (CameraStage.follow).
+  static const _lastTarget = (OrbitFollowStage, #lastTarget);
+
   @override
   CameraStagePhase get phase => CameraStagePhase.body;
 
@@ -66,22 +70,30 @@ class OrbitFollowStage extends CameraStage<OrbitFollowComponent> {
             state.position.dy + orbit.pivot.y,
             state.z + orbit.pivot.z,
           );
+      // Where it was is no way to have come from once it is back.
+      memory.extra.remove(_lastTarget);
     } else {
       final tx = (anchor?.x ?? state.position.dx) + orbit.pivot.x;
       final ty = (anchor?.y ?? state.position.dy) + orbit.pivot.y;
       final tz = (anchor?.z ?? state.z) + orbit.pivot.z;
+      final last = memory.extra[_lastTarget] as Vector3?;
       if (pivot == null || context.snap) {
         at = Vector3(tx, ty, tz);
       } else {
-        final k = CameraStage.damp(orbit.damping, dt);
+        // Trailing a running target by the same distance at any frame
+        // length: with frames of uneven length, easing only towards where
+        // the target ended each frame shook the view.
+        final d = orbit.damping;
         at = pivot
           ..setValues(
-            pivot.x + (tx - pivot.x) * k,
-            pivot.y + (ty - pivot.y) * k,
-            pivot.z + (tz - pivot.z) * k,
+            CameraStage.follow(pivot.x, last?.x ?? tx, tx, d, dt),
+            CameraStage.follow(pivot.y, last?.y ?? ty, ty, d, dt),
+            CameraStage.follow(pivot.z, last?.z ?? tz, tz, d, dt),
           );
       }
       memory.extra[this] = at;
+      memory.extra[_lastTarget] = (last ?? Vector3.zero())
+        ..setValues(tx, ty, tz);
     }
     final pitch = _between(orbit.pitch, orbit.minPitch, orbit.maxPitch);
     final distance = orbit.distance.clamp(

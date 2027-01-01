@@ -19,10 +19,13 @@ import 'package:flutter/foundation.dart'
     show debugPrint, kDebugMode, kReleaseMode;
 import 'package:meta/meta.dart' show internal;
 
+import '../foundation/dimensions.dart';
 import 'engine_context.dart';
+import 'floating_origin.dart';
 import 'system_priorities.dart';
 import 'transform/children_component.dart';
 import 'transform/parent_component.dart';
+import 'transform/static_3d_component.dart';
 import 'transform/transform_component.dart';
 import 'transform/transform_hierarchy.dart';
 
@@ -35,6 +38,7 @@ part 'event_bus.dart';
 part 'entity_prefab.dart';
 part 'tag_component.dart';
 part 'entity_target.dart';
+part 'save_id.dart';
 
 // ════════════════════════════════════════════════════════════════════════════
 // World
@@ -134,6 +138,10 @@ class World {
   /// Deferred command buffer for safe structural mutations during iteration.
   late final CommandBuffer commands = CommandBuffer(this);
 
+  /// Its entities by their save IDs ([SaveIdComponent]), and which of them
+  /// were destroyed: what a saved game goes by.
+  late final SaveIds saveIds = SaveIds._(this);
+
   /// Keeps children's world transforms in step with their parents'.
   ///
   /// Part of every world rather than a registered system — it cannot be
@@ -142,6 +150,21 @@ class World {
   /// [TransformHierarchy.enabled] to false for a world whose parent links
   /// are only organisational.
   late final TransformHierarchy transformHierarchy = TransformHierarchy(this);
+
+  /// Where this world's (0, 0, 0) is in true coordinates, and what moves
+  /// everything back near it: see [FloatingOrigin].
+  late final FloatingOrigin floatingOrigin = FloatingOrigin(this);
+
+  /// How the scene in this world was authored: the `mode` of the first
+  /// scene file loaded into it (`SceneLoader.load`) since it was last
+  /// cleared ([destroyAllEntities]) — scenes loaded after it (a sub-level,
+  /// a streamed cell) add to it and leave it. Null when no file said: a
+  /// world built in code, or a file saved before scenes had a mode.
+  ///
+  /// The engine's floating origin follows the camera outside a 2-D scene
+  /// only: a 2-D scene's positions are pixels, and its 2-D systems (level
+  /// bounds, parallax) keep positions of their own.
+  SceneMode? sceneMode;
 
   /// Event bus for decoupled inter-system communication.
   final EventBus events = EventBus();
@@ -237,6 +260,10 @@ class World {
   /// `ChildrenComponent`'s `childIds` reordered in place.
   void markStructureChanged() => _structureVersion++;
 
+  /// The static entities that were touched ([Static3DComponent.touch]).
+  @internal
+  final StaticTouches staticTouches = StaticTouches();
+
   int _updateCount = 0;
 
   /// How many times [update] has run. A renderer drawing between fixed
@@ -286,6 +313,7 @@ class World {
   /// and their versions move on, with [structureVersion].
   void _touch(Archetype archetype) {
     _structureVersion++;
+    archetype._version++;
     for (final entry in archetype._queries) {
       entry.entities = null;
       entry.version = ++_versionClock;
@@ -398,7 +426,9 @@ class World {
   /// [component] is now [entity]'s.
   void _attached(Entity entity, Component component) {
     if (component is TagComponent) _tagIndex.attach(entity, component);
+    if (component is SaveIdComponent) saveIds._added(entity, component);
     if (component is TransformComponent) component.bindWorld(this);
+    if (component is Static3DComponent) component.bindEntity(this, entity);
     if (component is ParentComponent) {
       component.bindRelink(
         (from, to) => _relinkChild(entity, from, to),
@@ -413,7 +443,11 @@ class World {
   /// [replacedBy]), or its entity destroyed.
   void _detached(Entity entity, Component component, {Component? replacedBy}) {
     if (component is TagComponent) _tagIndex.detach(entity, component);
+    if (component is SaveIdComponent && entity._world == null) {
+      saveIds._gone(entity, component);
+    }
     if (component is TransformComponent) component.bindWorld(null);
+    if (component is Static3DComponent) component.bindEntity(null, null);
     if (component is ParentComponent) {
       component.bindRelink(null);
       // A new link to the same parent keeps the child's place in its list.
@@ -806,6 +840,8 @@ class World {
   _Failures _clearEntities() {
     final failures = _Failures();
     _clearCount++;
+    // the next scene loaded says what it is
+    sceneMode = null;
     _structureVersion++;
     commands._dropPending();
     final gone = _entities.toList(growable: false);
@@ -833,6 +869,7 @@ class World {
     _queryCache.clear();
     _queryEntries.clear();
     _tagIndex.clear();
+    staticTouches.clear();
 
     for (var i = 0; i < gone.length; i++) {
       for (final component in parts[i]) {
@@ -842,10 +879,12 @@ class World {
         // No longer this world's to keep in step.
         if (component is ParentComponent) component.bindRelink(null);
         if (component is TransformComponent) component.bindWorld(null);
+        if (component is Static3DComponent) component.bindEntity(null, null);
         final id = gone[i].id;
         failures.run(() => component.onDetach(id));
       }
     }
+    saveIds._clear();
     return failures;
   }
 
@@ -903,7 +942,11 @@ class World {
           !identical(system._addedTo, this)) {
         continue;
       }
-      (system as PerFrame).frame(deltaTime, alpha);
+      final perFrame = system as PerFrame;
+      context.profiler.span(
+        system.profileName,
+        () => perFrame.frame(deltaTime, alpha),
+      );
       ran = true;
       if (commands.isNotEmpty) commands.flush();
     }
@@ -998,6 +1041,7 @@ class World {
       flushCount++;
     }
 
+    final spans = context.profiler;
     var hierarchyDone = !transformHierarchy.enabled;
     for (final system in _running) {
       if (!hierarchyDone && system.priority < SystemPriorities.hierarchy) {
@@ -1007,7 +1051,8 @@ class World {
       // Removed by a system that ran before it.
       if (!identical(system._addedTo, this)) continue;
       if (system.isActive) {
-        if (profile) {
+        if (profile || spans.isRecording) {
+          spans.begin(system.profileName, isSystem: true);
           _systemStopwatch
             ..reset()
             ..start();
@@ -1015,6 +1060,7 @@ class World {
             system.update(deltaTime);
           } finally {
             _systemStopwatch.stop();
+            spans.end();
             _lastSystemTimesMs[system.profileName] =
                 _systemStopwatch.elapsedMicroseconds / 1000.0;
           }
@@ -1042,15 +1088,17 @@ class World {
   }
 
   void _runHierarchy(bool profile) {
-    if (!profile) {
+    if (!profile && !context.profiler.isRecording) {
       transformHierarchy.propagate();
       return;
     }
+    context.profiler.begin('TransformHierarchy', isSystem: true);
     _systemStopwatch
       ..reset()
       ..start();
     transformHierarchy.propagate();
     _systemStopwatch.stop();
+    context.profiler.end();
     _lastSystemTimesMs['TransformHierarchy'] =
         _systemStopwatch.elapsedMicroseconds / 1000.0;
   }

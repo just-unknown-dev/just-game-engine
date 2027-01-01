@@ -16,7 +16,7 @@ just doctor
 
 Or download `just` and `ju` for Windows, macOS or Linux from the [releases](https://github.com/just-unknown-dev/just-core-cli/releases). The install scripts in the repository's `tool/` folder (`install.sh` and `install.ps1`) do it for you, and never put this `just` in front of another one. Then `just doctor` checks Flutter, the tools' versions and the rest.
 
-- **Projects pin their Flutter.** A game's `just.json` names the exact Flutter it is built with (`"flutter": "3.47.9"`), the one its engine release is made for, and its pubspec gets the matching range (`flutter: ">=3.47.1 <3.48.0"`). Every `just` command that runs Flutter uses that version: `just` finds it among the SDKs it installed (`~/.just/flutter/<version>`), `FLUTTER_ROOT`, the SDK that last fetched the project's packages, `flutter` on the `PATH` and fvm's SDKs, or installs it from Flutter's own downloads once you say so (`just sdk install`). `just upgrade` moves the pin with the game plugin. Why the pin: see "Flutter versions" in [Installation](/docs/installation).
+- **Projects pin their Flutter.** A game's `just.json` names the exact Flutter it is built with (`"flutter": "3.50.4"`), the one its engine release is made for, and its pubspec gets the matching range (`flutter: ">=3.47.1 <3.51.0"`). Every `just` command that runs Flutter uses that version: `just` finds it among the SDKs it installed (`~/.just/flutter/<version>`), `FLUTTER_ROOT`, the SDK that last fetched the project's packages, `flutter` on the `PATH` and fvm's SDKs, or installs it from Flutter's own downloads once you say so (`just sdk install`). `just upgrade` moves the pin with the game plugin. Why the pin: see "Flutter versions" in [Installation](/docs/installation).
 - **Run Flutter and Dart through `just`.** `just flutter ...` and `just dart ...` use the project's Flutter. Plain `flutter` may be another version, and `just doctor` says when it is.
 - **Flutter**, for a project that pins none, is found through `FLUTTER_ROOT` first, then the SDK that last fetched the project's packages, then `flutter` on the `PATH`.
 - **Projects pin their own `just`.** A project lists `just_core_cli` in its dev dependencies, and a global `just` run inside it hands over to that version (all but `upgrade`, which moves the pin itself), so a team runs the same tool whatever each person installed.
@@ -52,12 +52,13 @@ The folder name becomes the Dart package name, so it must be a valid one. `creat
 |---|---|
 | `just game run` | Runs the game, or with `--editor` the game with the editor over it. |
 | `just game build <platform>` | A release build, then a check that it holds no editor. |
+| `just game cook` | Packs the models, textures and sounds for a platform: less memory, and quicker to load. |
 | `just game scene ...` | Makes, lists, renames, deletes, orders, migrates and validates the scenes in `assets/scenes/`. |
 | `just game check` | No editor code reachable from the game, and saved files in formats this engine reads. |
 | `just game doctor` | Checks the game's setup. |
 | `just game upgrade` | Moves the engine's packages in `pubspec.yaml` to the versions this plugin carries. |
 | `just game migrate` | Rewrites old scenes, timelines and animator graphs in the current formats. |
-| `just game mcp` | Serves the engine's docs and API, at the game's versions, to an AI assistant. |
+| `just game mcp` | Serves the engine's docs and API, at the game's versions, to an AI assistant, and the level open in the editor when you let it. |
 
 `just help game build` shows any command's own help. Some examples:
 
@@ -66,6 +67,7 @@ just game run --editor                        # the editor, on this desktop
 just game run --release                       # the game in release
 just game build windows                       # build, then check it holds no editor
 just game build web -- --wasm                 # anything after -- goes to flutter build
+just game build apk --cook                    # with models and textures packed for phones
 just game scene new cave --after level_01     # a level, as the editor's New scene writes it
 just game scene order level_01 cave           # the play order; the first is where the game starts
 just game check release-build --platform web  # check an existing release build
@@ -83,6 +85,19 @@ just game migrate --check                     # whether old files could be migra
 - `just game build <platform>` first checks that no editor code is reachable from `lib/main.dart`, then runs `flutter build <platform> --release`, then reads the build's files for editor code and, in a 2D game, 3D physics.
 - The build check reads `windows`, `macos`, `linux` and `web` builds (the JavaScript, and the WebAssembly from a `--wasm` build). Other platforms, such as `apk` or `ios`, are checked through their source only.
 - `--editor-entry` builds `lib/main_editor.dart` instead: its release build must be the game, with no editor in it.
+
+### cook
+
+`just game build <platform> --cook` ships the game's models and material maps cooked: decoded, with their smaller copies made, and their textures packed the way the platform's GPUs read them. Sounds with import settings are made as small as those say. `just game cook --platform <platform>` does only the cooking, into `.dart_tool/just_cook/`, and says what it comes to.
+
+- Phones and tablets get ETC2, Macs BC7. In a city of 84 models, 66 MB of textures became 9 MB. On Windows and the web textures stay plain, and only loading gains.
+- The project's files are not changed. While the build runs the cooked copies stand in for them; then all is as it was, also when the build fails.
+- Only files in folders `pubspec.yaml` lists are cooked, not those listed one by one.
+- Import settings win over the platform. In the editor, a model's and a picture's have Compression: `none` for a texture whose packing shows. A picture's also have its largest side.
+- A `.wav`'s import settings make it mono, give it fewer samples a second or cut its silence. Mono halves it, and 22,050 samples a second halve it again. Other sounds, and a `.wav` without settings, ship as they are.
+- Settings are kept beside their file as `<file>.import.json`: commit them.
+- Levels of detail are built when the game has `just_lod_kit` and compiles `just_meshopt` (`hooks: user_defines:` in `pubspec.yaml`).
+- It runs as a Flutter test, so the game needs `flutter_test` and `just_game_engine_editor` among its packages, as a game from `just create` has.
 
 ### scene
 
@@ -115,10 +130,12 @@ Commands that write refuse while the editor has the project open, because it wou
 }
 ```
 
-Its tools only read:
+These tools only read:
 
 - `search_docs`, `read_doc` and `get_api` serve these guides, the packages' notes and their public API, at the versions the game resolved: the signature and import of a class or member, and what replaces a deprecated one.
 - `project_info`, `list_scenes`, `validate_scenes` and `check_game` report the game's packages, its scenes and its setup, as `scene list`, `scene validate`, `doctor` and `check` do.
+
+The `editor_…` tools work on the level that is open in the running editor: they look at it, add and change entities, undo, play and save. They do nothing until you switch on **Let AI assistants change this level** in the editor's settings, under AI assistants. See [Work with an AI assistant](/docs/editor#work-with-an-ai-assistant).
 
 ## Project commands
 

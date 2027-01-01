@@ -318,6 +318,19 @@ final class Physics3DJoints {
     return out;
   }
 
+  /// The world moved back by [by]: a joint held to the world keeps its
+  /// anchor in world space (the physics engine's too), so its anchor moves
+  /// and it is made again there on the next step. Joints between two
+  /// bodies hold them in the bodies' own space: they move with them.
+  void shiftOrigin(Vector3 by) {
+    for (final link in _joints.values) {
+      final held = link.heldB;
+      if (link.other != null || held == null) continue;
+      held.sub(by);
+      _removeJoint(link);
+    }
+  }
+
   void _removeJoint(_JointLink link) {
     if (link.joint == 0) return;
     // Gone already when one of its bodies was destroyed: a no-op then.

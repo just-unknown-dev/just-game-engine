@@ -6,39 +6,41 @@ A game engine for Flutter: 2D, with 3D graphics and physics to opt into. A game 
 
 | 2D | 3D |
 |---|---|
-| ![A 2D bamboo forest level: tile map, parallax backdrops, a ninja sprite and a patrolling oni](assets/screenshots/jge_2d_platformer_day.png) | ![A 3D third-person hero in a training arena: PBR materials, shadows, point lights, sky and fog](assets/screenshots/jge_3d_third_person.png) |
-| ![A 2D moonlit castle with 2D lights, materials and particles](assets/screenshots/jge_2d_platformer_night.png) | ![The 3D training arena from above](assets/screenshots/jge_3d_arena.png) |
+| ![A pixel-art cove at sunset: tile map, parallax backdrops, crabs and coins](assets/screenshots/jge_2d_platformer.webp) | ![A city street in the evening, with traffic, people, trees and lit shops](assets/screenshots/jge_city_evening.webp) |
+| ![Top-down racing on Box2D, with a lap counter and a map of the track](assets/screenshots/jge_2d_racing.webp) | ![A grand prix circuit, its cars on Jolt's wheeled vehicles](assets/screenshots/jge_3d_racing.webp) |
 
-![3D shapes with PBR materials: gold, chrome, glass, emissive, copper, jade, ruby and a faceted gem](assets/screenshots/jge_3d_materials.png)
+| Weather | Time of day |
+|---|---|
+| ![The city in the rain at dusk: wet cobbles, lit windows, street lamps](assets/screenshots/jge_city_rain.webp) | ![The city at night: stars, street lamps, shop windows](assets/screenshots/jge_city_night.webp) |
 
-The levels in these pictures are scenes the editor saves, loaded and run by the engine. They are in the templates: `showcase_2d`, `showcase_2d_night` (platformer), `showcase_3d` and, for the material garden, `showcase_3d_old` (third person). The night level's particles are added in code, since particle emitters are not saved in scenes.
+Pictures from version 2.3.0, on Windows. Their levels are scenes made in the editor and by its tools, loaded and run by the engine. The city is a test level of 2 × 2 km with 10,000 entities; its streets and building outlines are © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
 
 ## Install
 
 ```yaml
 dependencies:
-  just_game_engine: ^2.0.0
+  just_game_engine: ^2.3.0
 ```
 
-Needs Flutter 3.47 (3.47.1 or newer): see [Flutter versions](#flutter-versions). To build for Linux, also install what the audio plugin links: OpenAL Soft and libsndfile (`sudo apt install libopenal-dev libsndfile1-dev` on Debian and Ubuntu; players need `libopenal1` and `libsndfile1`).
+Needs Flutter 3.47 to 3.50 (3.47.1 or newer): see [Flutter versions](#flutter-versions). To build for Linux, also install what the audio plugin links: OpenAL Soft and libsndfile (`sudo apt install libopenal-dev libsndfile1-dev` on Debian and Ubuntu; players need `libopenal1` and `libsndfile1`).
 
 ### Flutter versions
 
-The 3-D renderer draws with Flutter GPU, a Flutter preview whose API changes between Flutter minor releases. So each release is made for one Flutter minor series: just_game_engine 2.0.x and just_graphics_engine 0.1.x are made for Flutter 3.47 (3.47.1 or newer; tested on 3.47.9). just_graphics_engine keeps Flutter GPU behind its own API (`GpuDevice`), so a change in Flutter GPU stays inside it, and a Flutter that changes Flutter GPU gets a release made for it.
+The 3-D renderer draws with Flutter GPU, a Flutter preview whose API changes between Flutter minor releases. So each release is made for the Flutter versions it is tested on: just_game_engine 2.3.x and just_graphics_engine 0.3.x are made for Flutter 3.47 to 3.50 (3.47.1 or newer; tested on 3.47.9 and 3.50.4). just_graphics_engine keeps Flutter GPU behind its own API (`GpuDevice`), so a change in Flutter GPU stays inside it, and a Flutter that changes Flutter GPU gets a release made for it.
 
 Pin Flutter in your app's pubspec:
 
 ```yaml
 environment:
   sdk: ^3.11.0
-  flutter: ">=3.47.1 <3.48.0"
+  flutter: ">=3.47.1 <3.51.0"
 ```
 
-Pub enforces this range in your app's own pubspec (when its `sdk` lower bound is 3.9 or newer, as here), but ignores a Flutter upper bound in a package's pubspec, so the engine cannot keep a newer Flutter out by itself. Games made with the `just` CLI get the range and the exact Flutter without asking: `just.json` pins `"flutter": "3.47.9"`, `just sdk install` installs it (in `~/.just/flutter/<version>`), and `just flutter …` and `just dart …` run it.
+Pub enforces this range in your app's own pubspec (when its `sdk` lower bound is 3.9 or newer, as here), but ignores a Flutter upper bound in a package's pubspec, so the engine cannot keep a newer Flutter out by itself. Games made with the `just` CLI get the range and the exact Flutter without asking: `just.json` pins `"flutter": "3.50.4"`, `just sdk install` installs it (in `~/.just/flutter/<version>`), and `just flutter …` and `just dart …` run it.
 
 ### Platforms
 
-Verified on Windows, Android (Vulkan) and the web. Linux, iOS and macOS are untested: they are expected to build, but have never been run. [Platforms](doc/guides/platforms.md) says what each one can do.
+Verified on Windows, Android (Vulkan) and the web. iOS and macOS build (a small 2-D and 3-D game is built for both on GitHub's Macs at every push), but have not been run yet. Linux is untested: it is expected to build, but has never been run. [Platforms](doc/guides/platforms.md) says what each one can do.
 
 ## Quick start
 
@@ -102,6 +104,37 @@ Future<void> loadFirstLevel(Engine engine) async {
 - `SceneLoader.loadString` and `SceneLoader.load` take JSON text or a decoded map.
 - Going to the next level: `engine.world.destroyAllEntities()`, load it, then `engine.releaseUnused()`, which lets go of the maps, tilesets, materials and 3-D models only the old level used.
 
+## Streaming a big level
+
+A level too big to load whole is built for streaming in the editor (Build Streaming, just_streaming_kit): an always-loaded part, `assets/streaming/<name>.world.json`, and cells. Load the part; `WorldStreamingSystem` (a default system) loads the cells around the player as the game runs, a few milliseconds a frame:
+
+```dart
+await SceneLoader.loadAsset(engine.world, StreamingBuild.worldPathFor('level_01'));
+engine.start();
+// behind a loading screen
+await WorldStreamingSystem.of(engine.world)!.store.loadAround(playerStart, fast: true);
+```
+
+- Cells load around `StreamingSourceComponent`s — the player, a vehicle — or the camera when there are none; small things within 160 m, big ones within 640 m (`WorldStreamingComponent.layers`). With HLOD built, the cells not loaded are drawn by their proxies.
+- `StreamingComponent.persist` keeps what the game did to an entity while its cell is unloaded; `store.toJson()` keeps it in a saved game.
+- `StreamingVolumeComponent` loads a scene of its own (an inside, a cave) while the player is in its box.
+- `Graphics3DModels.budgetBytes` lets go of models nothing draws past a budget; `Renderer3D.textureStreaming` reads textures' big mip levels only when they are seen up close. `StreamingKit.tune(engine)` sets both for the platform.
+
+## Far from the origin
+
+Positions are 64-bit in Dart, but the GPU, physics and the navmesh work in 32-bit floats, which lose precision kilometres from (0, 0, 0). The engine keeps a world near its origin: once the player (a `StreamingSourceComponent`, or the camera) is 2 km out, everything moves back by the player's position, snapped to 256 m (`FloatingOriginSystem`, a default system).
+
+```dart
+final origin = engine.world.floatingOrigin;
+final truePosition = origin.toTrue(transform.position); // for a save, a server
+engine.world.events.on<OriginShiftedEvent>((e) => myWaypoint.sub(e.by));
+origin.threshold = 5000; // or origin.automatic = false and origin.shift(by) yourself
+```
+
+Transforms, physics bodies, particles, decals, cameras, streaming and the kits' state follow a shift on their own. A world position your game keeps elsewhere — a field of a component of your own, a list in a system — moves by `-e.by` on `OriginShiftedEvent` (or is kept as an entity, whose transform moves); a true position (a save, a network message) is `toTrue`'s.
+
+Scene files hold true coordinates: `SceneLoader` brings what it loads into the shifted world (`trueCoordinates: false` for positions the world already has). A 2-D world never shifts on its own (no 3-D graphics started, or a scene whose file says `"mode": "2d"`: `World.sceneMode`), the editor never shifts, and a texture laid by world position (terrain layers, world-space UVs) looks the same across a shift when it repeats every 256 m or a divisor of that (`snap`).
+
 ## Default systems
 
 `EngineConfig.defaultSystems` is empty unless you set it, so a world starts with no systems. Each `DefaultSystem` adds:
@@ -159,6 +192,7 @@ Add these yourself when you use them: `ParticleSystem`, `EffectSystem`, `PostPro
 - A shot is an entity with a `VirtualCameraComponent`. The camera brain shows the enabled one with the highest priority and blends between shots.
 - Components on the same entity shape the shot: framing with dead and soft zones (`CameraFramingComponent`), confining to bounds, noise, impulses, target groups, trigger areas, a dolly path, and state-driven, blend-list and mixer cameras.
 - With no virtual camera in the world, `engine.camera.mainCamera` is yours to move.
+- Pixel art kept crisp: `pixelArtUnit` on the camera or a shot holds the drawn zoom to whole screen pixels per art pixel and the view on whole pixels.
 
 ```dart
 import 'package:flutter/painting.dart' show Offset;
@@ -212,14 +246,14 @@ Future<Engine> start3D() async {
 }
 ```
 
-- `EngineConfig(services: [Graphics3D()])`, from `package:just_game_engine/just_game_engine_3d.dart`, draws 3-D scenes with [just_graphics_engine](https://pub.dev/packages/just_graphics_engine) on Flutter GPU: `ModelComponent` (a `.glb` or `.gltf` model; its `bounds` fill in once it loads), `Light3DComponent` (directional, point or spot, shining along the entity's +Z; a scene with no lights gets a default sun), `EnvironmentComponent` (a gradient sky or an `.hdr` skybox, ambient light, reflections, fog, exposure), `AnimationPlayerComponent` (glTF clips with crossfades and blends; animator graphs and timelines play on a model's skeleton) and `SocketComponent` (pins a child entity to a joint).
+- `EngineConfig(services: [Graphics3D()])`, from `package:just_game_engine/just_game_engine_3d.dart`, draws 3-D scenes with [just_graphics_engine](https://pub.dev/packages/just_graphics_engine) on Flutter GPU: `ModelComponent` (a `.glb` or `.gltf` model; its `bounds` fill in once it loads), `Light3DComponent` (directional, point or spot, shining along the entity's +Z; a scene with no lights gets a default sun), `EnvironmentComponent` (a gradient sky or an `.hdr` skybox, ambient light, reflections, fog, exposure), `AnimationPlayerComponent` (glTF clips with crossfades and blends; animator graphs and timelines play on a model's skeleton) and `Socket3DComponent` (pins a child entity to a joint).
 - Eleven shapes made from their own sizes, no model file: `Cube3DComponent`, `Sphere3DComponent`, `Plane3DComponent`, `Cylinder3DComponent`, `Capsule3DComponent`, `Cone3DComponent`, `Torus3DComponent`, `Ramp3DComponent`, `Stairs3DComponent`, `Arch3DComponent` and `Polygon3DComponent` (base `Primitive3DComponent`), each with a material (colour, metallic, roughness, glow, opacity, unlit, a texture tiled per face or per metre). Equal shapes share a mesh and a material, so a hundred equal crates are one draw, and `Collider3DComponent(shape: Collider3DShape.matchShape)` gives one the same shape in 3-D physics.
 - **Material files** (`*.material.json`): one material shared by every shape drawn with it (`Primitive3DComponent.material`) and laid over a model's own by name (`ModelComponent.materials`); texture coordinates natural, in metres or from the world; a layered material blends four layers by the vertex colour (a terrain's).
 - **Render providers**: a package draws a component of its own — a terrain, a road along a spline, a field of grass — as meshes and instance batches with `engine.context.renderProviders.register(...)`; `just_world_builder_kit` is built on them.
 - Bodies and characters moved by physics are drawn between their last two poses, so they move smoothly at any frame rate.
 - Flutter GPU must be switched on in each platform's runner: see just_graphics_engine's README (Getting started).
 - `engine.graphics3D` is the one given: its `renderer` (`renderer.stats` tells what the last frame did), `models` and `sceneRenderer` (`dynamicResolution`). `Graphics3D(renderScale: 0.75)` renders fewer pixels.
-- A game without a `Graphics3D` is 2-D only: it makes no GPU device and loads no shaders, and a scene holding 3-D components fails to load, saying how to turn 3-D on. Where Flutter GPU can't draw (the web, Android without Vulkan) the game runs anyway: scenes and models load, the 3-D view shows a short note, `unsupportedReason` says why and `Graphics3D(onUnsupported: ...)` hears it.
+- A game without a `Graphics3D` is 2-D only: it makes no GPU device and loads no shaders, and a scene holding 3-D components fails to load, saying how to turn 3-D on. The web draws with WebGL 2, every other platform with Flutter GPU. Where neither can draw (a browser without WebGL 2, an Android device with neither Vulkan nor OpenGL ES 3) the game runs anyway: scenes and models load, the 3-D view shows a short note, `unsupportedReason` says why and `Graphics3D(onUnsupported: ...)` hears it.
 
 ### 3-D physics
 
@@ -233,19 +267,20 @@ Future<Engine> start3D() async {
         build: true
   ```
 
-- A game without a `Physics3D` is 2-D only: its release build holds no 3-D code and no Jolt. The 3-D world is made with the first 3-D body. Where 3-D cannot run (the web, Jolt not built), `initialize()` fails with an `EngineInitException` whose `cause` is a `Physics3DUnsupportedError`; `Physics3D.isSupported` asks first, so a game for the web and native platforms passes `EngineConfig(services: [if (Physics3D.isSupported) Physics3D()])`.
+- A game without a `Physics3D` is 2-D only: its release build holds no 3-D code and no Jolt. The 3-D world is made with the first 3-D body. It runs on the web too, where the browser downloads Jolt (406 KB gzipped) while the engine initializes. Where 3-D physics cannot run (Jolt not built into a native app, 32-bit Android), `initialize()` fails with an `EngineInitException` whose `cause` is a `Physics3DUnsupportedError`; `Physics3D.isSupported` asks first, so a game that should start all the same passes `EngineConfig(services: [if (Physics3D.isSupported) Physics3D()])`.
 
 ### Particles, effects and post-processing
 
-- `ParticleEmitter` with forces, sub-emitters and renderers; `ParticleEffects` has presets (explosion, fire, smoke, rain, snow, …). Put one on an entity with `ParticleEmitterComponent` and add `ParticleSystem`.
+- `ParticleEmitter` with forces, sub-emitters and renderers; `ParticleEffects` has presets (explosion, fire, smoke, rain, snow, …). Put one on an entity with `ParticleEmitterComponent` and add `ParticleSystem`. `Particles2DComponent` makes one from settings a scene saves and the editor places.
 - Deterministic, tick-based effects (`MoveEffect`, `ScaleEffect`, `FadeEffect`, `ShakeEffect`, `SequenceEffect`, …) that serialize for networking and rollback; run by `EffectSystem`.
-- Fragment-shader passes over the frame (`PostProcessPass`) and per entity (`ShaderComponent`). They need Impeller; on the web and on Skia they are skipped and the content draws unshaded.
+- Fragment-shader passes over the frame (`PostProcessPass`) and per entity (`ShaderComponent`). They need Impeller; on the web and on Skia they are skipped and the content draws unshaded (a screen material draws everywhere).
 - Parallax backgrounds: `ParallaxComponent`, drawn by `ParallaxRenderSystem`.
 
 ### 2-D materials and lights
 
 - `Material2DComponent` draws a sprite or shape through a 2-D material file (`*.material2d.json`): an outline, a flash, a dissolve, a wave — the effects the file switches on. Sprites that share a material are drawn together, and a level-map layer can name a material for its tiles.
-- `ScreenMaterialComponent` draws the whole view through a `screen` material: a vignette, a colour grade, scanlines, a CRT bulge, big pixels.
+- `ScreenMaterialComponent` draws the whole view through a `screen` material: bloom, chromatic aberration, a vignette, a colour grade, scanlines, film grain, a CRT bulge, big pixels. Unlike a post-process pass it is drawn on the web too.
+- `Text2DComponent` puts text in the world, saved with the scene: a size in world units, colour, weight, font, alignment, a wrap width and an outline.
 - 2-D lighting: `Lighting2DComponent` turns it on for a scene (with its ambient light), `Light2DComponent` adds point and spot lights that shade sprites, shapes and tiles by their materials' normal maps, and `ShadowCaster2DComponent` makes a sprite or shape cast shadows. A scene without lighting pays nothing for it.
 - Their shaders ship with the package and are compiled into every game.
 
@@ -320,7 +355,7 @@ The engine's foundations do not assume 2-D: transforms have three axes and Euler
 
 ### Web and WebAssembly
 
-The library has no `dart:io` outside one conditional import, so a game builds for the web with JavaScript or WebAssembly. On the web, physics is pure Dart, audio waits for the first input, shaders are skipped (above), gamepads work in JavaScript and WebAssembly builds once a button is pressed (browsers hide pads until then), and 3-D scenes load but are not drawn (Flutter GPU is not on the web; the 3-D view says so).
+The library has no `dart:io` outside one conditional import, so a game builds for the web with JavaScript or WebAssembly. On the web, 2-D physics is pure Dart, audio waits for the first input, shaders are skipped (above), gamepads work in JavaScript and WebAssembly builds once a button is pressed (browsers hide pads until then), and 3-D works as it does natively: scenes are drawn with WebGL 2, and physics is Jolt as WebAssembly, on one thread. Verified in Chrome on Windows.
 
 ## Upgrading from 1.x
 
@@ -336,7 +371,7 @@ The biggest changes; [MIGRATION.md](MIGRATION.md) covers every one.
 
 ## Related packages
 
-- `just_game_services` (not yet published): achievements, sign-in, leaderboards, currency, inventory and ads as opt-in `EngineService`s.
+- `just_game_services`: achievements, sign-in, leaderboards, currency, inventory and ads as opt-in `EngineService`s.
 - `just_ui_editor` (an Asset Store plugin, not on pub.dev): in-game screens saved as `.ui.json`, drawn as Flutter widgets, and their editor.
 - `just_platformer_kit` (an Asset Store kit, not on pub.dev): platformer components and systems.
 - [just_game_engine_editor](https://pub.dev/packages/just_game_engine_editor) (pub.dev, a dev dependency): the level editor.

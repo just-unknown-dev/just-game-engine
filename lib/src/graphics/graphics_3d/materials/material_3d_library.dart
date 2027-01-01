@@ -11,6 +11,7 @@ import 'package:just_graphics_engine/gpu.dart';
 import 'package:just_graphics_engine/renderer.dart';
 import 'package:meta/meta.dart' show internal;
 
+import '../../../memory/memory.dart';
 import 'linear_color.dart';
 
 /// The material files (`*.material.json`) the scene's shapes and models
@@ -34,13 +35,20 @@ import 'linear_color.dart';
 final class Material3DLibrary {
   /// A library reading files through [read] and making GPU things with
   /// [uploader].
-  Material3DLibrary(this.uploader, this.read);
+  Material3DLibrary(
+    this.uploader,
+    this.read, {
+    Future<Uint8List> Function(String path)? readMap,
+  }) : readMap = readMap ?? read;
 
   /// Makes the GPU materials and uploads the maps.
   final ModelUploader uploader;
 
   /// Reads a project file's bytes (the editor's own reader while editing).
   final Future<Uint8List> Function(String path) read;
+
+  /// Reads a map's bytes: the picture's, or its cooked copy's.
+  final Future<Uint8List> Function(String path) readMap;
 
   /// The files as read, by path.
   final Map<String, _Source> _sources = {};
@@ -92,6 +100,34 @@ final class Material3DLibrary {
   /// a variant's own keys only. Null until read.
   Material3DFile? sourceOf(String path) =>
       _previews[path] ?? _source(path).file;
+
+  /// Reads [path] and all it is drawn with — its parents, its layers, its
+  /// maps — so it is whole the first time something draws with it. What
+  /// cannot be read is passed over ([errorOf]).
+  Future<void> load(String path) async {
+    final seen = <String>{};
+    Future<void> file(String path) async {
+      if (path.isEmpty || !seen.add(path)) return;
+      await _source(path).reading;
+      final read = _previews[path] ?? _sources[path]?.file;
+      if (read == null) return;
+      await Future.wait([
+        if (read.isVariant) file(read.parent),
+        for (final layer in read.layers.take(Material3DFile.maxLayers))
+          file(layer),
+      ]);
+    }
+
+    await file(path);
+    final made = path.isEmpty ? null : _madeOf(path);
+    if (made == null) return;
+    // Making it asks for its maps.
+    made.gpu ??= _make(made, made.file);
+    await Future.wait([
+      for (final MapEntry(:key, :value) in _textures.entries)
+        if (made.textures.contains(key.$1)) value.reading,
+    ]);
+  }
 
   /// Why [path] could not be read; null when it was, or still is being.
   Object? errorOf(String path) => _sources[path]?.error;
@@ -200,7 +236,7 @@ final class Material3DLibrary {
     bool current() =>
         identical(_sources[path], source) && ticket == source.ticket;
     unawaited(
-      read(path).then(
+      source.reading = read(path).then(
         (bytes) {
           if (!current()) return;
           try {
@@ -346,7 +382,7 @@ final class Material3DLibrary {
     final (path, srgb) = key;
     final entry = _textures[key] = _Texture()..texture = showing;
     unawaited(
-      read(path)
+      entry.reading = readMap(path)
           .then((bytes) => uploader.uploadImage(bytes, srgb: srgb))
           .then(
             (texture) {
@@ -392,7 +428,10 @@ final class Material3DLibrary {
       required bool srgb,
     }) async {
       if (path.isEmpty) return null;
-      final texture = await uploader.uploadImage(await read(path), srgb: srgb);
+      final texture = await uploader.uploadImage(
+        await readMap(path),
+        srgb: srgb,
+      );
       return texture == null ? null : (texture, GpuSampler.linearRepeat);
     }
 
@@ -491,6 +530,13 @@ final class Material3DLibrary {
     return before - _sources.length;
   }
 
+  /// What each map holds on the GPU.
+  List<MemoryUse> get memoryUse => [
+    for (final MapEntry(:key, :value) in _textures.entries)
+      if (value.texture case final texture?)
+        MemoryUse(key.$1, texture.desc.bytes),
+  ];
+
   /// Lets go of everything, unsaved previews too.
   void clear() {
     _sources.clear();
@@ -542,6 +588,7 @@ final class Material3DLibrary {
       },
       alphaCutoff: file.alphaCutoff,
       doubleSided: file.doubleSided,
+      glowsAtNight: file.glowsAtNight,
       unlit: file.unlit,
       uvMode: file.uv == Material3DUv.world ? UvMode.world : UvMode.natural,
       layered: file.kind == Material3DKind.layered,
@@ -553,6 +600,9 @@ final class Material3DLibrary {
 final class _Source {
   Material3DFile? file;
   Object? error;
+
+  /// Done once the read under way has landed or failed.
+  Future<void> reading = Future.value();
 
   /// Counts reads, so only the newest one lands.
   int ticket = 0;
@@ -580,6 +630,9 @@ final class _Made {
 
 final class _Texture {
   GpuTexture? texture;
+
+  /// Done once it is on the GPU, or could not be.
+  Future<void> reading = Future.value();
 }
 
 final class _Overridden {

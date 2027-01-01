@@ -24,18 +24,24 @@ import '../input/cache_input_override_store.dart';
 import 'game_layers.dart';
 import 'game_terminal.dart';
 import '../rendering/rendering_engine.dart';
+import '../gameplay/gameplay.dart' show CheckpointActivatedEvent;
 import '../graphics/graphics_2d/materials/material_2d_component.dart';
 import '../graphics/graphics_2d/materials/materials_2d_context.dart';
 import '../graphics/graphics_2d/materials/screen_material_component.dart';
 import '../graphics/graphics_2d/materials/screen_material_pass.dart';
 import '../level_map/level_map_runtime.dart';
+import '../memory/memory.dart';
+import '../persistence/persistence.dart';
+import '../profiling/profiling.dart';
 import '../sprites/sprites_context.dart';
 import '../graphics/graphics_2d/lighting_2d_pass.dart';
 import 'engine_config.dart';
+import 'engine_memory_pools.dart';
 import 'engine_plugin.dart';
 import '../services/engine_service.dart';
 import '../services/game_engine.dart';
 import 'game_loop.dart';
+import 'profiler_service.dart';
 import 'system_manager.dart';
 import 'time_manager.dart';
 import '../physics/physics_context.dart';
@@ -260,6 +266,22 @@ class Engine implements GameEngine {
   @override
   AssetManager get assets => context.assets;
 
+  /// What the engine's things — models, textures, sounds — hold in memory,
+  /// and how much of it may stay ([MemoryBudget]); its context's, so it is
+  /// there before [initialize].
+  MemoryBudget get memory => context.memory;
+
+  /// Records what each frame's time goes on — steps, systems, drawing —
+  /// once started; the editor's Profiler reads it.
+  FrameProfiler get profiler => context.profiler;
+
+  /// What a profiler asks of this engine, here or over the VM service.
+  late final ProfilerService profilerService = ProfilerService(this);
+
+  /// Saves and loads the game, in slots; the engine's world once it is
+  /// [initialize]d.
+  SaveGames get saves => context.saves;
+
   // ── Frame bookkeeping ───────────────────────────────────────────────────
 
   /// The input clock: real seconds, advanced by each fixed step (before time
@@ -340,12 +362,13 @@ class Engine implements GameEngine {
     try {
       // 1. core
       final time = _timeManager = TimeManager();
-      final systems = _systemManager = SystemManager();
+      final systems = _systemManager = SystemManager()..profiler = profiler;
       await systems.initialize();
       _gameLoop = GameLoop(
         onUpdate: _update,
         onRender: _frame,
         onFrame: _perFrame,
+        onBegin: _beginFrame,
         timeManager: time,
       );
       _teardown.add(() {
@@ -399,6 +422,7 @@ class Engine implements GameEngine {
       final cameras = _cameraEngine = CameraEngine();
       final rendering = _rendering =
           _config.createRendering?.call() ?? RenderingEngine();
+      rendering.profiler = profiler;
       _teardown.add(() {
         _rendering?.dispose();
         _cameraEngine?.dispose();
@@ -448,6 +472,11 @@ class Engine implements GameEngine {
         return null;
       });
 
+      saves.world = _world!;
+      _world!.events.on<CheckpointActivatedEvent>(
+        (_) => saves.checkpointReached(_world!),
+      );
+
       // 8. subsystems and the frame's update tasks
       stage = 'subsystems';
       _registerSystems();
@@ -470,6 +499,7 @@ class Engine implements GameEngine {
       }
 
       _state = EngineState.initialized;
+      profilerService.offer();
       if (kDebugMode) debugPrint('Engine initialized successfully');
     } catch (error, stack) {
       debugPrint('Failed to initialize engine ($stage): $error');
@@ -487,11 +517,19 @@ class Engine implements GameEngine {
   /// initialises.
   Future<void> _startAudio() async {
     final audio = _audio = _config.createAudio?.call() ?? AudioEngine();
+    final sounds = SoundMemoryPool(audio);
+    final files = AssetMemoryPool(assets);
+    memory
+      ..add(sounds)
+      ..add(files);
     _music = MusicManager(audio);
     _sfx = SoundEffectManager(audio);
     void Function()? stopWaiting;
     _teardown.add(() {
       stopWaiting?.call();
+      memory
+        ..remove(sounds)
+        ..remove(files);
       _audio = null;
       _music = null;
       _sfx = null;
@@ -502,7 +540,10 @@ class Engine implements GameEngine {
     if (_config.deferAudioUntilInput ?? kIsWeb) {
       stopWaiting = _onFirstInput(() => unawaited(_initializeAudio(audio)));
     } else {
-      await _initializeAudio(audio);
+      // Not waited for: opening the audio device can take half a second
+      // (on Windows), and the rest of the engine starts meanwhile. A sound
+      // asked for before it is open plays once it is.
+      unawaited(_initializeAudio(audio));
     }
   }
 
@@ -756,7 +797,16 @@ class Engine implements GameEngine {
       _audio?.update(dt: 0);
     }
     _cameraEngine?.update(realTime);
-    plugins.update(realTime);
+    profiler.span('Plugins', () => plugins.update(realTime));
+    memory.update(realTime);
+  }
+
+  /// A frame begins: the recorder's, with what it draws after it.
+  void _beginFrame() {
+    if (!profiler.isRecording) return;
+    profiler
+      ..beginFrame()
+      ..count('Entities', _world?.entityCount ?? 0);
   }
 
   /// The per-frame phase: after the frame's fixed updates.
@@ -766,7 +816,10 @@ class Engine implements GameEngine {
     // the frame's view (3-D). The world's RenderSystem takes it from the
     // frame cycle below.
     _rendering?.interpolation = alpha;
-    _systemManager!.runFrameCycle(deltaTime, alpha);
+    profiler.span(
+      ProfileFrame.everyFrame,
+      () => _systemManager!.runFrameCycle(deltaTime, alpha),
+    );
   }
 
   void _update(double deltaTime) {
@@ -776,7 +829,10 @@ class Engine implements GameEngine {
     _frameNumber++;
     _lastDeltaTime = deltaTime;
 
-    systems.runUpdateCycle(deltaTime);
+    profiler.span(ProfileFrame.step, () {
+      systems.runUpdateCycle(deltaTime);
+      saves.update(deltaTime);
+    });
     _lastUpdateTotalMs = systems.lastFrameMs;
   }
 

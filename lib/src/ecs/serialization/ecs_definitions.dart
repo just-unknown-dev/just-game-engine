@@ -116,6 +116,49 @@ abstract final class EcsDefinitions {
         ],
       );
 
+  /// Definition of [SaveIdComponent], saved as `SaveIdComponent`.
+  static ComponentDefinition<SaveIdComponent> get saveId =>
+      ComponentDefinition<SaveIdComponent>(
+        type: 'SaveIdComponent',
+        hints: const ComponentHints(
+          name: 'Save ID',
+          group: 'Gameplay',
+          description:
+              'A saved game keeps what this entity is: where, how it is set, '
+              'or that it was destroyed. For what the player changes.',
+          icon: Icons.save_outlined,
+          accentColor: Color(0xFF66BB6A),
+          fields: {
+            'id': FieldHint(
+              label: 'ID',
+              description:
+                  "One of a kind in the level. Empty: the entity's name.",
+            ),
+            'whole': FieldHint(
+              label: 'With children',
+              description:
+                  'What is under it is saved too. For something made while '
+                  'the game runs.',
+            ),
+          },
+        ),
+        create: SaveIdComponent.new,
+        fields: [
+          FieldDefinition(
+            name: 'id',
+            kind: FieldTypes.text,
+            read: (c) => (c as SaveIdComponent).id,
+            write: (c, v) => (c as SaveIdComponent).id = '${v ?? ''}',
+          ),
+          FieldDefinition(
+            name: 'whole',
+            kind: FieldTypes.boolean,
+            read: (c) => (c as SaveIdComponent).whole,
+            write: (c, v) => (c as SaveIdComponent).whole = v == true,
+          ),
+        ],
+      );
+
   /// Definition of [ChildrenComponent], saved as `ChildrenComponent`. Its
   /// `childIds` are saved for reference only and never read back. It
   /// cannot be removed in the inspector: the world keeps it for as long as
@@ -189,5 +232,11 @@ abstract final class EcsDefinitions {
       );
 
   /// Every one of them.
-  static List<ComponentCodec> get all => [transform, tag, children, parent];
+  static List<ComponentCodec> get all => [
+    transform,
+    tag,
+    saveId,
+    children,
+    parent,
+  ];
 }

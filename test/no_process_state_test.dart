@@ -18,6 +18,7 @@ const Map<String, String> _allowed = {
   // registries holding only the engine's own entries.
   'ecs/tag_component.dart:_valid': 'a RegExp',
   'ecs/serialization/tag_library.dart:empty': 'an empty, immutable library',
+  'persistence/save_games.dart:_name': 'a RegExp',
   'physics/physics_layers.dart:defaults': 'the default layers; immutable',
   'animation/animator_bindings.dart:builtIn': 'frozen registry',
   'animation/animator_bindings.dart:_engine':
@@ -38,10 +39,21 @@ const Map<String, String> _allowed = {
   'graphics/graphics_2d/shape_batch.dart:_circle16': 'a constant table',
   'graphics/graphics_2d/shape_batch.dart:_circle24': 'a constant table',
   'camera/camera_stage.dart:_ln100': 'a constant',
+  'graphics/graphics_3d/skeleton/ragdoll_3d_modifier.dart:_unit':
+      'no turn at all, a constant quaternion; only read',
 
   // Slot keys: an identity each feature keeps its per-engine state under
   // (EngineContext.slot); never written.
   'animation/animation_context.dart:_key': 'a slot key',
+  'ecs/root_motion_movers.dart:_rootMotionKey': 'a slot key',
+  'ecs/ground_probe_3d.dart:_key': 'a slot key',
+  'ecs/ragdolls_3d.dart:_key': 'a slot key',
+  'ecs/moving_bodies_3d.dart:_key': 'a slot key',
+  'graphics/graphics_3d/decals/decal_3d_component.dart:_key': 'a slot key',
+  'graphics/graphics_3d/outdoors/outdoors_3d.dart:_key': 'a slot key',
+  'graphics/graphics_3d/particles/particle_effect_3d_component.dart:_key':
+      'a slot key',
+  'skeleton2d/skeletons_2d.dart:_key': 'a slot key',
   'level_map/level_map_context.dart:_key': 'a slot key',
   'graphics/graphics_2d/materials/materials_2d_context.dart:_key': 'a slot key',
   'physics/physics_context.dart:_key': 'a slot key',
@@ -70,6 +82,10 @@ const Map<String, String> _allowed = {
   'ecs/world.dart:_zodRng': "the zobrist keys' seeded source",
   'sprites/atlas/atlas_animation_clip.dart:_timings':
       'an Expando: per-clip timings, weakly held',
+  'graphics/graphics_3d/root_motion.dart:_byModel':
+      "an Expando: each model's root bones, weakly held",
+  'graphics/graphics_3d/skeleton/rig_binding.dart:_cache':
+      "an Expando: each model's rig binding, weakly held",
 
   // The renderer is the process's: whether it can filter with shaders is a
   // fact about the process, and its warning is said once per process.

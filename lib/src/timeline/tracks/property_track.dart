@@ -370,6 +370,24 @@ class PropertyTrackRunner extends TrackRunner {
   /// value the field had before it started scrubbing.
   double? base;
 
+  /// The world's origin, along this track's channel, when [base] was
+  /// taken: a shift since moves the baseline with the world.
+  double _baseOrigin = 0;
+
+  /// The world's floating origin along the channel of a track keying a
+  /// transform's position (0 for anything else): what its keys, in true
+  /// coordinates, are brought into the world's by.
+  double _originAlong(World world) {
+    if (track.component != 'TransformComponent' || track.field != 'position') return 0;
+    final o = world.floatingOrigin.offset;
+    return switch (track.channel) {
+      'x' => o.x,
+      'y' => o.y,
+      'z' => o.z,
+      _ => 0,
+    };
+  }
+
   @override
   void begin(TrackContext context) {
     _entity = null;
@@ -409,9 +427,13 @@ class PropertyTrackRunner extends TrackRunner {
       easings: context.world.context.easings,
     );
     if (value == null) return;
+    final origin = value is num ? _originAlong(context.world) : 0.0;
     if (track.isRelative && value is num) {
+      if (base == null) _baseOrigin = origin;
       final from = base ??= (access.read() as num?)?.toDouble() ?? 0.0;
-      access.write(from + value);
+      access.write(from + (_baseOrigin - origin) + value);
+    } else if (value is num && origin != 0) {
+      access.write(value - origin);
     } else {
       access.write(value);
     }

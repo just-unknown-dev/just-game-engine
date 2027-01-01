@@ -6,16 +6,16 @@ There are two ways in. A new project made with the `just` command-line tool come
 
 ## Requirements
 
-- **Flutter 3.47 (3.47.1 or newer).** 3.47.1 is the first stable release where Flutter GPU can be switched on in Windows and Linux release builds, which the 3D renderer needs, and this engine release is made for the 3.47 series (see "Flutter versions" below). Every app builds the renderer's shaders; a 2D game never loads them.
+- **Flutter 3.47 to 3.50 (3.47.1 or newer).** 3.47.1 is the first stable release where Flutter GPU can be switched on in Windows and Linux release builds, which the 3D renderer needs, and this engine release is made for 3.47 to 3.50 (see "Flutter versions" below). Every app builds the renderer's shaders; a 2D game never loads them.
 - **A desktop for the editor.** The editor runs in a debug build on Windows, macOS or Linux.
 - **Linux builds** also need what the audio plugin links: OpenAL Soft and libsndfile (`sudo apt install libopenal-dev libsndfile1-dev` on Debian and Ubuntu). Players need `libopenal1` and `libsndfile1`.
 
 ## Flutter versions
 
-The 3D renderer draws with Flutter GPU, a Flutter preview whose API changes between Flutter minor releases. So each release is made for one Flutter minor series: `just_game_engine` 2.0.x and `just_graphics_engine` 0.1.x are made for Flutter 3.47 (3.47.1 or newer; tested on 3.47.9). `just_graphics_engine` keeps Flutter GPU behind its own API, so a change in Flutter GPU stays inside it, and a Flutter that changes Flutter GPU gets a release made for it.
+The 3D renderer draws with Flutter GPU, a Flutter preview whose API changes between Flutter minor releases. So each release is made for the Flutter versions it is tested on: `just_game_engine` 2.3.x and `just_graphics_engine` 0.3.x are made for Flutter 3.47 to 3.50 (3.47.1 or newer; tested on 3.47.9 and 3.50.4). `just_graphics_engine` keeps Flutter GPU behind its own API, so a change in Flutter GPU stays inside it, and a Flutter that changes Flutter GPU gets a release made for it.
 
-- **A game made with `just`** gets the right Flutter without asking. Its `just.json` pins the exact version (`"flutter": "3.47.9"`) and its pubspec gets the range below. `just` finds that Flutter on your machine or installs it (`just sdk install`, into `~/.just/flutter/<version>`); run it with `just flutter ...` and `just dart ...`.
-- **Any other app** pins Flutter in its own pubspec, as Path 2 shows: `flutter: ">=3.47.1 <3.48.0"`. Pub enforces this range for the app's own pubspec (when its `sdk` lower bound is 3.9 or newer), but ignores a Flutter upper bound in a package's pubspec, so the engine cannot keep a newer Flutter out by itself.
+- **A game made with `just`** gets the right Flutter without asking. Its `just.json` pins the exact version (`"flutter": "3.50.4"`) and its pubspec gets the range below. `just` finds that Flutter on your machine or installs it (`just sdk install`, into `~/.just/flutter/<version>`); run it with `just flutter ...` and `just dart ...`.
+- **Any other app** pins Flutter in its own pubspec, as Path 2 shows: `flutter: ">=3.47.1 <3.51.0"`. Pub enforces this range for the app's own pubspec (when its `sdk` lower bound is 3.9 or newer), but ignores a Flutter upper bound in a package's pubspec, so the engine cannot keep a newer Flutter out by itself.
 
 ## Path 1: a new game with the CLI
 
@@ -49,7 +49,7 @@ Add the engine to `pubspec.yaml`, list the asset folders your game loads from, a
 ```yaml pubspec.yaml
 environment:
   sdk: ^3.11.0
-  flutter: ">=3.47.1 <3.48.0"
+  flutter: ">=3.47.1 <3.51.0"
 
 dependencies:
   flutter:
@@ -58,7 +58,7 @@ dependencies:
   # flutter_web_plugins; depending on it here keeps web builds compiling.
   flutter_web_plugins:
     sdk: flutter
-  just_game_engine: ^2.0.0
+  just_game_engine: ^2.3.0
 
 flutter:
   assets:
@@ -104,7 +104,7 @@ The `just_graphics_engine` README (Getting started) is the reference for these s
 
 ## Opting into 3D physics
 
-3D physics runs on Jolt Physics, which your app's pubspec must build:
+3D physics runs on Jolt Physics, which your app's pubspec must build for native platforms (the web needs no such line):
 
 ```yaml pubspec.yaml
 hooks:
@@ -113,7 +113,7 @@ hooks:
       build: true
 ```
 
-Then give the engine a `Physics3D`, from `package:just_game_engine/just_game_engine_3d.dart`. A game without one is 2D only, and its release build holds no 3D physics code and no Jolt. Where 3D physics cannot run (the web, or Jolt not built), `initialize()` throws an `EngineInitException` whose `cause` is a `Physics3DUnsupportedError`. Ask `Physics3D.isSupported` first in a game that also targets the web:
+Then give the engine a `Physics3D`, from `package:just_game_engine/just_game_engine_3d.dart`. A game without one is 2D only, and its release build holds no 3D physics code and no Jolt. Where 3D physics cannot run (Jolt not built into a native app, 32-bit Android, a browser without WebAssembly SIMD), `initialize()` throws an `EngineInitException` whose `cause` is a `Physics3DUnsupportedError`. Ask `Physics3D.isSupported` first in a game that should start there all the same:
 
 ```dart lib/main.dart
 import 'package:just_game_engine/just_game_engine.dart';
@@ -125,7 +125,7 @@ Future<Engine> start3D() async {
       defaultSystems: DefaultSystems.all,
       services: [
         Graphics3D(),
-        // Jolt does not run on the web: ask before giving the engine 3D physics.
+        // Leave this out where Jolt cannot run, and the game starts without it.
         if (Physics3D.isSupported) Physics3D(),
       ],
     ),

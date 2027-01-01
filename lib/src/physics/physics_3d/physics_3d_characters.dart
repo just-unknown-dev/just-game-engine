@@ -43,6 +43,17 @@ final class Physics3DCharacters {
   final Vector3 _down = Vector3.zero();
   final Vector3 _stepUp = Vector3.zero();
 
+  /// The world moved back by [by]: each character put at its entity's
+  /// shifted place, and where it was remembered moved too.
+  void shiftOrigin(Vector3 by) {
+    final physics = _physics();
+    for (final link in _characters.values) {
+      if (link.character == 0) continue;
+      link.shiftRemembered(by);
+      physics.setCharacterPosition(link.character, link.transform.position);
+    }
+  }
+
   /// Whether there are no characters.
   bool get isEmpty => _characters.isEmpty;
 
@@ -263,6 +274,13 @@ final class _CharacterLink {
       _push == c.pushStrength &&
       _layer == c.layer &&
       _detectable == c.detectable;
+
+  /// Where it was remembered, moved by −[by].
+  void shiftRemembered(Vector3 by) {
+    _x -= by.x;
+    _y -= by.y;
+    _z -= by.z;
+  }
 
   void rememberPosition(Vector3 p) {
     _x = p.x;

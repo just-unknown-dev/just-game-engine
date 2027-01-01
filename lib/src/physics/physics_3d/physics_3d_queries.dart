@@ -158,6 +158,32 @@ final class Physics3DQueries {
     includeSensors: includeSensors,
   );
 
+  /// Everything a sphere of [radius] swept from [origin] along [direction]
+  /// hits within [maxDistance], nearest first; a body of several shapes may
+  /// be hit once for each.
+  List<Physics3DHit> sphereCastAll(
+    Vector3 origin,
+    double radius,
+    Vector3 direction, {
+    double maxDistance = 1000,
+    int layerMask = 0xFFFF,
+    Entity? ignore,
+    bool includeSensors = false,
+  }) {
+    final world = _world;
+    if (world == null) return const [];
+    final hits = world.shapeCast(
+      Sphere3DShape(radius),
+      origin,
+      Quaternion.identity(),
+      _along(direction, maxDistance),
+      filter: _filter(layerMask, ignore, includeSensors),
+      allHits: true,
+    );
+    return _hits(hits, maxDistance)
+      ..sort((a, b) => a.fraction.compareTo(b.fraction));
+  }
+
   /// The first thing [shape] swept from [position] and [rotation] along
   /// [direction] hits within [maxDistance], or null.
   Physics3DHit? shapeCast(

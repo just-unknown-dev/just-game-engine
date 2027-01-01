@@ -649,6 +649,7 @@ class TilesetData {
     this.tileCount = 0,
     this.tileOffsetX = 0,
     this.tileOffsetY = 0,
+    this.smooth = false,
     this.className = '',
     TileProperties? properties,
     Map<int, TileDef>? tiles,
@@ -737,6 +738,11 @@ class TilesetData {
   /// up); see [tileOffsetX].
   double tileOffsetY;
 
+  /// Whether its tiles are sampled smoothly when drawn bigger or smaller
+  /// than they are: for painted (HD) tiles. Off, they are drawn pixel by
+  /// pixel, which keeps pixel art crisp.
+  bool smooth;
+
   /// A free-form class, as in Tiled.
   String className;
 
@@ -805,6 +811,7 @@ class TilesetData {
     'tileCount': tileCount,
     if (tileOffsetX != 0 || tileOffsetY != 0)
       'tileOffset': [tileOffsetX, tileOffsetY],
+    if (smooth) 'smooth': true,
     if (className.isNotEmpty) 'class': className,
     if (properties.isNotEmpty) 'properties': properties.toJson(),
     if (transformations.any || transformations.preferUntransformed)
@@ -846,6 +853,7 @@ class TilesetData {
       tileOffsetY: offset is List && offset.length > 1
           ? (offset[1] as num).toDouble()
           : 0,
+      smooth: json['smooth'] == true,
       className: json['class'] as String? ?? '',
       properties: TileProperties.fromJson(json['properties']),
       transformations: TileTransformations.fromJson(json['transformations']),

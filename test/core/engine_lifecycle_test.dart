@@ -1,5 +1,7 @@
 // An engine's life: initialize, run, fail and retry, dispose for good.
 
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_game_engine/just_game_engine.dart';
@@ -19,6 +21,48 @@ class _CountingBackend implements AudioBackend {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// An audio backend whose device opens when [open] completes, and which
+/// records the sources it plays.
+class _SlowBackend implements AudioBackend {
+  int starts = 0;
+  final Completer<bool> open = Completer<bool>();
+  final List<String> played = [];
+
+  @override
+  Future<bool> initialize() {
+    starts++;
+    return open.future;
+  }
+
+  @override
+  Stream<String> get voiceEndedStream => const Stream.empty();
+
+  @override
+  Future<String?> loadSource(String path, {bool stream = false}) async =>
+      'src:$path';
+
+  @override
+  Future<String?> playVoice(
+    String sourceId, {
+    double volume = 1.0,
+    bool loop = false,
+    double pan = 0.0,
+    double pitch = 1.0,
+    double speed = 1.0,
+    bool spatial = false,
+    double lowPass = 0,
+  }) async {
+    played.add(sourceId);
+    return 'voice-${played.length}';
+  }
+
+  @override
+  Future<void> dispose() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
 }
 
 final class _Recorder implements ContextExtension {
@@ -253,6 +297,46 @@ void main() {
       addTearDown(engine.dispose);
       await engine.initialize();
       expect(backend.starts, 1);
+    });
+
+    test('initialize does not wait for the audio device', () async {
+      final backend = _SlowBackend();
+      final engine = Engine(
+        config: EngineConfig(
+          createAudio: () => AudioEngine.withBackend(backend),
+        ),
+      );
+      addTearDown(engine.dispose);
+      await engine.initialize();
+      expect(backend.starts, 1);
+      expect(engine.audio.isStarting, isTrue);
+      expect(engine.audio.isInitialized, isFalse);
+
+      backend.open.complete(true);
+      await pumpEventQueue();
+      expect(engine.audio.isStarting, isFalse);
+      expect(engine.audio.isInitialized, isTrue);
+    });
+
+    test('a one-shot asked for while audio starts plays once it has', () async {
+      final backend = _SlowBackend();
+      final engine = Engine(
+        config: EngineConfig(
+          createAudio: () => AudioEngine.withBackend(backend),
+          defaultSystems: const {DefaultSystem.audio},
+        ),
+      );
+      addTearDown(engine.dispose);
+      await engine.initialize();
+      final audio = engine.world.getSystem<AudioSystem>()!;
+      audio.playOneShot('assets/hit.wav');
+      engine.world.update(1 / 60);
+      await pumpEventQueue();
+      expect(backend.played, isEmpty, reason: 'the device is not open yet');
+
+      backend.open.complete(true);
+      await pumpEventQueue();
+      expect(backend.played, ['src:assets/hit.wav']);
     });
 
     test('deferred, it starts at the first pointer press', () async {

@@ -26,3 +26,4 @@ export 'package:just_game_engine_formats/just_game_engine_formats.dart'
         PrefabOverride;
 export 'prefab_library.dart';
 export 'prefabs_context.dart' show ContextPrefabs, PrefabLoader;
+export 'scene_needs.dart';

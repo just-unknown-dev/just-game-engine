@@ -2,7 +2,7 @@
 
 This guide takes a Flutter developer from an empty app to a small game: shapes on screen, a player you steer, physics, sprites, levels loaded from JSON, cameras, timelines, particles, sound and UI. Most steps have one complete Dart file: paste it into your project and call its functions from the `main` of step 2, after `await engine.initialize()`.
 
-It is written for **just_game_engine 2.0.0** and Flutter 3.47 (3.47.1 or newer; [Flutter versions](README.md#flutter-versions) says why). Coming from 1.x? Read [MIGRATION.md](MIGRATION.md) first. For the short version, read [Your first game](doc/guides/quick-start.md).
+It is written for **just_game_engine 2.3** and Flutter 3.47 to 3.50 (3.47.1 or newer; [Flutter versions](README.md#flutter-versions) says why). Coming from 1.x? Read [MIGRATION.md](MIGRATION.md) first. For the short version, read [Your first game](doc/guides/quick-start.md).
 
 1. [Install](#1-install)
 2. [Your first game](#2-your-first-game)
@@ -31,12 +31,12 @@ Add the engine to `pubspec.yaml`, and list the folders your game loads assets fr
 ```yaml
 environment:
   sdk: ^3.11.0
-  flutter: ">=3.47.1 <3.48.0"
+  flutter: ">=3.47.1 <3.51.0"
 
 dependencies:
   flutter:
     sdk: flutter
-  just_game_engine: ^2.0.0
+  just_game_engine: ^2.3.0
 
 flutter:
   assets:
@@ -53,7 +53,7 @@ flutter:
 flutter pub get
 ```
 
-The `flutter` range keeps the game on Flutter 3.47, the series this release is made for; a game made with `just create` has it already.
+The `flutter` range keeps the game on Flutter 3.47 to 3.50, the versions this release is made for; a game made with `just create` has it already.
 
 One import gives you the engine: `package:just_game_engine/just_game_engine.dart`. Optional ready-made widgets (on-screen controls, rebinding lists, dialogue boxes) are in `package:just_game_engine/widgets.dart` — see [step 13](#13-ui-over-the-game).
 
@@ -1055,11 +1055,9 @@ For HUDs and menus designed in an editor, saved as `.ui.json` screens, and text 
 
 Achievements, sign-in, leaderboards, a currency wallet, an inventory and ads are in a separate package, `just_game_services`. Nothing runs unless you list it. Services start as the engine initializes, in the order listed, and stop when it is disposed.
 
-> **Note:** `just_game_services` is not on pub.dev yet, so the dependency below will not resolve until it is published. Watch the [engine repository](https://github.com/just-unknown-dev/just-game-engine) for its release.
-
 ```yaml
 dependencies:
-  just_game_services: ^0.1.0
+  just_game_services: ^0.2.0
 ```
 
 ```dart

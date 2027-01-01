@@ -19,7 +19,7 @@ import '../../ecs/ecs.dart';
 /// Gameplay moves a dynamic body with [addForce], [addImpulse] or
 /// [setVelocity] — all applied before the next step — and a kinematic or
 /// static one by writing its entity's transform (or a `VelocityComponent`).
-class RigidBody2DComponent extends Component {
+class RigidBody2DComponent extends Component implements SavesState {
   /// A dynamic body on layer 0, by default.
   RigidBody2DComponent({
     this.bodyType = Body2DType.dynamic,
@@ -197,6 +197,25 @@ class RigidBody2DComponent extends Component {
 
   /// Changes its spin at once, before the next step.
   void addAngularImpulse(double impulse) => pendingAngularImpulse += impulse;
+
+  /// How it was moving, for a saved game; nothing for a static body.
+  @override
+  Map<String, dynamic>? saveState() => bodyType == Body2DType.static
+      ? null
+      : {
+          if (linearVelocity != Offset.zero)
+            'velocity': [linearVelocity.dx, linearVelocity.dy],
+          if (angularVelocity != 0) 'spin': angularVelocity,
+        };
+
+  @override
+  void restoreState(Map<String, dynamic> state) {
+    setVelocity(switch (state['velocity']) {
+      [final num x, final num y] => Offset(x.toDouble(), y.toDouble()),
+      _ => Offset.zero,
+    });
+    setAngularVelocity((state['spin'] as num? ?? 0).toDouble());
+  }
 
   /// Sets its velocity before the next step.
   void setVelocity(Offset velocity) => pendingVelocity = velocity;

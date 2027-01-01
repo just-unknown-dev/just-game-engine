@@ -7,9 +7,11 @@ library;
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
+import 'frame_pacing.dart';
 import 'render_hook_chain.dart';
 import 'render_stats_sink.dart';
 import '../interfaces/frame_view.dart';
+import '../profiling/profiling.dart';
 import 'scene_renderer.dart';
 import 'shader_filter_support.dart';
 import 'screen_pass.dart';
@@ -30,6 +32,9 @@ class RenderingEngine implements RenderStatsSink {
 
   /// Background color
   Color backgroundColor = const Color(0xFF1a1a2e);
+
+  /// Told how long drawing takes, when it records; the engine's.
+  FrameProfiler? profiler;
 
   /// Whether the engine is initialized
   bool _initialized = false;
@@ -57,6 +62,13 @@ class RenderingEngine implements RenderStatsSink {
   /// frame it drew last: for a view hidden behind something, a full-screen
   /// menu or an editor's window, which drawing every frame would only slow.
   Duration? drawInterval;
+
+  /// Which refreshes of the display a [GameWidget] of the engine runs and
+  /// draws the game on: every one by default; evenly on every few, so that
+  /// motion steps the same each frame, when set or with
+  /// [FramePacing.auto]. Unlike [drawInterval], the game doesn't run in
+  /// the refreshes skipped.
+  final FramePacing pacing = FramePacing();
 
   // ── Scene renderers and the frame's view ─────────────────────────────
 
@@ -283,9 +295,11 @@ class RenderingEngine implements RenderStatsSink {
     if (!_initialized) return;
     _frames++;
     _drawing = true;
+    profiler?.begin(ProfileFrame.draw);
     try {
       _renderFrame(output, size);
     } finally {
+      profiler?.end();
       _drawing = false;
     }
   }
@@ -311,7 +325,9 @@ class RenderingEngine implements RenderStatsSink {
     _reportedBatchedSprites = 0;
 
     // Update camera viewport
-    camera.viewportSize = size;
+    camera
+      ..viewportSize = size
+      ..devicePixelRatio = _pixelRatio;
 
     // ── Post-process: push offscreen layers (outermost first) ─────────────
     // Each active pass wraps the whole frame — background and parallax
@@ -355,7 +371,18 @@ class RenderingEngine implements RenderStatsSink {
     plan?.begin(output, size);
     final recorder = (plan?.needsImage ?? false) ? ui.PictureRecorder() : null;
     final ratio = recorder == null ? 1.0 : _pixelRatio;
-    final canvas = recorder == null ? output : (Canvas(recorder)..scale(ratio));
+    final width = (size.width * ratio).ceil().clamp(1, 16384);
+    final height = (size.height * ratio).ceil().clamp(1, 16384);
+    // Bounded by the image it is drawn into, as the view's canvas is by the
+    // view: what lies outside is left out of the picture, and a render
+    // system culling off-screen things finds the view in the canvas's clip
+    // (unbounded, it culled nothing under 2-D lighting).
+    final canvas = recorder == null
+        ? output
+        : (Canvas(
+            recorder,
+            Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+          )..scale(ratio));
 
     // ── Camera effect pre-render (inside post-process context) ───────────
     // Called AFTER post-process layers are pushed so the motion-blur
@@ -395,8 +422,6 @@ class RenderingEngine implements RenderStatsSink {
     camera.effectManager.postRender(canvas, size);
 
     if (recorder != null) {
-      final width = (size.width * ratio).ceil().clamp(1, 16384);
-      final height = (size.height * ratio).ceil().clamp(1, 16384);
       final picture = recorder.endRecording();
       final frame = picture.toImageSync(width, height);
       picture.dispose();

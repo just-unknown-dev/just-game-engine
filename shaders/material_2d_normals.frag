@@ -78,13 +78,12 @@ void main() {
     p = mod(p - uScroll.xy * t, max(frame.zw, vec2(1.0)));
   }
   vec4 c = frameAt(p, frame);
-  if (c.a <= 0.0) {
-    fragColor = vec4(0.0);
-    return;
-  }
 
+  // Nothing of the sprite here (c.a is 0) comes out as nothing below. No
+  // early return for it: returning from main() beside texture reads can
+  // fail to compile on Windows (flutter/flutter#190809).
   vec3 n = vec3(0.0, 0.0, 1.0);
-  if (uMode.x > 0.5) {
+  if (c.a > 0.0 && uMode.x > 0.5) {
     // Where the sheet's pixel is in the map: the same place, or — a smaller
     // map — the place it repeats to.
     vec2 q = clamp(p, vec2(0.5), frame.zw - 0.5);

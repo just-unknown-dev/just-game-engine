@@ -1,3 +1,4 @@
+import '../../animation/animator_component.dart';
 import '../../ecs/ecs.dart';
 import '../../timeline/timeline.dart';
 import 'model_components.dart';
@@ -13,6 +14,12 @@ import 'graphics_3d_models.dart';
 /// it when the block loops, held at its end when not, from its end when
 /// the block plays it backwards. It sets what the player plays at run
 /// time, never what it saves.
+///
+/// A character with an animator graph can be in a cutscene: while a block
+/// plays on another entity than the timeline's own, that one's
+/// [AnimatorComponent] waits ([AnimatorComponent.hold]), its upper layers
+/// too, and goes on where it was after. On the timeline's own entity it
+/// does not: a state of the graph may be what plays the timeline.
 ///
 /// Saved with kind `skeletalClip`; `Graphics3D` registers it.
 class SkeletalClipTrack extends BlockTrack {
@@ -92,8 +99,15 @@ class _SkeletalClipRunner extends TrackRunner {
   // loop's wrap: its clip starts over.
   bool _reentered = false;
 
+  // The animator that waits meanwhile, with what it played on top and how
+  // far it was.
+  AnimatorComponent? _held;
+  List<AnimationLayerPlayback> _layersBefore = const [];
+  double _timeBefore = 0, _phaseBefore = 0;
+
   @override
   void begin(TrackContext context) {
+    _letGo();
     _current = null;
     _player = null;
     _clipBefore = null;
@@ -135,6 +149,14 @@ class _SkeletalClipRunner extends TrackRunner {
         _blendBefore = List.of(player.blendClips);
         _weightsBefore = List.of(player.blendWeights);
         _speedsBefore = List.of(player.blendSpeeds);
+        final animator = entity.getComponent<AnimatorComponent>();
+        if (animator != null && !identical(entity, context.owner)) {
+          _held = animator..hold(this);
+          _timeBefore = player.time;
+          _phaseBefore = player.phase;
+          _layersBefore = List.of(player.layers);
+          player.layers.clear();
+        }
       }
       // Played first, so what fades out keeps its own speed and looping.
       player
@@ -187,16 +209,32 @@ class _SkeletalClipRunner extends TrackRunner {
       player
         ..playingSpeed = _speedBefore
         ..playingLoop = _loopBefore;
+      if (_held != null) {
+        // Its animator goes on from there.
+        player
+          ..time = _timeBefore
+          ..phase = _phaseBefore
+          ..layers.clear()
+          ..layers.addAll(_layersBefore);
+      }
     } else {
       // Nothing had taken it over: back to what was authored.
       player.release();
     }
     _clipBefore = null;
+    _letGo();
+  }
+
+  void _letGo() {
+    _held?.letGo(this);
+    _held = null;
+    _layersBefore = const [];
   }
 
   @override
   void end(TrackContext context) {
     if (_current != null) _restore();
+    _letGo();
     _current = null;
   }
 }

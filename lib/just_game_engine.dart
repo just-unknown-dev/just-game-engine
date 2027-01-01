@@ -62,6 +62,10 @@ export 'src/camera/camera.dart';
 // Rendering - Graphics, sprites, and game widget
 export 'src/rendering/rendering.dart';
 
+// Memory - what the engine's things may hold, and what goes when it is full
+export 'src/memory/memory.dart';
+export 'src/profiling/profiling.dart';
+
 // Particles - Advanced particle effects system
 export 'src/particles/particles.dart';
 
@@ -125,6 +129,16 @@ export 'package:just_inputs/just_inputs.dart'
         rebindPlayer;
 export 'src/input/input.dart';
 
+// AI - behaviour trees, senses and squads
+export 'src/ai/ai.dart';
+
+// Missions - what the player has to do, and what shows the way there
+export 'src/missions/missions.dart';
+export 'src/world_map/world_map.dart';
+
+// Multiplayer - players on several devices in one game
+export 'src/multiplayer/multiplayer.dart';
+
 // Audio - Sound effects, music, and ECS audio integration
 export 'src/audio/audio.dart';
 
@@ -136,9 +150,16 @@ export 'src/assets/assets.dart';
 
 // Entity-Component System (ECS) - Data-oriented game architecture
 export 'src/ecs/ecs.dart';
+
+// Skeletons - IK maths shared by 2-D and 3-D skeletons
+export 'src/skeleton/skeleton.dart';
 export 'src/gameplay/gameplay.dart';
 export 'src/navigation/navigation.dart';
+
+// Saved games - slots, a level's saved state, the game's variables
+export 'src/persistence/persistence.dart';
 export 'src/scenes/scenes.dart';
+export 'src/streaming/streaming.dart';
 
 // Math - the vector, quaternion, matrix and volume types the engine's own
 // signatures use, from just_dart (Quadtree and the rest: import just_dart).
@@ -184,6 +205,8 @@ export 'src/graphics/graphics.dart';
 export 'src/timeline/timeline.dart';
 // Level maps - layers of tiles, and entities on them; Tiled import/export
 export 'src/level_map/level_map.dart';
+// 2-D skeletons - parts on bones, posed by clips, drawn in one pass
+export 'src/skeleton2d/skeleton2d.dart';
 
 // In-game interface: package just_ui_editor, which registers itself
 // through `engine.layers` and the definition registry.

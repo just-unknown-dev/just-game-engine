@@ -75,6 +75,24 @@ void main() {
   /// The colour map [material] draws with.
   GpuTexture colorMap(GpuMaterial material) => material.textures.first.$1;
 
+  test('load reads a material and all it is drawn with', () async {
+    files[_base] = _file(const Material3DFile(colorMap: _map, normalMap: _normal));
+    files[_variant] = _file(
+      const Material3DFile(parent: _base, color: 0xFF00FF00),
+    );
+    await library.load(_variant);
+    // Whole at once: nothing more is read, and its maps are in.
+    expect(reads, unorderedEquals([_variant, _base, _map, _normal]));
+    final gpu = library.gpuOf(_variant)!;
+    expect(colorMap(gpu), isNot(same(defaults.white)));
+    await library.load(_variant);
+    expect(reads, hasLength(4));
+
+    await library.load('assets/materials/gone.material.json');
+    expect(library.errorOf('assets/materials/gone.material.json'), isNotNull);
+    await library.load('');
+  });
+
   test(
     'a variant whose parent was missing is made once the parent is there',
     () async {

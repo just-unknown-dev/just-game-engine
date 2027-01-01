@@ -54,7 +54,8 @@ class MoveEffect extends DeterministicEffect {
 
     // Capture baseline on the first tick of this run (prevElapsed == 0).
     if (prevElapsed == 0) {
-      _capturedFrom = from ?? transform.position;
+      // A copy: the transform moves under it.
+      _capturedFrom = Vector3.copy(from ?? transform.position);
     }
     final effectiveFrom = _capturedFrom;
     if (effectiveFrom == null) return;
@@ -63,6 +64,13 @@ class MoveEffect extends DeterministicEffect {
     final prevEased = easing.transform(tAt(prevElapsed));
     final currEased = easing.transform(tAt(currElapsed));
     transform.position += totalDelta * (currEased - prevEased);
+  }
+
+  @override
+  void shiftOrigin(Vector3 by) {
+    to.sub(by);
+    from?.sub(by);
+    _capturedFrom?.sub(by);
   }
 
   @override

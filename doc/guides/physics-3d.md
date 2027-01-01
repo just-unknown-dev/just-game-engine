@@ -1,12 +1,12 @@
 # 3D physics
 
-_Gameplay_ · Opt into Jolt-based 3D physics with Physics3D, then use RigidBody3DComponent, Collider3DComponent and CharacterBody3DComponent, which mirror the 2D components.
+_Gameplay_ · Opt into Jolt-based 3D physics with Physics3D, then use RigidBody3DComponent, Collider3DComponent and CharacterBody3DComponent, which mirror the 2D components, and WheeledVehicle3DComponent for cars.
 
 3D physics runs on Jolt Physics and is opt-in. A game without it is 2D only, and its release build carries no 3D code and no Jolt. The components mirror [2D physics](/docs/physics-2d): `RigidBody3DComponent` says how a body moves, `Collider3DComponent` gives it a shape, and the events and queries have the same names with `3D` for `2D`.
 
 ## Turn it on
 
-Import `package:just_game_engine/just_game_engine_3d.dart` and give the engine a `Physics3D`. Jolt is native code, so the app's own `pubspec.yaml` must also ask for it to be built. An app that gets Jolt only through another package builds nothing.
+Import `package:just_game_engine/just_game_engine_3d.dart` and give the engine a `Physics3D`. On native platforms Jolt is compiled with your app, so the app's own `pubspec.yaml` must also ask for it to be built. An app that gets Jolt only through another package builds nothing. The web needs no such line.
 
 ```yaml pubspec.yaml
 hooks:
@@ -24,7 +24,7 @@ Future<Engine> createEngine() async {
   final engine = Engine(
     config: EngineConfig(
       defaultSystems: DefaultSystems.all,
-      // Left out where Jolt cannot run, such as the web.
+      // Left out where Jolt cannot run, so the game starts without it.
       services: [if (Physics3D.isSupported) Physics3D()],
     ),
   );
@@ -36,18 +36,21 @@ Future<Engine> createEngine() async {
 }
 ```
 
-As the engine is made, `Physics3D` registers the 3D components, so scenes holding them load and save, and adds a camera stage that keeps cameras out of walls. As the engine initializes, it starts Jolt and adds `Physics3DSystem` to the world. The physics world itself is made only when the first 3D body or character appears, so a game whose 3D scenes come later pays nothing until then. `engine.physics3D` is the `Physics3D` you passed, or null.
+As the engine is made, `Physics3D` registers the 3D components, so scenes holding them load and save, and adds a camera stage that keeps cameras out of walls. As the engine initializes, it starts Jolt (on the web it downloads it first: 406 KB gzipped) and adds `Physics3DSystem` to the world. The physics world itself is made only when the first 3D body or character appears, so a game whose 3D scenes come later pays nothing until then. `engine.physics3D` is the `Physics3D` you passed, or null.
 
 ## Where it runs
 
-Where 3D physics cannot run, `initialize()` fails with an `EngineInitException` whose `cause` is a `Physics3DUnsupportedError`. That happens on the web, on 32-bit Android ABIs, and in an app whose pubspec did not ask for Jolt. Ask first with `Physics3D.isSupported`, and read why with `Physics3D.unsupportedReason`, as the sample above does.
+Where 3D physics cannot run, `initialize()` fails with an `EngineInitException` whose `cause` is a `Physics3DUnsupportedError`. That happens on 32-bit Android ABIs, in a native app whose pubspec did not ask for Jolt, and on the web when the browser has no WebAssembly SIMD or Jolt could not be downloaded. Ask first with `Physics3D.isSupported`, and read why with `Physics3D.unsupportedReason`, as the sample above does.
 
-| Platform | Jolt (`just_jolt` 0.2.0) |
+| Platform | Jolt |
 |---|---|
 | Windows x64 | built and tested |
 | Android arm64-v8a, x86_64 | built by the hook (NDK r26 or newer) |
-| Linux, macOS, iOS | should build; untested |
-| Web | not available |
+| macOS, iOS | built by the hook; not run yet |
+| Linux | should build; untested |
+| Web | WebAssembly, one thread; tested in Chrome on Windows |
+
+On the web a step takes about twice as long as natively: 0.2 ms against 0.09 ms for 500 boxes of which about 120 are moving, on one laptop.
 
 The component classes are plain data with no native code. Where Jolt cannot run, `Physics3D.registerDefinitions(engine.context)` registers them without simulating them, which is what a tool that reads and writes 3D scenes uses.
 
@@ -164,6 +167,63 @@ Every joint sits on one entity and names the other with `connectedBody`, an `Ent
 | `SixDofJoint3DComponent` | each of the six axes `SixDofAxis3DMode.free`, `limited` or `fixed` |
 
 A motor is `Motor3DState.off`, `velocity` (a target speed) or `position` (a target angle or position), set by `motorTarget` and capped by `motorMaxTorque` or `motorMaxForce`.
+
+## Vehicles
+
+A `WheeledVehicle3DComponent` beside a dynamic `RigidBody3DComponent` and its `Collider3DComponent` makes the body a car, a truck or a kart: Jolt's own wheeled vehicle, with four wheels on springs, an engine, a gearbox that shifts by itself and differentials. Its wheels feel what the body's layer collides with, sensors and vehicles aside (another car's roof is not road), and the ground's `friction` counts: grass with less friction than the road slows a car that leaves it. Give the body a real mass (`mass: 1200` for a car) and lower its `centerOfMassOffset` (+Y is down) so it stays on its wheels. A car lifts a wheel in a steady turn once its tyres hold more sideways, as a share of its weight, than half its track over its centre of mass's height. For a tall, narrow body, lower the centre of mass or the grip. `maxPitchRollAngle` caps how far it may lean, and it holds a car on two wheels at that angle, so leave it at its default (no limit) to let a car that tips drop back or roll over.
+
+Its axes are its entity's: `up` and `forward` default to -Y and -Z, which is how a glTF model facing +Z sits once loaded, and its right is forward × up. `frontWheel` and `rearWheel` are the **left** wheels' attachment points; the right ones mirror them in X. The rest are the wheels' radii and width, the springs (`suspensionMinLength`, `suspensionMaxLength`, `suspensionFrequency`, `suspensionDamping`, `antiRollStiffness`), `maxSteerAngle`, `drive` (`VehicleDrive3D.rear`, `front` or `all`), the tyres (`frontGrip`, `rearGrip` — lower at the back drifts — and `traction`), the brakes, the engine (`engineTorque`, `engineMinRpm`, `engineMaxRpm`), `gearRatios`, `differentialRatio` and `maxPitchRollAngle`. Changing a setting makes the vehicle again.
+
+Drive it by writing `throttle` (-1 to 1; below 0 reverses), `steering` (-1 left to 1 right), `brake` and `handBrake` (0 to 1) each update before physics runs; `reset()` stops its engine and wheels, for a car put back on the road. After each step it holds `forwardSpeed` (m/s), `rpm`, `gear`, `wheelsOnGround` and `state`, each wheel's contact, slip and spin. A `VehicleWheel3DComponent` puts its entity on one wheel (0 front left, 1 front right, 2 rear left, 3 rear right) of the vehicle it names, or of its parent, steered and rolling: give it the wheel's model, made in the car's own axes.
+
+```dart lib/car.dart
+Entity addCar(World world) {
+  final car = world.createEntityWithComponents([
+    TransformComponent(position: Vector3(0, -1, 0)),
+    Collider3DComponent(size: Vector3(1.6, 0.5, 3.6), offset: Vector3(0, -0.4, 0)),
+    RigidBody3DComponent(mass: 1200, canSleep: false),
+    WheeledVehicle3DComponent(
+      frontWheel: Vector3(0.75, -0.2, -1.2),
+      rearWheel: Vector3(0.75, -0.2, 1.2),
+      frontWheelRadius: 0.33,
+      rearWheelRadius: 0.33,
+      centerOfMassOffset: Vector3(0, 0.3, 0),
+    ),
+    ModelComponent(model: 'assets/models/car_body.glb'),
+    TagComponent('player'),
+  ], name: 'Car');
+  for (var i = 0; i < 4; i++) {
+    world.createEntityWithComponents([
+      TransformComponent(),
+      ParentComponent(parentId: car.id),
+      VehicleWheel3DComponent(wheel: i),
+      ModelComponent(model: 'assets/models/car_wheel_$i.glb'),
+    ], name: 'Wheel $i');
+  }
+  return car;
+}
+
+class DriveSystem extends System {
+  @override
+  int get priority => SystemPriorities.playerControl;
+
+  @override
+  List<Type> get requiredComponents => [InputComponent, WheeledVehicle3DComponent];
+
+  @override
+  void update(double deltaTime) {
+    forEach((entity) {
+      final input = entity.getComponent<InputComponent>()!;
+      final car = entity.getComponent<WheeledVehicle3DComponent>()!;
+      final move = input.vector('move'); // y is down: "up" is -1
+      car
+        ..throttle = -move.dy
+        ..steering = move.dx
+        ..handBrake = input.isDown('drift') ? 1 : 0;
+    });
+  }
+}
+```
 
 ## Events and queries
 

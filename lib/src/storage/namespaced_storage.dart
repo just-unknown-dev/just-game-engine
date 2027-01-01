@@ -84,4 +84,15 @@ final class NamespacedStorage implements JustStandardStorage {
 
   @override
   Stream<String?> watch(String key) => inner.watch(_key(key));
+
+  /// The changes to this namespace's keys, with the namespace taken off. A
+  /// clear of all of [inner] clears this namespace too, so it comes through.
+  @override
+  Stream<StorageChange> get changes => inner.changes
+      .where((c) => c.isClear || c.key!.startsWith(namespace))
+      .map(
+        (c) => c.isClear
+            ? c
+            : StorageChange(c.key!.substring(namespace.length), c.value),
+      );
 }

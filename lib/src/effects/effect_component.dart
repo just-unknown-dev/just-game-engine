@@ -1,5 +1,7 @@
 library;
 
+import 'package:just_dart/just_dart.dart' show Vector3;
+
 import '../ecs/ecs.dart';
 import 'effect_player.dart';
 
@@ -21,9 +23,13 @@ import 'effect_player.dart';
 ///   effectSystem.currentTick,
 /// );
 /// ```
-class EffectComponent extends Component {
+class EffectComponent extends Component implements ShiftsWithOrigin {
   /// The per-entity effect queue. Do not replace this reference.
   final EffectPlayer player = EffectPlayer();
+
+  /// The world moved back by [by]: its effects' world positions with it.
+  @override
+  void shiftOrigin(Vector3 by) => player.shiftOrigin(by);
 
   /// A component with an empty [player].
   EffectComponent();

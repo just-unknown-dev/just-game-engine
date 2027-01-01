@@ -34,9 +34,13 @@ void main() {
       expect(json['version'], 1);
       expect(
         graph
-            .copyWith(transitions: const [AnimatorTransition(from: 'idle', to: 'idle', duration: 0.1)])
+            .copyWith(
+              transitions: const [
+                AnimatorTransition(from: 'idle', to: 'idle', duration: 0.1),
+              ],
+            )
             .toJson()['version'],
-        AnimatorGraph.formatVersion,
+        2,
       );
       final versionless = Map<String, dynamic>.of(json)..remove('version');
       expect(AnimatorGraph.fromJson(versionless).states.single.name, 'idle');

@@ -444,8 +444,9 @@ class RenderSystem extends System implements PerFrame {
   /// A sprite, shape or tile layer whose 2-D material has a normal map (or
   /// is emissive) is drawn through it, its normals turned as it is turned.
   /// What is drawn over one of those is drawn flat, so it still hides it;
-  /// anything else is left out, flat being what nothing drawn means. Call
-  /// after [render], in the same frame: it draws with the poses that set.
+  /// anything else is left out, flat being what nothing drawn means; so is
+  /// what [cullOffscreen] leaves out of the frame. Call after [render], in
+  /// the same frame: it draws with the poses that set.
   ///
   /// True when anything was drawn through a normal map or glows: when
   /// nothing was, the frame is flat and the normals need no image.
@@ -463,6 +464,7 @@ class RenderSystem extends System implements PerFrame {
         filter: shouldRender,
         context: () => _contextOf(size, time),
         time: time,
+        cull: cullOffscreen,
       ),
     );
   }

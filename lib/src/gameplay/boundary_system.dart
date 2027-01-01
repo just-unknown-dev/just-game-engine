@@ -2,6 +2,8 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'package:just_dart/just_dart.dart' show Vector3;
+
 import '../ecs/ecs.dart';
 
 /// Boundary behavior options
@@ -21,7 +23,7 @@ enum BoundaryBehavior {
 }
 
 /// Boundary system - Keeps entities within bounds
-class BoundarySystem extends System {
+class BoundarySystem extends System implements OriginShiftListener {
   @override
   int get priority => SystemPriorities.boundary;
 
@@ -37,6 +39,16 @@ class BoundarySystem extends System {
     required this.bounds,
     this.behavior = BoundaryBehavior.clamp,
   });
+
+  @override
+  void onAddedToWorld() => world.floatingOrigin.addListener(this);
+
+  @override
+  void onRemovedFromWorld() => world.floatingOrigin.removeListener(this);
+
+  /// The world moved back by [by]: the bounds with it.
+  @override
+  void onOriginShift(Vector3 by) => bounds = bounds.shift(Offset(-by.x, -by.y));
 
   @override
   List<Type> get requiredComponents => const [TransformComponent];

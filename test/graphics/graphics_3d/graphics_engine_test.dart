@@ -8,11 +8,12 @@ import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_game_engine/just_game_engine.dart';
 import 'package:just_game_engine/just_game_engine_3d.dart';
 import 'package:just_graphics_engine/testing.dart';
-import 'package:just_graphics_engine/just_graphics_engine.dart' show NullGpuDevice, rendererNullShaders;
+import 'package:just_graphics_engine/just_graphics_engine.dart' show MeshLayer, NullGpuDevice, rendererNullShaders;
 
 import 'fixtures.dart';
 
@@ -38,6 +39,9 @@ void main() {
       expect(model.model, 'assets/models/a.glb');
       expect(model.castShadows, isFalse);
       expect(model.visible, isFalse);
+      final hands = roundTrip(ModelComponent(layer: Model3DLayer.viewmodel, shadowOnly: true));
+      expect(hands.layer, Model3DLayer.viewmodel);
+      expect(hands.shadowOnly, isTrue);
 
       final light = roundTrip(
         Light3DComponent(
@@ -47,6 +51,7 @@ void main() {
           range: 12.25,
           innerConeAngle: 0.25,
           outerConeAngle: 0.5,
+          castShadows: true,
         ),
       );
       expect(light.kind, Light3DKind.spot);
@@ -55,6 +60,7 @@ void main() {
       expect(light.range, 12.25);
       expect(light.innerConeAngle, closeTo(0.25, 1e-12));
       expect(light.outerConeAngle, closeTo(0.5, 1e-12));
+      expect(light.castShadows, isTrue);
 
       final env = roundTrip(
         EnvironmentComponent(
@@ -209,6 +215,83 @@ void main() {
       engine.world.destroyEntity(crate);
       renderer.update(view);
       expect(renderer.scene.instances, isEmpty);
+    });
+
+    test('first-person hands: the viewmodel layer, its own lens, a shadow-only body', () async {
+      final hands = SceneLoader.load(
+        engine.world,
+        scene({
+          'Hands': [TransformComponent(), ModelComponent(model: cubePath)],
+        }),
+      ).single;
+      final view = frameView(eye: Vector3(0, -2, -6));
+      await loadModels(view);
+      final renderer = service.sceneRenderer;
+      final model = hands.getComponent<ModelComponent>()!;
+      renderer.update(view);
+      expect(renderer.scene.instances.single.layer, MeshLayer.world);
+
+      model
+        ..layer = Model3DLayer.viewmodel
+        ..shadowOnly = true;
+      renderer.viewmodelFieldOfView = 1.0;
+      renderer.update(view);
+      final instance = renderer.scene.instances.single;
+      expect(instance.layer, MeshLayer.viewmodel);
+      expect(instance.shadowOnly, isTrue);
+    });
+
+    test('a phone draws with fewer lights than a desktop', () async {
+      Future<(int, int)> limitsOn(TargetPlatform platform) async {
+        debugDefaultTargetPlatformOverride = platform;
+        final graphics = Graphics3D(device: NullGpuDevice(shaders: rendererNullShaders));
+        final engine = Engine(
+          config: EngineConfig(services: [graphics]),
+          context: EngineContext(bundle: TestBundle({})),
+        );
+        await engine.initialize();
+        debugDefaultTargetPlatformOverride = null;
+        final renderer = graphics.renderer;
+        final limits = (renderer.lights.maxLights, renderer.lightShadows.maxLights);
+        await engine.dispose();
+        return limits;
+      }
+
+      expect(await limitsOn(TargetPlatform.windows), (256, 16));
+      expect(await limitsOn(TargetPlatform.android), (64, 4));
+      expect(await limitsOn(TargetPlatform.iOS), (64, 4));
+    });
+
+    test('a lamp that casts shadows keeps its maps as other lamps come and go', () async {
+      Entity lamp(double x) => engine.world.createEntity()
+        ..addComponent(TransformComponent(position: Vector3(x, -3, 0)))
+        ..addComponent(
+          Light3DComponent(intensity: 20, range: 5, castShadows: true),
+        );
+      final first = lamp(-1);
+      lamp(1);
+      final view = frameView(eye: Vector3(0, -4, -8));
+      final renderer = service.renderer;
+      final surface = device.createSurface(64, 64);
+      Future<(int, int)> draw() async {
+        engine.world.update(1 / 60);
+        service.sceneRenderer.update(view);
+        await renderer.render(
+          service.sceneRenderer.scene,
+          Render3DView()
+            ..width = 64
+            ..height = 64
+            ..lookAt(Vector3(0, -4, -8), Vector3(0, 0, 0))
+            ..projection.setPerspectiveYDown(1, 1, 0.1, 100),
+          surface,
+        );
+        return (renderer.stats.shadowedLights, renderer.stats.shadowFaces);
+      }
+
+      expect(await draw(), (2, 12));
+      expect(await draw(), (2, 0));
+      engine.world.destroyEntity(first);
+      expect(await draw(), (1, 0), reason: 'the other lamp has its own still');
     });
 
     test('a scene without lights gets a default sun; a directional light steers it', () async {

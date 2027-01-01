@@ -3,7 +3,7 @@ library;
 import '../ecs/ecs.dart';
 
 /// Lifetime component - Entity that expires after time
-class LifetimeComponent extends Component {
+class LifetimeComponent extends Component implements SavesState {
   /// Time remaining (seconds)
   double timeRemaining;
 
@@ -25,6 +25,15 @@ class LifetimeComponent extends Component {
   /// Update lifetime
   void update(double deltaTime) {
     timeRemaining -= deltaTime;
+  }
+
+  /// What is left of it, for a saved game.
+  @override
+  Map<String, dynamic> saveState() => {'remaining': timeRemaining};
+
+  @override
+  void restoreState(Map<String, dynamic> state) {
+    if (state['remaining'] case final num left) timeRemaining = left.toDouble();
   }
 
   @override

@@ -2,6 +2,8 @@
 library;
 
 import 'package:flutter/animation.dart' show Curves;
+import 'package:flutter/painting.dart' show Offset;
+import 'package:just_dart/just_dart.dart' show Vector3;
 
 import '../ecs/ecs.dart';
 import 'camera_brain.dart';
@@ -132,6 +134,14 @@ class CameraChildBlender {
 
   /// The child last passed to [show], or null before the first.
   EntityId? get showing => _showing;
+
+  /// The world moved back by [by]: the shots it blends between with it.
+  void shiftOrigin(Vector3 by) {
+    final d = Offset(by.x, by.y);
+    CameraState? moved(CameraState? s) => s?.copyWith(position: s.position - d, z: s.z - by.z);
+    _from = moved(_from);
+    _last = moved(_last);
+  }
 
   /// What to show for [child], whose own state this frame is [state].
   CameraState show(

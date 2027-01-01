@@ -73,6 +73,16 @@ class AssetManager {
   /// Get total memory usage
   int get totalMemoryUsage => _totalMemoryUsage;
 
+  /// What each loaded asset holds in memory, by path (a file loaded as two
+  /// kinds of asset: both together).
+  Map<String, int> get sizes {
+    final out = <String, int>{};
+    for (final MapEntry(:key, :value) in _sizes.entries) {
+      out[key.$1] = (out[key.$1] ?? 0) + value;
+    }
+    return out;
+  }
+
   /// Get number of loaded assets
   int get assetCount => _assets.length;
 

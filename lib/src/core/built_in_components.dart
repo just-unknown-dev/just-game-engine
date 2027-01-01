@@ -2,6 +2,10 @@
 /// [Engine] installs into its context.
 library;
 
+import '../ai/ai_definitions.dart';
+import '../missions/mission_definitions.dart';
+import '../world_map/world_map_definitions.dart';
+import '../animation/animation_context.dart';
 import '../animation/animation_definitions.dart';
 import '../audio/audio_definitions.dart';
 import '../camera/camera_definitions.dart';
@@ -14,14 +18,19 @@ import '../effects/effect_definitions.dart';
 import '../gameplay/gameplay_definitions.dart';
 import '../input/input_definitions.dart';
 import '../level_map/level_map_definitions.dart';
+import '../skeleton2d/skeleton_2d_animation_target.dart';
+import '../skeleton2d/skeleton_2d_definitions.dart';
 import '../graphics/graphics_2d/lighting/lighting_2d_definitions.dart';
 import '../graphics/graphics_2d/materials/material_2d_definitions.dart';
 import '../physics/physics_definitions.dart';
 import '../physics/physics_2d/physics_2d_definitions.dart';
 import '../rendering/rendering_definitions.dart';
 import '../graphics/graphics_2d/shapes/shape_2d_definitions.dart';
+import '../graphics/graphics_2d/text/text_2d_definitions.dart';
+import '../particles/particles_2d_definitions.dart';
 import '../sprites/sprite_definitions.dart';
 import '../timeline/timeline_definitions.dart';
+import '../streaming/streaming_definitions.dart';
 
 /// Every component the engine's features define: sprites, shapes, 2-D
 /// physics, cameras, timelines, level maps, materials, lights, audio and
@@ -71,8 +80,20 @@ abstract final class BuiltInComponents {
     'MaterialOverrides3DComponent',
     'Light3DComponent',
     'EnvironmentComponent',
+    'PostProcessVolumeComponent',
     'AnimationPlayerComponent',
-    'SocketComponent',
+    'Socket3DComponent',
+    'Lod3DComponent',
+    'Occluder3DComponent',
+    'Static3DComponent',
+    'Hlod3DComponent',
+    'TwoBoneIK3DComponent',
+    'ChainIK3DComponent',
+    'LookAt3DComponent',
+    'FootPlacement3DComponent',
+    'SpringBones3DComponent',
+    'MorphTargets3DComponent',
+    'Ragdoll3DComponent',
     'Cube3DComponent',
     'Sphere3DComponent',
     'Plane3DComponent',
@@ -84,6 +105,14 @@ abstract final class BuiltInComponents {
     'Stairs3DComponent',
     'Arch3DComponent',
     'Polygon3DComponent',
+    'ParticleEffect3DComponent',
+    'Decal3DComponent',
+    'TimeOfDayComponent',
+    'WeatherComponent',
+    'WeatherSoundComponent',
+    'Water3DComponent',
+    'Sway3DComponent',
+    'Grass3DComponent',
   ];
 
   /// The 3-D physics components, which an engine knows only once it is
@@ -98,6 +127,8 @@ abstract final class BuiltInComponents {
     'SliderJoint3DComponent',
     'DistanceJoint3DComponent',
     'SixDofJoint3DComponent',
+    'WheeledVehicle3DComponent',
+    'VehicleWheel3DComponent',
     'CameraCollision3DComponent',
   ];
 
@@ -110,6 +141,16 @@ abstract final class BuiltInComponents {
       'It is a 3-D physics component: give the engine '
       'EngineConfig(services: [Physics3D()]) '
       '(package:just_game_engine/just_game_engine_3d.dart).';
+
+  /// Components renamed since a scene may have been saved, applied on
+  /// every load: 2.1 made the 3-D socket `Socket3DComponent`, the twin of
+  /// `Socket2DComponent`.
+  static const Map<String, String> renamed = {
+    'SocketComponent': 'Socket3DComponent',
+  };
+
+  static void _registerRenames(EngineContext context) =>
+      context.migrations.renamedTypes.addAll(renamed);
 
   /// Tells [registry] how to make each 3-D component known.
   static void _registerHints(ComponentDefinitionRegistry registry) {
@@ -138,6 +179,8 @@ abstract final class BuiltInComponents {
   /// Every feature's `all`.
   static List<ComponentCodec> get _features => [
     ...Shape2DDefinitions.all,
+    ...Text2DDefinitions.all,
+    ...Particles2DDefinitions.all,
     ...PhysicsDefinitions.all,
     ...GameplayDefinitions.all,
     ...SpriteDefinitions.all,
@@ -145,6 +188,7 @@ abstract final class BuiltInComponents {
     ...CameraDefinitions.all,
     ...TimelineDefinitions.all,
     ...LevelMapDefinitions.all,
+    ...Skeleton2DDefinitions.all,
     ...InputDefinitions.all,
     ...EffectDefinitions.all,
     ...RenderingDefinitions.all,
@@ -152,6 +196,10 @@ abstract final class BuiltInComponents {
     ...Lighting2DDefinitions.all,
     ...AnimationDefinitions.all,
     ...AudioDefinitions.all,
+    ...StreamingDefinitions.all,
+    ...AiDefinitions.all,
+    ...MissionDefinitions.all,
+    ...WorldMapDefinitions.all,
   ];
 
   static List<ComponentCodec> get _ordered => [
@@ -169,6 +217,7 @@ abstract final class BuiltInComponents {
     GameplayDefinitions.spawn,
     InputDefinitions.input,
     EffectDefinitions.effect,
+    Particles2DDefinitions.particles,
     InputDefinitions.simpleMovement,
     RenderingDefinitions.layer,
     Material2DDefinitions.material2D,
@@ -179,6 +228,7 @@ abstract final class BuiltInComponents {
     GameplayDefinitions.checkpoint,
     Shape2DDefinitions.line,
     Shape2DDefinitions.polygon,
+    Text2DDefinitions.text,
     SpriteDefinitions.spriteAnimation,
     AnimationDefinitions.animator,
     AudioDefinitions.audioSource,
@@ -200,7 +250,10 @@ final class _BuiltInComponentsExtension implements RefreshableExtension {
       ifAbsent: true,
     );
     context.definitions.registerAll(BuiltInComponents.all, ifAbsent: true);
+    // 2-D skeletons play an animator's clips too.
+    context.animationTargets.register(const Skeleton2DAnimationTarget());
     BuiltInComponents._registerHints(context.definitions);
+    BuiltInComponents._registerRenames(context);
   }
 
   @override
@@ -210,6 +263,8 @@ final class _BuiltInComponentsExtension implements RefreshableExtension {
       ifAbsent: true,
     );
     context.definitions.refresh(BuiltInComponents.all);
+    context.animationTargets.register(const Skeleton2DAnimationTarget());
     BuiltInComponents._registerHints(context.definitions);
+    BuiltInComponents._registerRenames(context);
   }
 }

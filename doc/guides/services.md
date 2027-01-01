@@ -83,12 +83,10 @@ class SlowFrameLogger extends EnginePlugin {
 
 Achievements, sign-in, leaderboards, a currency wallet, an inventory and ads are services in a separate package, `just_game_services`. Nothing from it runs unless you list it.
 
-> **Note:** `just_game_services` is not on pub.dev yet, so the dependency below will not resolve until it is published. Watch the [engine repository](https://github.com/just-unknown-dev/just-game-engine) for its release.
-
 ```yaml pubspec.yaml
 dependencies:
-  just_game_engine: ^2.0.0
-  just_game_services: ^0.1.0
+  just_game_engine: ^2.3.0
+  just_game_services: ^0.2.0
 ```
 
 ```dart

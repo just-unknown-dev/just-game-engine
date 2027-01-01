@@ -49,10 +49,10 @@ What 2.0 changed in the architecture:
 
 | Field | Value |
 |---|---|
-| Package | `just_game_engine` 2.0.0 (scene format 11, timeline format 3; needs `just_game_engine_formats` 0.3.0) |
+| Package | `just_game_engine` 2.3.0 (scene format 11, timeline format 3; needs `just_game_engine_formats` 0.4.2) |
 | Dart SDK | `^3.11.0` |
-| Flutter | `>=3.47.1`; made for Flutter 3.47 and tested on 3.47.9 (README, "Flutter versions") |
-| Platforms | Android, iOS, Linux, macOS, Windows, Web (declared in `pubspec.yaml`); verified on Windows, Android (Vulkan) and the web, untested on Linux, iOS and macOS (expected to build, never run) |
+| Flutter | `>=3.47.1`; made for Flutter 3.47 to 3.50 and tested on 3.47.9 and 3.50.4 (README, "Flutter versions") |
+| Platforms | Android, iOS, Linux, macOS, Windows, Web (declared in `pubspec.yaml`); verified on Windows, Android (Vulkan) and the web, built but not run yet on iOS and macOS, untested on Linux (expected to build, never run) |
 | Public libraries | `package:just_game_engine/just_game_engine.dart` (the engine and the hosting widget), `package:just_game_engine/widgets.dart` (optional screen UI), `package:just_game_engine/just_game_engine_3d.dart` (3-D graphics and physics, opt-in) |
 | Source | `lib/`: 403 Dart files, about 83,900 lines; 101 classes named `…Component` besides the `Component` base (29 of them 3-D; three are abstract bases: `Joint2DComponent`, `Joint3DComponent`, `Primitive3DComponent`); 30 concrete systems, two of them 3-D (plus the abstract `ReactiveSystem` and `AutoSyncSystem`). Counted on November 5, 2026 with `find lib -name '*.dart'` and the `class …Component` / `class … extends System` declarations |
 | Tests | `test/`: 265 test files, in folders that mirror `lib/src/`; `flutter test`: 2,520 passed, 7 skipped — the four Flutter GPU tests and the three timing files tagged `perf` (November 5, 2026) |
@@ -101,10 +101,17 @@ lib/
     │                         BatchableSprite, SpriteBatchRenderer
     ├── assets/               AssetManager, assets and loaders, TextReader
     ├── storage/              CacheManager and the engine's storage files
+    ├── memory/               MemoryBudget: what holds a game's memory, and who gives some back
+    ├── profiling/            leaf: FrameProfiler, what each frame's time goes on; ProfileCapture
+    ├── persistence/          SaveGames: slots, WorldSnapshot, GameVariables, SaveStore
     ├── audio/  input/  localization/  subtitle/  navigation/
     ├── narrative/            dialogue: graph/, parser/, runtime/, widgets/
     ├── animation/            the animator: component, system, bindings, targets
     ├── timeline/             timelines: assets, tracks/, players, triggers, signals
+    ├── ai/                   AI characters: behaviour trees, blackboard, senses, squads, movers
+    ├── multiplayer/          players on several devices: sessions, shared worlds, transports
+    ├── missions/             missions: objectives, effects, retries, the tracker
+    ├── world_map/            markers, the level's map and its widgets, the guide
     ├── camera/               virtual cameras, the brain, managers, stages/, the OutputCamera
     ├── effects/              deterministic effects: the player and base types, built_in/
     │                         (the eleven effects), networking/
@@ -162,6 +169,11 @@ core ─────────────────── the composition r
         │                Imports every feature it wires; nothing imports it
 level_map ────────────── level maps: tiles drawn through 2-D materials, tile collision on
         │                2-D physics, layers lit as Lighting2DItems
+missions ─────────────── what the player has to do: signals, values and health; its markers
+        │                go to world_map, its checkpoints to persistence
+world_map ────────────── markers, the level's map (its waypoint a part of a saved game)
+ai ───────────────────── behaviour trees, senses and squads: an animate node sets animators,
+        │                the game's values come from persistence
 graphics ─────────────── graphics_2d: the 2-D renderer (RenderSystem, its draw list, batches and
         │                passes, Lighting2DPass) and the shapes, materials and lights it draws;
         │                graphics_3d: Graphics3D, whose skeletal clips play in animator graphs
@@ -175,11 +187,12 @@ sprites, particles, parallax, effects, physics
 rendering, services ──── the contracts: rendering (Renderable, Sprite, the render components,
         │                RenderingEngine and its frame, culling, post-processing); services
         │                (EngineService, ServiceHost, GameEngine), which imports rendering
+persistence ──────────── saved games, of the basics below: scenes, streaming, narrative
 reactive, localization, subtitle, narrative, audio, input, navigation, scenes, camera
         │                basics on the ECS core. subtitle and narrative import localization
 ecs ──────────────────── the ECS core: World, Entity, Component, System, EngineContext, the
         │                transform (and VelocityComponent), serialization. Imports no feature
-foundation, interfaces, assets, storage ── leaves
+foundation, interfaces, assets, storage, profiling ── leaves
 ```
 
 What puts each where:
@@ -203,16 +216,16 @@ From `pubspec.yaml`:
 | Dependency | Version | What the engine uses it for |
 |---|---|---|
 | `flutter` | SDK | everything |
-| `just_physics_engine` | `^2.0.0` | `engine.physics`: Box2D through FFI on native platforms (`just_box_2d`), pure Dart on the web; re-exported with a `show` list of 26 names (`src/physics/physics.dart`). Its 3-D library (`Physics3DEngine` on Jolt) is used only by `Physics3D` and re-exported only by `just_game_engine_3d.dart` |
+| `just_physics_engine` | `^2.3.0` | `engine.physics`: Box2D through FFI on native platforms (`just_box_2d`), pure Dart on the web; re-exported with a `show` list of 26 names (`src/physics/physics.dart`). Its 3-D library (`Physics3DEngine` on Jolt) is used only by `Physics3D` and re-exported only by `just_game_engine_3d.dart` |
 | `just_inputs` | `^0.2.0` | `engine.input` (`InputService`): actions, devices, players (`InputServicePlayers`), rebinding, pointer lock; re-exported with a `show` list of 44 names, widgets through `widgets.dart` |
-| `just_audio_engine` | `^2.0.0` | `engine.audio`, `music`, `sfx`; re-exported with a `show` list of 14 names (`src/audio/audio.dart`) |
-| `just_game_engine_formats` | `^0.3.0` | the saved file formats and their migrations, in pure Dart (scenes, timelines, animator graphs, prefabs, materials), shared with the editor and the `just` tool; 0.3.0 brings scene format 11 and timeline format 3. Its names are shown by the feature barrels (animation, ecs, graphics, scenes, timeline) |
-| `just_graphics_engine` | `^0.2.0` | 3-D drawing on Flutter GPU, for `Graphics3D`; imported only by `src/graphics/graphics_3d/` and re-exported only by `just_game_engine_3d.dart`. Its web branch has no `flutter_gpu`, so the engine stays web-safe |
-| `just_storage` | `^1.2.1` | the key-value store behind `CacheManager` |
+| `just_audio_engine` | `^2.2.0` | `engine.audio`, `music`, `sfx`; re-exported with a `show` list of 14 names (`src/audio/audio.dart`) |
+| `just_game_engine_formats` | `^0.4.2` | the saved file formats and their migrations, in pure Dart (scenes, timelines, animator graphs, prefabs, materials, rigs, bone masks, 2-D skeletons), shared with the editor and the `just` tool; 0.4.0 brings animator graph format 3, rigs, bone masks and 2-D skeleton files (scenes stay at format 11, timelines at format 3). Its names are shown by the feature barrels (animation, ecs, graphics, scenes, skeleton2d, timeline) |
+| `just_graphics_engine` | `^0.3.0` | 3-D drawing on Flutter GPU (WebGL 2 on the web), for `Graphics3D`; imported only by `src/graphics/graphics_3d/` and re-exported only by `just_game_engine_3d.dart`. Its web branch has no `flutter_gpu`, so the engine stays web-safe |
+| `just_storage` | `^2.0.0` | the key-value store behind `CacheManager` |
 | `path_provider` | `^2.1.5` | finds the folder of the engine's storage file; imported only by `src/storage/engine_storage_io.dart` |
-| `just_database` | `^1.4.2` | the binary cache database |
-| `just_signals` | `^1.0.2` | signals for the reactive layer, localization, narrative, subtitles and `GameWidget`'s FPS badge; `Signal` and `Computed` re-exported (`reactive/reactive.dart`), since the reactive wrappers return them |
-| `just_memory` | `^0.1.0` | budgeted caches in `CacheManager`, `MemoryScope` for assets, diagnostics; 11 names re-exported |
+| `just_database` | `^2.0.0` | the binary cache database |
+| `just_signals` | `^2.0.0` | signals for the reactive layer, localization, narrative, subtitles and `GameWidget`'s FPS badge; `Signal` and `Computed` re-exported (`reactive/reactive.dart`), since the reactive wrappers return them |
+| `just_memory` | `^0.2.0` | budgeted caches in `CacheManager`, `MemoryScope` for assets, diagnostics; 11 names re-exported |
 | `just_tiled` | `^0.5.0` | reading and writing Tiled's TMX/TSX/TX/TMJ/TSJ/TJ files (`TiledInterop`, `TileAssets`), Zstandard layers included (just_zstd) |
 | `just_deflate` | `^0.1.0` | zlib for tile-map chunks: pure Dart, the same bytes on every platform |
 | `just_dart` | `^0.3.0` | vectors, quaternions, `Matrix4` and its helpers (`Matrix4Transforms`), `Aabb3`, `Frustum`, `Plane`, `Ray3D`; 9 names re-exported |
@@ -334,10 +347,13 @@ Each feature keeps its own state in a slot and offers it as an extension on `Eng
 | Extension (feature folder) | Members |
 |---|---|
 | `ContextTimeline` (`timeline/`) | `trackKinds` (`TimelineTrackKinds`: the engine's seven, plus packages'), `easings` (`KeyEasings`), `signals` (`TimelineSignals`: named signals for every world on the context), `timelineAudio` (`TimelineAudio.viaAudioSystem` by default), `timelines` (the `TimelineLoader` seam) |
+| `ContextAi` (`ai/`) | `ai` (`AiLibrary`): the kinds of nodes (`nodes`), the trees that are loaded (`trees`), what moves characters (`movers`), the squads' tokens (`squads`) |
+| `ContextMissions` (`missions/`) | `missions` (`MissionLibrary`): the kinds of objectives (`goals`) and effects (`effects`), the files read |
+| `ContextMarkerIcons` (`world_map/`) | `markerIcons` (`MarkerIcons`): the pictures of markers, by name |
 | `ContextAnimation` (`animation/`) | `animatorBindings` (eight built in: `velocityX`, `velocityY`, `speed`, `speedX`, `speedY`, `health`, `healthFraction`, `alive`), `animationTargets`, `animatorGraphs` (the `AnimatorGraphLoader` seam) |
 | `ContextLevelMap` (`level_map/`) | `collisionKinds` (`solid` and `oneWay` always there), `tiles` (`TileAssets`: tileset and map files, what was loaded, the built-in tilesets' pictures; its `readText` is a seam) |
 | `ContextEffects` (`effects/`) | `effectTypes` (eleven built in) |
-| `ContextPhysics` (`physics/`) | `physicsLayers`, `loadPhysicsLayers()` |
+| `ContextPhysics` (`physics/`) | `physicsLayers`, `loadPhysicsLayers()`; `physics3DAccess` (`Physics3DAccess`): what 3-D physics does for a feature that works in 2-D games too and so does not import it, such as a character's eyes; null in a game without |
 | `ContextLocalization` (`localization/`) | `localization` (`LocalizationManager?`; `GameWidget` provides it through a `LocalizationScope`) |
 | `ContextSprites` (`sprites/`) | `sprites` (the `SpriteAssetLoader` seam; a `BundleSpriteAssetLoader` by default) |
 | `ContextPrefabs` (`scenes/`) | `prefabs` (the `PrefabLoader` seam), `prefabLibrary` (the `PrefabLibrary`: prefab files loaded, and instances made at run time) |
@@ -559,6 +575,7 @@ Every system's priority, from the `priority` getters of the systems in `lib/src/
 | 108 | `mapCollision` | `MapCollisionSystem` | `mapCollision` |
 | 105 | `parallax` | `ParallaxRenderSystem` | `rendering` |
 | 100 | `input` | `InputSystem` | `input` |
+| 99 | `multiplayer` | `NetSystem` | — |
 | 91 | literal | `ViewCullingSystem` | — |
 | 90 | `physics` | `Physics2DSystem` | `physics` |
 | 90 | `physics` | `Physics3DSystem` (3-D library) | `Physics3D` (unless `addSystem: false`) |
@@ -929,7 +946,7 @@ Related: `Physics2DSystem.entityOf(body)` maps a body back to its entity. `BodyR
 
 **2-D games carry none of it.** Nothing outside the folder names its code: a game gives the engine a `Physics3D` in `EngineConfig.services`, and the engine reaches it only as a `ContextExtension` and an `EngineService`; `engine.physics3D` is an extension, on `GameEngine`, in the folder itself. `Physics3D`'s install registers the 3-D definitions (`Physics3DDefinitions`); they are in no default list. A game that never makes a `Physics3D` gives the compiler no way to reach the folder, the Jolt engine or the bindings, and tree shaking drops them all. `test/physics/physics_3d/physics_3d_boundary_test.dart` fails when anything else in `lib/src` imports the folder or calls `create3D`, `JoltPhysicsEngine`, `Physics3DDefinitions` or `Physics3DSystem` directly; the CLI's `check release-build` fails a 2-D game's release that holds 3-D names or Jolt's library. Jolt's native code is a separate matter: tree shaking never removes native code, so just_jolt's build hook compiles nothing unless the app's pubspec asks (`hooks: user_defines: just_jolt: build: true`).
 
-**At run time.** `Physics3D.install` (as the engine is made) registers the definitions and `CameraCollision3DStage`; `start` (as it initializes) makes the physics engine — `PhysicsEngineFactory.create3D()`, which throws `Physics3DUnsupportedError` on the web or when Jolt was not built — and adds a `Physics3DSystem.lazy`. The world (Jolt's job system is the process's; a world brings its tables for 10,240 bodies and its temporary allocator) is made only when the first 3-D body or character appears; until then an update is one structure check, and `Physics3DQueries` find nothing. A character's capsule is `CharacterBody3DComponent.effectiveHeight` tall: its saved `height`, or the run-time `heightOverride` gameplay sets for a while (the third-person kit's crouch), which is never saved; the character is made again when it changes. A body or character falls by `effectiveGravityScale` likewise: the run-time `gravityScaleOverride`, else its saved `gravityScale`. Each step sends what gameplay set, moves characters, steps, reads the moved bodies' poses in one batch (14 floats each) and reads the events once, into one buffer (`readEvents`). `Physics3DSystem` is a small system over its internal parts, as `Physics2DSystem` is: `Physics3DBodies`, `Physics3DJoints`, `Physics3DCharacters` and `Physics3DContacts`, with `ContactPairs` and `BodyRebuild` shared from `physics/`; it no longer imports the 2-D folder. A world starts with the project's collision grid, and a grid edited while a scene plays (a new `EngineContext.physicsLayers`) is given to it at the next update (`setLayerMasks`).
+**At run time.** `Physics3D.install` (as the engine is made) registers the definitions and `CameraCollision3DStage`; `start` (as it initializes) gets Jolt ready (`PhysicsEngineFactory.load3D()`: on the web it downloads Jolt and compiles it; elsewhere it answers at once), makes the physics engine — `PhysicsEngineFactory.create3D()`, which throws `Physics3DUnsupportedError` when Jolt was not built or cannot run — and adds a `Physics3DSystem.lazy`. The world (Jolt's job system is the process's; a world brings its tables for 10,240 bodies and its temporary allocator) is made only when the first 3-D body or character appears; until then an update is one structure check, and `Physics3DQueries` find nothing. A character's capsule is `CharacterBody3DComponent.effectiveHeight` tall: its saved `height`, or the run-time `heightOverride` gameplay sets for a while (the third-person kit's crouch), which is never saved; the character is made again when it changes. A body or character falls by `effectiveGravityScale` likewise: the run-time `gravityScaleOverride`, else its saved `gravityScale`. Each step sends what gameplay set, moves characters, steps, reads the moved bodies' poses in one batch (14 floats each) and reads the events once, into one buffer (`readEvents`). `Physics3DSystem` is a small system over its internal parts, as `Physics2DSystem` is: `Physics3DBodies`, `Physics3DJoints`, `Physics3DCharacters` and `Physics3DContacts`, with `ContactPairs` and `BodyRebuild` shared from `physics/`; it no longer imports the 2-D folder. A world starts with the project's collision grid, and a grid edited while a scene plays (a new `EngineContext.physicsLayers`) is given to it at the next update (`setLayerMasks`).
 
 ---
 
@@ -996,6 +1013,24 @@ The key-value store is the engine's own, not the app's:
 | web | browser `localStorage`, every key under the `just_game_engine/` namespace (`storage/engine_storage_web.dart`, `storage/namespaced_storage.dart`) |
 
 `just_storage` rewrites a whole file from the copy each instance loaded, so two instances on one file drop each other's keys; a separate file is the only safe way to share a device with app code. Before 2.0 the engine wrote into the app's file. On the first run, `CacheManager.initialize()` moves the engine's entries (its prefixed keys, and players' bindings saved before 2.0) into its own store, deletes them and any pre-2.0 bundle-asset copies from the app's file, leaves everything else there alone, and writes a marker so it never opens the app's file again. A failed move is retried on the next run.
+
+### 14.4 Saved games
+
+`engine.saves` (`SaveGames`, on the context as `context.saves`) keeps a game in slots. A saved game is one JSON value: the level's name, `context.variables` (`GameVariables`, the dialogue store with watchers), the levels left behind (`goTo`), a `WorldSnapshot` and the parts.
+
+- **`WorldSnapshot`** holds the entities with a `SaveIdComponent` (`World.saveIds` indexes them and remembers the destroyed): each one's components through their definitions, what a component keeps beyond them (`SavesState`), its parent by save ID, and the origin it was at. Restoring sets what differs on the entities the level's file made, makes what is missing, destroys what was destroyed; links first, then places, a parent's before its children's. `ecs/serialization/entity_state.dart` does one entity, for it and for streamed cells: `WorldStreamingSystem.save` gives what cells that went and cells that are loaded keep, and its unloading does not count as destroying (`SaveIds.unloading`).
+- **Parts**: every system of the world that implements `SavePart`, and `SaveGames.parts`.
+- **Writing.** The state is taken in one go between two frames, copied where a component could go on changing it. It becomes JSON a few milliseconds at a time beside the game, then is packed (deflate, base64) in another isolate. Work on the store runs in order, one at a time.
+- **`SaveStore.standard()`** keeps the heads (`SaveSlot`: title, time, picture) in one storage, `just_game_engine/saves/`, and each game in one of its own, `saves/<slot>/`: listing reads no game, and `just_storage` replaces a file whole or not at all. On the web both are prefixes in `localStorage`.
+- **Versions.** The snapshot carries the scene format's version and is migrated as a scene is; the game's own is `gameVersion` with `migrations`.
+- **`mark()`** takes the same state without a slot (`SavedMoment`): what a mission's retry goes back to.
+
+### 14.5 Missions and the map
+
+- **`MissionSystem`** (57) steps the missions that are on. A `MissionFile` becomes a tree of `MissionStep`s; a leaf runs a `MissionGoal` from `context.missions.goals`, a group (`sequence`, `all`, `any`) steps what it holds. It is a `SavePart`: the files' paths, each step's status and what its goal counts. A checkpoint is a `SavedMoment`; without `context.saves` on the same world a retry only begins the mission again. Its markers are `WorldMarker`s.
+- **The map** is a picture (`WorldMapFile`: square tiles, one small picture of all), baked by the editor and named by a `WorldMapComponent`. `WorldMapSystem` (56) loads it into `world.guide.map`; `WorldMapPicture` keeps the tiles last looked at. The widgets paint it, the way and the markers with one `WorldMapPainter`, in one repaint boundary; no system draws anything.
+- **`MapSpace`** says where things are on it, in true coordinates: (x, −z) in 3-D, since +z is ahead of a camera with +x on its right, and (x, y) in 2-D.
+- **`MapGuide`** (`world.guide`) follows the player along the way its `MapRouter` found and asks for another when they stray. The traffic kit's `TrafficSystem` is one.
 
 ---
 
@@ -1137,12 +1172,12 @@ A `SceneRenderer` renders its scene into a texture and draws the image over the 
 
 `Graphics3D` is opt-in, like `Physics3D`: one object that is both the `ContextExtension` (it registers the 3-D components, the skeletal animation target and the skeletal clip track) and the `EngineService` (it makes the renderer and draws), and a `SceneCacheService` (`releaseUnused`, §6.1). Given in `EngineConfig.services` (`EngineConfig(services: [Graphics3D(), Physics3D()])`), it is installed as the engine is made and started in the order the services are listed, so list it before any service that loads models as it starts; `engine.graphics3D` is an extension beside it, in `src/graphics/graphics_3d/graphics_3d.dart`. The renderer is just_graphics_engine's (`Renderer3D` on a `GpuDevice` over Flutter GPU); the engine reaches it only through that package's public libraries, whose web branch has no flutter_gpu, so the engine stays web-safe (`test/graphics/graphics_3d/graphics_3d_boundary_test.dart`). Without a `Graphics3D` the 3-D components are unknown, and a scene holding one fails to load with `UnknownComponentTypeException`, whose `hint` names the switch (registered by `BuiltInComponents.extension`, §9.3).
 
-- **Components** (`src/graphics/graphics_3d/`): `ModelComponent`, `AnimationPlayerComponent` and `SocketComponent`, `Light3DComponent` and `EnvironmentComponent` (in `lighting/`) and `MaterialOverrides3DComponent` (in `materials/`) are plain data, and their definitions (`Graphics3DDefinitions`, `Lighting3DDefinitions`, `Material3DDefinitions`) mark them `Dimensions.threeD`. They import nothing from the GPU or the renderer, so scene files holding them load on every platform. `Graphics3D` is a `RefreshableExtension`, so an editor picks up new fields after a hot reload.
+- **Components** (`src/graphics/graphics_3d/`): `ModelComponent`, `AnimationPlayerComponent` and `Socket3DComponent`, `Light3DComponent` and `EnvironmentComponent` (in `lighting/`) and `MaterialOverrides3DComponent` (in `materials/`) are plain data, and their definitions (`Graphics3DDefinitions`, `Lighting3DDefinitions`, `Material3DDefinitions`) mark them `Dimensions.threeD`. They import nothing from the GPU or the renderer, so scene files holding them load on every platform. `Graphics3D` is a `RefreshableExtension`, so an editor picks up new fields after a hot reload.
 - **Start.** `Renderer3D.tryCreate` makes the device and the renderer. When there is no GPU, or the renderer can't start, `Graphics3D` logs the reason once, calls `onUnsupported` and runs on a `NullGpuDevice` instead, one that keeps no log (`record: false`) and an uploader that decodes no texture (`decodeTextures = false`). Scene loading, model loading and bounds keep working, and the frame shows a short note in place of the 3-D view. It registers a model loader with the engine's `AssetManager`, adds the scene renderer to the frame and an `Animation3DSystem` to the world.
 - **Shapes** (`src/graphics/graphics_3d/shapes/`): `Primitive3DComponent` and its eleven subclasses are plain data too. Each builds its own mesh on the CPU (a `Shape3DMesh`, in engine axes: no axis correction) through just_graphics_engine's `MeshBuilder`, which winds every triangle to face the way its vertices' normals point, so a generator only has to get its normals right. A test checks every shape is closed and encloses its expected volume (positive: facing out). `Primitive3DComponent.componentType` is `Primitive3DComponent`, so all shapes share one archetype column and an entity has one, as a 2-D entity has one renderable. A shape is also a `SolidShapeSource`: its convex parts (a box per step of a staircase, a hull per segment of an arch or a ring, the convex pieces of a concave outline, triangulated by ear clipping, then merged Hertel–Mehlhorn style), which 3-D physics matches. Physics asks for its `solidKey` every step; a shape hands back the same key object until a shape value changes, so the check allocates nothing.
 - **`Graphics3DShapes`** is their GPU side: meshes by `shapeKey` (and, for a texture tiled per metre, the entity's scale rounded to a millimetre), materials by `materialKey`. Equal shapes share both, so they instance. A texture loads in the background; materials made before it arrives are made again with it (`revision`). Whatever no shape used for 300 frames is let go.
-- **`Graphics3DModels`** loads each model path once: it reads through the engine's bundle (relative `.gltf` URIs resolve next to the file), prefers a cooked `<model>.jmodel` the bundle's manifest lists, parses in an isolate and uploads. `Graphics3DModelAsset` is the engine-side `ModelAsset`. Its bounds and triangles are in engine axes; a mesh used by several nodes gives one triangle set per placement.
-- **Animation.** `AnimationPlayerComponent` saves the clip, speed, loop and crossfade; `Animation3DSystem` (priority `animation`) moves time on. The scene renderer samples each animated entity at `FrameView.interpolation` between its last two updates. `SocketComponent` pins a child entity to a joint: each update the system writes the joint's frame as the child's world transform (`parent · G · joint · G`, where G is `gltfToEngine`, so a model hung there is not turned twice), and the hierarchy works the local offset out from it.
+- **`Graphics3DModels`** loads each model path once: it reads through the engine's bundle (relative `.gltf` URIs resolve next to the file), prefers a cooked `<model>.jmodel` the bundle's manifest lists (what `just game cook` packs), parses in an isolate, where a cooked model is laid out for the GPU too, and uploads. `Graphics3DModelAsset` is the engine-side `ModelAsset`. Its bounds and triangles are in engine axes; a mesh used by several nodes gives one triangle set per placement.
+- **Animation.** `AnimationPlayerComponent` saves the clip, speed, loop and crossfade; `Animation3DSystem` (priority `animation`) moves time on. The scene renderer samples each animated entity at `FrameView.interpolation` between its last two updates. `Socket3DComponent` pins a child entity to a joint: each update the system writes the joint's frame as the child's world transform (`parent · G · joint · G`, where G is `gltfToEngine`, so a model hung there is not turned twice), and the hierarchy works the local offset out from it.
 - **`Graphics3DSceneRenderer`** (a `SceneRenderer`, order -100) runs inside the frame. It looks the world over (steps 1 and 2, the posing, the providers) once per engine frame, however many views it draws: `Graphics3D` gives it `frame: () => engine.rendering.drawingFrame`, and a view in the same frame, with the same interpolation and world, reuses that work. Only the editor aids, the camera, the view size and the timing are per view; what an aided view hid is shown again before the next view. A view drawn outside the engine's frame (no frame number) looks the world over itself, as every view used to.
   1. **Extract.** It rebuilds the `Render3DScene`'s instances only when the world changes identity or its model or shape query's version moves, a model finishes loading, or a `ModelComponent.model` path changes. Otherwise it only compares each entity's transform with the last one and moves that entity's instances. Each instance keeps its entity-from-primitive matrix (`gltfToEngine` x node), so following is one multiply. A shape has one instance; each frame its keys are compared with the last, and a change of size or look swaps the instance's primitive or material.
   2. **Lights.** Lights and the environment are re-read every frame (once, whatever the number of views); they are few. The first directional light is the sun. A scene with no lights at all gets a default sun, so a dropped-in model is readable. Colours are authored in sRGB and converted to linear.
@@ -1174,8 +1209,10 @@ The default branch is the web one; the VM gets `engine_storage_io.dart`, the onl
 
 | Area | On the web |
 |---|---|
-| Physics | the pure-Dart engine, not Box2D (§11.1) |
+| 2-D physics | the pure-Dart engine, not Box2D (§11.1) |
 | Audio | starts at the first key or pointer press (§13) |
+| 3-D graphics | drawn with WebGL 2, which `just_graphics_engine` picks by a conditional export; nothing here asks which |
+| 3-D physics | Jolt, as a WebAssembly file of `just_jolt`'s (1.5 MB, 406 KB gzipped) that `Physics3D.start` loads; one thread. Nothing here asks which platform it is |
 | Shaders | `ImageFilter.shader` is not supported, so post-process passes and `ShaderComponent` effects are skipped, with one log line per kind (§10.5). The same holds on native platforms still drawing with Skia |
 | Storage | `localStorage` under `just_game_engine/` (§14.3) |
 | Gamepads | work in browsers, WASM builds included: `just_gamepads`, which `just_inputs` uses, picks its browser backend with a `dart.library.js_interop` conditional import |

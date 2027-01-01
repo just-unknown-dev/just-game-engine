@@ -199,13 +199,22 @@ final class ScreenMaterialPass implements ScreenPass {
       rgba(38 + i * 4, stops[i].$2);
       f[70 + i * 4] = stops[i].$1;
     }
+    vec4(102, on('aberration'), on('bloom'), on('grain'), 0);
+    vec4(
+      106,
+      n('bloom.amount'),
+      n('bloom.threshold'),
+      n('bloom.radius'),
+      n('aberration.amount'),
+    );
+    vec4(110, n('grain.amount'), n('grain.size'), 0, 0);
     for (var i = 0; i < uniformFloats; i++) {
       shader.setFloat(i, f[i]);
     }
   }
 
   /// How many floats the screen shader's uniforms hold.
-  static const int uniformFloats = 102;
+  static const int uniformFloats = 114;
 
   /// Lets go of the shader.
   void dispose() {

@@ -41,6 +41,7 @@ class VirtualCameraComponent extends Component {
     this.fieldOfView = math.pi / 3,
     this.nearClip = -10000,
     this.farClip = 10000,
+    this.pixelArtUnit = 0,
   });
 
   /// Higher wins. Between equals, the one activated most recently.
@@ -74,6 +75,11 @@ class VirtualCameraComponent extends Component {
 
   /// Furthest distance drawn.
   double farClip;
+
+  /// Keeps pixel art crisp while this shot is live: how many world units
+  /// one of the art's pixels is, or 0 to draw the shot as it is. Set on the
+  /// output camera as `OutputCamera.pixelArtUnit`.
+  double pixelArtUnit;
 
   /// The lens these describe.
   CameraLens get lens => switch (projection) {

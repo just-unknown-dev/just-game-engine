@@ -3,6 +3,7 @@ library;
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/painting.dart';
 
+import '../foundation/dimensions.dart' show SceneMode;
 import '../interfaces/interfaces.dart';
 
 import '../ecs/ecs.dart';
@@ -19,7 +20,8 @@ import 'checkpoint_component.dart';
 /// activated and a [CheckpointActivatedEvent] is fired.
 ///
 /// The system also exposes [respawn] and [setRespawnPoint] helpers that game
-/// code can call directly.
+/// code can call directly. A saved game keeps the respawn point; with
+/// `engine.saves.autosave` set, reaching a checkpoint saves.
 ///
 /// **Setup**:
 /// ```dart
@@ -35,7 +37,7 @@ import 'checkpoint_component.dart';
 ///   velocity.setVelocityXY(0, 0);
 /// });
 /// ```
-class CheckpointSystem extends System {
+class CheckpointSystem extends System implements OriginShiftListener, SavePart {
   /// Tag string used to identify player entities.
   final String playerTag;
 
@@ -57,6 +59,37 @@ class CheckpointSystem extends System {
   /// zero until either. The stored vector itself, not a copy.
   Vector3 get currentRespawnPoint => _currentRespawnPoint;
 
+  @override
+  String get saveName => 'checkpoint';
+
+  /// The respawn point, in true coordinates.
+  @override
+  Object? saveState() {
+    final at = world.floatingOrigin.toTrue(_currentRespawnPoint);
+    return [at.x, at.y, at.z];
+  }
+
+  @override
+  void restoreState(Object? state) {
+    _currentRespawnPoint = state is List && state.length == 3
+        ? (Vector3(
+            (state[0] as num).toDouble(),
+            (state[1] as num).toDouble(),
+            (state[2] as num).toDouble(),
+          )..sub(world.floatingOrigin.offset))
+        : Vector3.zero();
+  }
+
+  @override
+  void onAddedToWorld() => world.floatingOrigin.addListener(this);
+
+  @override
+  void onRemovedFromWorld() => world.floatingOrigin.removeListener(this);
+
+  /// The world moved back by [by]: the respawn point with it.
+  @override
+  void onOriginShift(Vector3 by) => _currentRespawnPoint.sub(by);
+
   /// Creates a [CheckpointSystem] that looks for player entities tagged with
   /// [playerTag].
   CheckpointSystem({this.playerTag = EngineTags.player, this.camera});
@@ -72,6 +105,7 @@ class CheckpointSystem extends System {
     final players = world.allTagged(playerTag);
 
     if (players.isEmpty) return;
+    final flat = world.sceneMode != SceneMode.threeD;
 
     forEach((checkpointEntity) {
       final cp = checkpointEntity.getComponent<CheckpointComponent>()!;
@@ -88,7 +122,9 @@ class CheckpointSystem extends System {
         if (playerTransform == null) continue;
         final dx = playerTransform.position.x - cpPos.x;
         final dy = playerTransform.position.y - cpPos.y;
-        final distSq = dx * dx + dy * dy;
+        // Only a 3-D scene has a depth to be away in.
+        final dz = flat ? 0.0 : playerTransform.position.z - cpPos.z;
+        final distSq = dx * dx + dy * dy + dz * dz;
 
         if (distSq <= cp.radius * cp.radius) {
           cp.isActivated = true;

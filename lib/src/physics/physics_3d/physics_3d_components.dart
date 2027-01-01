@@ -12,7 +12,7 @@ import '../../ecs/ecs.dart';
 /// Gameplay moves a dynamic body with forces, impulses or a velocity — all
 /// applied before the next step — and a kinematic or static one by writing
 /// its entity's transform.
-class RigidBody3DComponent extends Component {
+class RigidBody3DComponent extends Component implements SavesState {
   /// A dynamic body on layer 0, by default.
   RigidBody3DComponent({
     this.bodyType = Body3DType.dynamic,
@@ -134,6 +134,31 @@ class RigidBody3DComponent extends Component {
 
   /// Changes its spin at once, before the next step (N·m·s).
   void addAngularImpulse(Vector3 impulse) => pendingAngularImpulse.add(impulse);
+
+  /// How it was moving, for a saved game; nothing for a static body.
+  @override
+  Map<String, dynamic>? saveState() => bodyType == Body3DType.static
+      ? null
+      : {
+          if (linearVelocity.lengthSquared > 0)
+            'velocity': [linearVelocity.x, linearVelocity.y, linearVelocity.z],
+          if (angularVelocity.lengthSquared > 0)
+            'spin': [angularVelocity.x, angularVelocity.y, angularVelocity.z],
+        };
+
+  @override
+  void restoreState(Map<String, dynamic> state) {
+    Vector3 read(String name) => switch (state[name]) {
+      [final num x, final num y, final num z] => Vector3(
+        x.toDouble(),
+        y.toDouble(),
+        z.toDouble(),
+      ),
+      _ => Vector3.zero(),
+    };
+    setVelocity(read('velocity'));
+    setAngularVelocity(read('spin'));
+  }
 
   /// Sets its velocity before the next step.
   void setVelocity(Vector3 velocity) =>

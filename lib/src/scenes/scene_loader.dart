@@ -8,9 +8,11 @@ import 'package:just_dart/just_dart.dart' show Quaternion, Vector3;
 import 'package:just_game_engine_formats/just_game_engine_formats.dart';
 
 import '../ecs/ecs.dart';
+import '../foundation/dimensions.dart';
 import 'prefab_library.dart';
 import 'prefab_components.dart';
 import 'prefabs_context.dart';
+import 'scene_needs.dart';
 
 /// Where scenes live in a game's assets, and how to find them.
 ///
@@ -75,7 +77,30 @@ abstract final class SceneLoader {
   /// are renamed at any version; [onMigrated] hears what that found
   /// ([SceneMigrationResult.migrated]: it is not called for a file nothing
   /// changed in).
+  ///
+  /// A scene's positions are true coordinates: in a world whose floating
+  /// origin has shifted (`World.floatingOrigin`), what it holds is moved
+  /// back by the origin as it is made — unless [trueCoordinates] is false
+  /// (positions already the world's, or about to be placed by the caller).
+  ///
+  /// The first scene loaded into a world since it was cleared sets its
+  /// [World.sceneMode] from the file's `mode` (`2d`, `3d`).
   static List<Entity> load(
+    World world,
+    Map<String, dynamic> json, {
+    ComponentDefinitionRegistry? codecs,
+    MigrationHooks? hooks,
+    void Function(SceneMigrationResult result)? onMigrated,
+    bool trueCoordinates = true,
+  }) => _create(
+    world,
+    _read(world, json, codecs: codecs, hooks: hooks, onMigrated: onMigrated),
+    trueCoordinates: trueCoordinates,
+  );
+
+  // [json] migrated, its prefabs' entities among its own, every component
+  // decoded: nothing is in [world] yet.
+  static _ReadScene _read(
     World world,
     Map<String, dynamic> json, {
     ComponentDefinitionRegistry? codecs,
@@ -120,7 +145,21 @@ abstract final class SceneLoader {
       for (var i = 0; i < entries.length; i++)
         _decodeEntry(entries[i], i, registry),
     ];
+    return (
+      entries: entries,
+      decoded: decoded,
+      mode: scene['mode'],
+      registry: registry,
+    );
+  }
 
+  // Makes the entities of [scene] in [world].
+  static List<Entity> _create(
+    World world,
+    _ReadScene scene, {
+    required bool trueCoordinates,
+  }) {
+    final (:entries, :decoded, :mode, :registry) = scene;
     // Every entry is an entity — one with no components too (a folder in
     // the tree), or its children would lose their parent.
     final created = <Entity>[
@@ -199,6 +238,24 @@ abstract final class SceneLoader {
         if (at is TransformComponent) placeFromHome(world, created[i], at);
       }
     }
+    // A scene is saved in true coordinates: in a world whose origin has
+    // shifted, it is brought into the world's.
+    final origin = world.floatingOrigin.offset;
+    if (trueCoordinates && (origin.x != 0 || origin.y != 0 || origin.z != 0)) {
+      for (final e in created) {
+        if (e.getComponent<ParentComponent>()?.parentId != null) continue;
+        final t = e.getComponent<TransformComponent>();
+        if (t == null) continue;
+        t.position.sub(origin);
+        t.prevPosition.setFrom(t.position);
+        world.transformHierarchy.propagateFrom(e);
+      }
+    }
+    world.sceneMode ??= switch (mode) {
+      '2d' => SceneMode.twoD,
+      '3d' => SceneMode.threeD,
+      _ => null,
+    };
     return created;
   }
 
@@ -351,12 +408,14 @@ abstract final class SceneLoader {
     ComponentDefinitionRegistry? codecs,
     MigrationHooks? hooks,
     void Function(SceneMigrationResult result)? onMigrated,
+    bool trueCoordinates = true,
   }) => load(
     world,
     jsonDecode(source) as Map<String, dynamic>,
     codecs: codecs,
     hooks: hooks,
     onMigrated: onMigrated,
+    trueCoordinates: trueCoordinates,
   );
 
   /// Loads the scene asset at [assetPath]; see [load].
@@ -364,6 +423,10 @@ abstract final class SceneLoader {
   /// Reads without caching: a level is loaded once per play session, and a
   /// cached copy is how an edited level ends up still playing the old one.
   /// [bundle] defaults to the world's (`world.context.bundle`).
+  ///
+  /// What the level goes on to make as it plays — its traffic, its crowd —
+  /// is read first ([SceneNeedsRegistry]), so it is there from the first
+  /// step; [needs] false makes the level's entities without waiting for it.
   static Future<List<Entity>> loadAsset(
     World world,
     String assetPath, {
@@ -371,6 +434,8 @@ abstract final class SceneLoader {
     ComponentDefinitionRegistry? codecs,
     MigrationHooks? hooks,
     void Function(SceneMigrationResult result)? onMigrated,
+    bool trueCoordinates = true,
+    bool needs = true,
   }) async {
     final source = await (bundle ?? world.context.bundle).loadString(
       assetPath,
@@ -379,13 +444,20 @@ abstract final class SceneLoader {
     final json = jsonDecode(source) as Map<String, dynamic>;
     // The prefabs its instances are made from, read before anything is.
     await world.context.prefabLibrary.loadScene(json);
-    return load(
+    final scene = _read(
       world,
       json,
       codecs: codecs,
       hooks: hooks,
       onMigrated: onMigrated,
     );
+    if (needs) {
+      final wanted = world.context.sceneNeeds;
+      await wanted.load(
+        wanted.of([for (final entry in scene.decoded) ...entry.components]),
+      );
+    }
+    return _create(world, scene, trueCoordinates: trueCoordinates);
   }
 
   /// Reads the scene manifest: every scene name, in play order.
@@ -401,13 +473,7 @@ abstract final class SceneLoader {
 
   /// Entry [index] of a scene's `entities`, decoded, or a
   /// [FormatException] naming it when a value has the wrong type.
-  static ({
-    String? name,
-    String? parentName,
-    bool enabled,
-    List<Component> components,
-  })
-  _decodeEntry(
+  static _DecodedEntry _decodeEntry(
     Map<String, dynamic> entry,
     int index,
     ComponentDefinitionRegistry registry,
@@ -479,3 +545,19 @@ abstract final class SceneLoader {
     return false;
   }
 }
+
+/// A scene's entry, decoded.
+typedef _DecodedEntry = ({
+  String? name,
+  String? parentName,
+  bool enabled,
+  List<Component> components,
+});
+
+/// A scene read, before its entities are made.
+typedef _ReadScene = ({
+  List<Map<String, dynamic>> entries,
+  List<_DecodedEntry> decoded,
+  Object? mode,
+  ComponentDefinitionRegistry registry,
+});

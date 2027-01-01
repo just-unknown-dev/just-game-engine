@@ -19,9 +19,35 @@ const String engineStorageFolder = 'just_game_engine';
 
 /// `<application support>/just_game_engine/just_storage.json`.
 @internal
-Future<JustStandardStorage> openEngineStorage() async {
+Future<JustStandardStorage> openEngineStorage() async =>
+    JustStorage.standard(await _folder());
+
+/// `<application support>/just_game_engine/saves/just_storage.json`.
+@internal
+Future<JustStandardStorage> openSaves() async =>
+    JustStorage.standard(await _folder('saves'));
+
+/// [use] with `<application support>/just_game_engine/saves/<slot>/`'s
+/// store, which holds no memory once it is done.
+@internal
+Future<T> withSave<T>(
+  String slot,
+  Future<T> Function(JustStandardStorage storage) use,
+) async {
+  final storage = FileStorage(
+    await _folder('saves${Platform.pathSeparator}$slot'),
+  );
+  try {
+    return await use(storage);
+  } finally {
+    await storage.dispose();
+  }
+}
+
+Future<Directory> _folder([String? within]) async {
   final support = await getApplicationSupportDirectory();
-  return JustStorage.standard(
-    Directory('${support.path}${Platform.pathSeparator}$engineStorageFolder'),
+  final s = Platform.pathSeparator;
+  return Directory(
+    '${support.path}$s$engineStorageFolder${within == null ? '' : '$s$within'}',
   );
 }

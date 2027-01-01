@@ -26,6 +26,19 @@ class EnvironmentComponent extends Component {
     this.reflectionStrength = 1.0,
     this.skybox = '',
     this.skyboxBlur = 0.0,
+    this.atmosphere = false,
+    this.haze = 1.0,
+    this.clouds = 0.0,
+    this.wisps = 0.0,
+    this.cloudHeight = 1500.0,
+    this.cloudShadows = 0.65,
+    this.fogHeight = 0.0,
+    this.fogBase = 0.0,
+    this.fogSun = 0.0,
+    this.wind = 0.15,
+    this.windDirection = 0.0,
+    this.wetness = 0.0,
+    this.puddles = 0.0,
   });
 
   /// Whether the gradient sky is drawn; otherwise [background].
@@ -79,4 +92,49 @@ class EnvironmentComponent extends Component {
 
   /// How blurred the skybox is drawn: 0 sharp, 1 its blurriest.
   double skyboxBlur;
+
+  /// Whether the sky is what air makes of the sun's light — blue by day,
+  /// red round a low sun — rather than the gradient's colours, and lights
+  /// the scene as such. The sun is the scene's directional light, or a
+  /// `TimeOfDayComponent`'s (which has this on by itself). A [skybox] goes
+  /// before it.
+  bool atmosphere;
+
+  /// How hazy the [atmosphere] is: 1 a clear day, 5 a hazy one.
+  double haze;
+
+  /// The share of the sky clouds cover, 0..1; a `WeatherComponent`'s go
+  /// over it.
+  double clouds;
+
+  /// The share high wisps of cloud cover, 0..1.
+  double wisps;
+
+  /// Metres up to the clouds.
+  double cloudHeight;
+
+  /// How dark the clouds' shadows on the land are, 0 for none.
+  double cloudShadows;
+
+  /// How deep a layer the fog lies in, metres; 0: the same all the way up.
+  double fogHeight;
+
+  /// The world height (+Y is down) at which it is as thick as [fogDensity].
+  double fogBase;
+
+  /// How brightly the sun shows in the fog, looking toward it.
+  double fogSun;
+
+  /// How strong the wind is that grass and trees lean with: 0.2 a breeze,
+  /// 1 a storm. A `WeatherComponent`'s goes in its place.
+  double wind;
+
+  /// The way it blows, radians: 0 along +X, a quarter turn along +Z.
+  double windDirection;
+
+  /// How wet the ground under the open sky is, 0..1.
+  double wetness;
+
+  /// The share of level wet ground under puddles, 0..1.
+  double puddles;
 }

@@ -121,7 +121,7 @@ For large levels, `ViewCullingSystem` also stops simulating what is far away. Ad
 
 There are three ways in, depending on where the drawing belongs:
 
-- In the world, sorted with everything else: put a `RenderableComponent(renderable: CustomRenderable(onRender: ...))` on an entity. `onRender` draws in the entity's own space, and `boundsOf` gives the bounds that culling uses. `TextRenderable` draws a line of text the same way.
+- In the world, sorted with everything else: put a `RenderableComponent(renderable: CustomRenderable(onRender: ...))` on an entity. `onRender` draws in the entity's own space, and `boundsOf` gives the bounds that culling uses. `TextRenderable` draws a line of text the same way. For text a scene saves and the editor places — a word on a tile, a question — use `Text2DComponent` (`text`, `size` in world units, `color`, `weight`, `font`, `align` inside a wrap `width`, and an outline).
 - On the screen: add a callback to `engine.rendering.overlayHooks` (over the world) or `backgroundHooks` (behind it). These `RenderHookChain`s run in screen space, outside the camera transform, in ascending `order`. `GameWidget` adds the world's own drawing at order 0 and the engine adds plugin overlays at 100. `remove` takes a hook out, and `addIfAbsent` never adds one twice.
 - After the renderables, in world space: give `RenderSystem` extra `passes`. A `RenderPass` runs inside the camera transform, in ascending `order`. The default list is one `ComponentPainterPass` (order 100), which draws components whose definition has a painter, such as `just_ui_editor`'s world-space text; keep it in your own list.
 

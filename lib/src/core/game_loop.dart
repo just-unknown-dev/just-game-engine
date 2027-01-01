@@ -33,6 +33,10 @@ class GameLoop {
   /// `CustomPainter`'s.
   final VoidCallback? onRender;
 
+  /// Called at the start of every [tick] that runs a frame, before its fixed
+  /// updates, also while paused.
+  final VoidCallback? onBegin;
+
   /// Called once per frame after the fixed updates, while not paused: the
   /// per-frame phase (a camera following between physics steps, a look that
   /// reads this frame's mouse movement). It gets the frame's length in
@@ -96,12 +100,14 @@ class GameLoop {
   /// [onUpdate] - Called at fixed intervals for game logic
   /// [onRender] - Optional callback at the end of every tick, paused or not
   /// [onFrame] - Optional per-frame callback, after the fixed updates
+  /// [onBegin] - Optional callback at the start of every tick, paused or not
   /// [timeManager] - Time manager instance
   /// [targetUPS] - Target updates per second (default: 60)
   GameLoop({
     required this.onUpdate,
     this.onRender,
     this.onFrame,
+    this.onBegin,
     required this.timeManager,
     this.targetUPS = 60,
   }) {
@@ -213,6 +219,8 @@ class GameLoop {
     }
     _lastFrameMicros = nowMicros;
     final frameSeconds = frameMicros / 1000000.0;
+
+    onBegin?.call();
 
     // Game time stands still while paused; real time goes on.
     timeManager.update(frameSeconds, paused: _isPaused);
